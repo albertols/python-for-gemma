@@ -1,4 +1,5 @@
 import type {
+  Checkpoint,
   Conflict,
   PlanDiffEntry,
   PlanMetrics,
@@ -188,24 +189,40 @@ test("a lesson past the end of a known item is named by its title, and an undate
   ).toBe('13 3: there is no lesson left for "Mock".');
 });
 
-test("when only some groups sit an official exam, each value says which count it is", () => {
-  const rows = summaryRows(null, {
-    perGroup: { "11D": metrics(30, 2, false), "13 1": metrics(13, 0, true) },
+const checkpoint = (
+  id: string,
+  kind: Checkpoint["kind"],
+  date: string,
+): Checkpoint => ({ id, kind, date, label: id, itemId: null });
+const REVISION = checkpoint("cp:revision", "revision", "2027-05-18");
+const EXAM = checkpoint("cp:exam:WBS14 01", "exam", "2027-06-01");
+const BLOCK = checkpoint("cp:block:T1b", "block-end", "2026-12-22");
+
+test("lessons that are never placed do not fit before revision, before the exam, or at all; never after the exam", () => {
+  const after: PlanMetrics = {
+    perGroup: { "11D": metrics(30, 2, false), "13 1": metrics(13, 1, true) },
+  };
+  const label = (checkpoints: Checkpoint[]) =>
+    summaryRows(null, after, checkpoints)[3];
+  expect(label([BLOCK, REVISION, EXAM])).toEqual({
+    label: "Lessons that do not fit before revision",
+    values: { "11D": "2", "13 1": "1" },
   });
-  expect(rows[3]).toEqual({
-    label: "Lessons that do not fit",
-    values: { "11D": "2", "13 1": "0 after the official exam" },
-  });
+  expect(label([BLOCK, EXAM])?.label).toBe(
+    "Lessons that do not fit before the exam",
+  );
+  expect(label([BLOCK])?.label).toBe("Lessons that do not fit");
+  expect(label([])?.label).toBe("Lessons that do not fit");
 });
 
-test("the summary says lessons after the official exam when there is one, and do not fit when there is none", () => {
+test("the summary has one row per measure, before and after", () => {
   const before: PlanMetrics = {
     perGroup: { "13 1": metrics(12, 1, true), "13 3": metrics(13, 0, true) },
   };
   const after: PlanMetrics = {
     perGroup: { "13 1": metrics(13, 0, true), "13 3": metrics(13, 0, true) },
   };
-  expect(summaryRows(before, after)).toEqual([
+  expect(summaryRows(before, after, [BLOCK, REVISION, EXAM])).toEqual([
     { label: "Lessons placed", values: { "13 1": "12 → 13", "13 3": "13" } },
     { label: "Spare lessons", values: { "13 1": "4", "13 3": "4" } },
     {
@@ -213,7 +230,7 @@ test("the summary says lessons after the official exam when there is one, and do
       values: { "13 1": "7", "13 3": "7" },
     },
     {
-      label: "Lessons after the official exam",
+      label: "Lessons that do not fit before revision",
       values: { "13 1": "1 → 0", "13 3": "0" },
     },
     {
@@ -231,14 +248,55 @@ test("the summary says lessons after the official exam when there is one, and do
   const first = summaryRows(null, {
     perGroup: { "11D": metrics(30, 2, false) },
   });
-  expect(first[3]).toEqual({
-    label: "Lessons that do not fit",
-    values: { "11D": "2" },
-  });
   expect(first[5]).toEqual({
     label: "Official exam",
     values: { "11D": "None" },
   });
+});
+
+test("the lessons that do not fit are listed by name under the table, per group", () => {
+  const proposal = noChanges();
+  proposal.after = {
+    perGroup: { "13 1": metrics(13, 0, true), "13 3": metrics(12, 2, true) },
+  };
+  proposal.candidate = {
+    ...proposal.candidate,
+    checkpoints: [BLOCK, REVISION, EXAM],
+    placements: [
+      {
+        groupId: "13 3",
+        lessonId: "ch3#3",
+        slotKey: "13 3|2027-05-13|5",
+        state: "planned",
+        pinned: false,
+        mergedInto: null,
+        viaCover: false,
+      },
+    ],
+    overflow: [
+      // ch3#3 was short at the block end but is placed later: it fits
+      { checkpointId: "cp:block:T1b", groupId: "13 3", lessonIds: ["ch3#3"] },
+      {
+        checkpointId: "cp:revision",
+        groupId: "13 3",
+        lessonIds: ["ch4#1", "ch4#2"],
+      },
+    ],
+  };
+  const out = renderToStaticMarkup(
+    createElement(ProposalDiff, { proposal, names }),
+  ).replace(/<!-- -->/g, "");
+  expect(out).toContain(
+    '<section aria-label="Lessons that do not fit before revision"',
+  );
+  expect(out).toContain("<li>13 3: Prices 1 of 2, Prices 2 of 2</li>");
+  expect(out).not.toContain("13 3: Markets 3 of 4");
+  expect(out).not.toContain("<li>13 1:");
+  // nothing to list: no section
+  const fits = renderToStaticMarkup(
+    createElement(ProposalDiff, { proposal: noChanges(), names }),
+  );
+  expect(fits).not.toContain('aria-label="Lessons that do not fit');
 });
 
 test("lessons hit by a change come first across all groups, then the rest by group", () => {

@@ -7,6 +7,7 @@ import {
   diffSnapshots,
   headSnapshot,
   isUpToDate,
+  neverPlaced,
   type PlanChain,
   planMetrics,
   propose,
@@ -400,6 +401,9 @@ describe("the metrics", () => {
       placed: 11,
       overflow: 1,
     });
+    // the proposal names the same lessons it counts
+    expect(neverPlaced(listed)).toEqual({ "13 3": ["c4#2"] });
+    expect(neverPlaced(first)).toEqual({});
   });
 
   test("a skipped lesson that was not placed again is not placed", () => {

@@ -76,9 +76,13 @@ Then(
       "13",
       "13",
     ]);
+    // the plan has a revision block: what is never placed does not fit before it
     await expect(
-      row("Lessons after the official exam").getByRole("cell"),
+      row("Lessons that do not fit before revision").getByRole("cell"),
     ).toHaveText(["0", "0", "0"]);
+    await expect(
+      dialog.getByRole("region", { name: /^Lessons that do not fit/ }),
+    ).toHaveCount(0);
     await expect(dialog).toContainText("No conflicts.");
   },
 );

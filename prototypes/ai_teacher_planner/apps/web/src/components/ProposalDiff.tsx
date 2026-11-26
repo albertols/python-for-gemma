@@ -1,9 +1,11 @@
 import {
+  type Checkpoint,
   type Conflict,
   type GroupId,
   type GroupOverride,
   type LessonId,
   lessonsFor,
+  neverPlaced,
   type PlanDiff,
   type PlanDiffEntry,
   type PlanMetrics,
@@ -130,13 +132,27 @@ export interface SummaryRow {
 }
 
 /**
+ * The name of the row of lessons that are never placed. They are not placed
+ * at all: they do not fit before the plan's revision block, or before its
+ * official exam when it has no block (spec 10.6).
+ */
+export function unplacedLabel(checkpoints: readonly Checkpoint[]): string {
+  if (checkpoints.some((c) => c.kind === "revision"))
+    return "Lessons that do not fit before revision";
+  if (checkpoints.some((c) => c.kind === "exam"))
+    return "Lessons that do not fit before the exam";
+  return "Lessons that do not fit";
+}
+
+/**
  * The before-and-after summary, one row per measure and one value per group:
- * "12 → 13" when it changes, "13" when it does not (or on a first plan). With
- * an official exam, the lessons that do not fit are the ones left after it.
+ * "12 → 13" when it changes, "13" when it does not (or on a first plan).
+ * `checkpoints` are the candidate's: they name the row of lessons that do not fit.
  */
 export function summaryRows(
   before: PlanMetrics | null,
   after: PlanMetrics,
+  checkpoints: readonly Checkpoint[] = [],
 ): SummaryRow[] {
   const groups = Object.keys(after.perGroup).sort();
   type M = PlanMetrics["perGroup"][string];
@@ -151,21 +167,11 @@ export function summaryRows(
     }
     return { label, values };
   };
-  const sits = (g: GroupId) => after.perGroup[g]?.officialExam != null;
-  const allSit = groups.length > 0 && groups.every(sits);
-  const someSit = groups.some(sits);
   return [
     row("Lessons placed", (m) => String(m.placed)),
     row("Spare lessons", (m) => String(m.spare)),
     row(PURPOSE_LABEL.revision, (m) => String(m.revision)),
-    // with an exam, the lessons that do not fit are the ones left after it; with some groups only, each value says so
-    row(
-      allSit ? "Lessons after the official exam" : "Lessons that do not fit",
-      (m) =>
-        someSit && !allSit && m.officialExam
-          ? `${m.overflow} after the official exam`
-          : String(m.overflow),
-    ),
+    row(unplacedLabel(checkpoints), (m) => String(m.overflow)),
     row("Last content lesson", (m) =>
       m.lastContentDate ? longDate(m.lastContentDate) : "None",
     ),
@@ -232,8 +238,14 @@ export function ProposalDiff({
   names: LessonNames;
 }) {
   const ids = useId();
-  const rows = summaryRows(proposal.before, proposal.after);
+  const checkpoints = proposal.candidate.checkpoints;
+  const rows = summaryRows(proposal.before, proposal.after, checkpoints);
   const named = withRevisionNames(names, proposal.candidate);
+  const never = neverPlaced(proposal.candidate);
+  const unplaced = Object.keys(never)
+    .sort()
+    .map((g) => ({ groupId: g, lessonIds: never[g] ?? [] }));
+  const unplacedTitle = unplacedLabel(checkpoints);
   const groups = Object.keys(proposal.after.perGroup).sort();
   const { hit, byGroup } = changesByGroup(proposal.diff);
   const changes = new Map(byGroup.map((g) => [g.groupId, g.entries]));
@@ -270,6 +282,19 @@ export function ProposalDiff({
           ))}
         </tbody>
       </table>
+
+      {unplaced.length > 0 ? (
+        <section aria-label={unplacedTitle}>
+          <h3 className="font-semibold">{unplacedTitle}</h3>
+          <ul className="list-disc pl-5">
+            {unplaced.map((u) => (
+              <li key={u.groupId}>
+                {`${u.groupId}: ${u.lessonIds.map((id) => named.lesson(u.groupId, id)).join(", ")}`}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section aria-labelledby={`${ids}-conflicts`}>
         <h3 id={`${ids}-conflicts`} className="font-semibold">

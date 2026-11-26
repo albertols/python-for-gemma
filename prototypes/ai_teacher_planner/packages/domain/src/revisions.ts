@@ -250,6 +250,29 @@ function groupIds(s: PlanSnapshot | null): Set<GroupId> {
 }
 
 /**
+ * The lessons each group never has placed: listed in an overflow entry (late
+ * for some checkpoint) and with no placement that is not skipped. In the order
+ * the overflow lists them, each once; groups with none are left out. The
+ * proposal names these and `planMetrics` counts them.
+ */
+export function neverPlaced(s: PlanSnapshot): Record<GroupId, LessonId[]> {
+  const placed = new Set(
+    s.placements
+      .filter((p) => p.state !== "skipped")
+      .map((p) => `${p.groupId}\u0000${p.lessonId}`),
+  );
+  const out: Record<GroupId, LessonId[]> = {};
+  for (const o of s.overflow)
+    for (const id of o.lessonIds) {
+      if (isFlex(id) || placed.has(`${o.groupId}\u0000${id}`)) continue;
+      const list = out[o.groupId] ?? [];
+      if (!list.includes(id)) list.push(id);
+      out[o.groupId] = list;
+    }
+  return out;
+}
+
+/**
  * Numbers per group for the proposal summary.
  * - `placed`: lessons of the scheme that have a placement (a declared lesson
  *   counts; a skipped one does not, the lesson is waiting to be placed again).
@@ -275,6 +298,7 @@ export function planMetrics(
     ? { code: exam.id.replace(/^cp:exam:/, ""), date: exam.date }
     : null;
   const perGroup: PlanMetrics["perGroup"] = {};
+  const never = neverPlaced(s);
   for (const g of groupIds(s)) {
     const mine = s.placements.filter(
       (p) => p.groupId === g && p.state !== "skipped",
@@ -282,12 +306,7 @@ export function planMetrics(
     const lessons = mine.filter((p) => !isFlex(p.lessonId));
     const flex = mine.filter((p) => isFlex(p.lessonId) && p.slotKey !== null);
     const placed = new Set(lessons.map((p) => p.lessonId));
-    const late = new Set(
-      s.overflow
-        .filter((o) => o.groupId === g)
-        .flatMap((o) => o.lessonIds)
-        .filter((id) => !isFlex(id) && !placed.has(id)),
-    );
+    const late = never[g] ?? [];
     const dates = lessons.flatMap((p) =>
       p.slotKey === null ? [] : [slotDate(p.slotKey)],
     );
@@ -295,7 +314,7 @@ export function planMetrics(
       placed: placed.size,
       spare: flex.filter((p) => p.purpose !== "revision").length,
       revision: flex.filter((p) => p.purpose === "revision").length,
-      overflow: late.size,
+      overflow: late.length,
       lastContentDate: dates.sort().at(-1) ?? null,
       officialExam,
     };
