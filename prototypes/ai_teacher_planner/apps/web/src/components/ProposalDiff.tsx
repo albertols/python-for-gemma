@@ -7,13 +7,14 @@ import {
   type PlanDiff,
   type PlanDiffEntry,
   type PlanMetrics,
+  type PlanSnapshot,
   type Proposal,
   type SlotKey,
   type SowItem,
 } from "@planner/domain";
 import { useId } from "react";
 import { fullDay, longDate } from "../lib/dates.ts";
-import { STATE_LABEL } from "../lib/plan-words.ts";
+import { PURPOSE_LABEL, STATE_LABEL } from "../lib/plan-words.ts";
 
 /** How the dialog names lessons and items: "Markets 3 of 4", "20 mark". */
 export interface LessonNames {
@@ -50,6 +51,29 @@ export function namesFrom(
       return `${item.title} lesson ${n}, but ${item.title} has ${of} ${of === 1 ? "lesson" : "lessons"}`;
     },
     dated: (itemId) => byId.get(itemId)?.assessment?.date != null,
+  };
+}
+
+/**
+ * The names, with the lessons of the plan's revision block (the engine's
+ * `Placement.purpose`) called "Revision and exam practice" instead of
+ * "Spare lesson".
+ */
+export function withRevisionNames(
+  names: LessonNames,
+  plan: Pick<PlanSnapshot, "placements">,
+): LessonNames {
+  const revision = new Set(
+    plan.placements
+      .filter((p) => p.purpose === "revision")
+      .map((p) => `${p.groupId}\u0000${p.lessonId}`),
+  );
+  return {
+    ...names,
+    lesson: (groupId, lessonId) =>
+      revision.has(`${groupId}\u0000${lessonId}`)
+        ? PURPOSE_LABEL.revision
+        : names.lesson(groupId, lessonId),
   };
 }
 
@@ -133,6 +157,7 @@ export function summaryRows(
   return [
     row("Lessons placed", (m) => String(m.placed)),
     row("Spare lessons", (m) => String(m.spare)),
+    row(PURPOSE_LABEL.revision, (m) => String(m.revision)),
     // with an exam, the lessons that do not fit are the ones left after it; with some groups only, each value says so
     row(
       allSit ? "Lessons after the official exam" : "Lessons that do not fit",
@@ -208,11 +233,12 @@ export function ProposalDiff({
 }) {
   const ids = useId();
   const rows = summaryRows(proposal.before, proposal.after);
+  const named = withRevisionNames(names, proposal.candidate);
   const groups = Object.keys(proposal.after.perGroup).sort();
   const { hit, byGroup } = changesByGroup(proposal.diff);
   const changes = new Map(byGroup.map((g) => [g.groupId, g.entries]));
   const hitGroups = new Set(hit.map((e) => e.groupId));
-  const sentence = (e: PlanDiffEntry) => changeSentence(e, names);
+  const sentence = (e: PlanDiffEntry) => changeSentence(e, named);
   return (
     <div className="space-y-5">
       <table className="w-full border-collapse text-left text-sm">
@@ -255,7 +281,7 @@ export function ProposalDiff({
           <ul className="list-disc pl-5">
             {proposal.conflicts.map((c, n) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: two conflicts can read the same, and the list is never reordered
-              <li key={`${n}-${c.kind}`}>{conflictSentence(c, names)}</li>
+              <li key={`${n}-${c.kind}`}>{conflictSentence(c, named)}</li>
             ))}
           </ul>
         )}

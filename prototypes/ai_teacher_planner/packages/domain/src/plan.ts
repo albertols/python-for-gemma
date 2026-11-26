@@ -90,6 +90,14 @@ export interface Placement {
   pinned: boolean;
   mergedInto: LessonId | null;
   viaCover: boolean;
+  /**
+   * Set by the engine on the spare lessons of a group's revision block, and
+   * only there: they are shown as "Revision and exam practice". Absent on
+   * every other placement, including the spare lessons before the block that
+   * share its checkpoint id. Her own edit of a spare lesson (`FlexEdit`) is
+   * kept apart and wins where it says something.
+   */
+  purpose?: "revision";
 }
 export interface AssessmentPlacement {
   groupId: GroupId;

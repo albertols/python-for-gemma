@@ -22,6 +22,7 @@ import {
   cardsFor,
   clipKey,
   declaredFor,
+  describeCard,
   withClips,
 } from "./board-plan.ts";
 import { SlotCell } from "./SlotCell.tsx";
@@ -399,6 +400,64 @@ test("a spare lesson's purpose is on the card's face", () => {
   );
   expect(face).toContain("Support activities");
   expect(face).toContain(">Spare lesson</button>");
+});
+
+/** A lesson of the revision block as GET /api/placements answers it. */
+const revisionView = (over: Partial<PlacementView> = {}): PlacementView => ({
+  courseId: "ial-business-u4",
+  groupId: "13 3",
+  lessonId: "flex:13 3:cp:revision#4",
+  slotKey: "13 3|2026-11-26|4",
+  date: "2026-11-26",
+  period: 4,
+  state: "planned",
+  pinned: false,
+  mergedInto: null,
+  viaCover: false,
+  itemId: null,
+  index: null,
+  of: null,
+  title: "Revision and exam practice",
+  kind: "flex",
+  provenance: ENGINE,
+  purpose: "revision",
+  ...over,
+});
+const revisionCell = (view: PlacementView) =>
+  cellAt(
+    boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
+      cards: cardsFor([view], []),
+    }),
+    "2026-11-26",
+    4,
+  );
+
+test("a lesson of the revision block reads Revision and exam practice, not Spare lesson", () => {
+  const card = cardsFor([revisionView()], []).get("13 3|2026-11-26|4");
+  expect(card).toMatchObject({
+    kind: "flex",
+    title: "Revision and exam practice",
+    sub: "",
+    revision: true,
+  });
+  const out = html(revisionCell(revisionView()));
+  expect(out).toContain(">Revision and exam practice</button>");
+  expect(out).not.toContain("Spare lesson");
+  expect(out).not.toContain(SPARE_EXPLANATION);
+  if (!card) throw new Error("no card");
+  expect(describeCard(card, "open")).toBe(
+    "Revision and exam practice, planned",
+  );
+});
+
+test("her own title for a revision lesson is on its face, with Revision and exam practice under it", () => {
+  const card = cardsFor([revisionView({ title: "Mock paper 1" })], []).get(
+    "13 3|2026-11-26|4",
+  );
+  expect(card).toMatchObject({
+    title: "Mock paper 1",
+    sub: "Revision and exam practice",
+  });
 });
 
 test("a card carries the number of files attached to its lessons, added up for a merged pair, and none for a spare lesson", () => {

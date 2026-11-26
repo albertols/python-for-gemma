@@ -13,7 +13,11 @@ import type {
   DeclaredView,
   PlacementView,
 } from "../../api/queries.ts";
-import { PURPOSE_LABEL, STATE_LABEL } from "../../lib/plan-words.ts";
+import {
+  PURPOSE_LABEL,
+  SPARE_WORD,
+  STATE_LABEL,
+} from "../../lib/plan-words.ts";
 
 /** One card on the board: the lesson (or merged pair) in a slot, or an assessment that fills it. */
 export interface CardModel {
@@ -22,10 +26,15 @@ export interface CardModel {
   slotKey: SlotKey;
   groupId: GroupId;
   lessonIds: LessonId[];
-  /** "Markets", "Spare lesson" (or her own title for it), or the assessment's title. */
+  /** "Markets", "Spare lesson" or "Revision and exam practice" (or her own title for it), or the assessment's title. */
   title: string;
-  /** "2 of 4"; for a spare lesson she renamed, "Spare lesson" and its purpose. */
+  /**
+   * "2 of 4"; for a spare lesson, what the title does not already say: "Spare
+   * lesson" (or "Revision and exam practice") when she renamed it, and its purpose.
+   */
   sub: string;
+  /** A lesson of the revision block: it is named "Revision and exam practice", not "Spare lesson". */
+  revision?: boolean;
   state: PlacementState;
   kind: Lesson["kind"] | "assessment";
   pinned: boolean;
@@ -57,6 +66,8 @@ function lessonCard(slotKey: SlotKey, here: PlacementView[]): CardModel {
   );
   const first = ordered[0] as PlacementView;
   const spare = first.kind === "flex";
+  const revision = spare && first.purpose === "revision";
+  const word = revision ? PURPOSE_LABEL.revision : SPARE_WORD;
   const purpose = first.purpose ? PURPOSE_LABEL[first.purpose] : null;
   const titles = [...new Set(ordered.map((v) => v.title))];
   return {
@@ -66,10 +77,11 @@ function lessonCard(slotKey: SlotKey, here: PlacementView[]): CardModel {
     lessonIds: ordered.map((v) => v.lessonId),
     title: titles.join(" and "),
     sub: spare
-      ? [first.title === "Spare lesson" ? null : "Spare lesson", purpose]
+      ? [first.title === word ? null : word, purpose === word ? null : purpose]
           .filter(Boolean)
           .join(" · ")
       : subOf(ordered),
+    ...(revision ? { revision } : {}),
     state: first.state,
     kind: first.kind === "assessment" ? "teaching" : first.kind,
     pinned: ordered.some((v) => v.pinned),

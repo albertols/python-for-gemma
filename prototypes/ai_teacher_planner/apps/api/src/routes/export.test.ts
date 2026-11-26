@@ -376,3 +376,40 @@ test("an assessment that is in the past shows as assumed, like the board's past 
   );
   expect(cell).toContain("Assumed, not confirmed");
 });
+
+test("both exports call a lesson of the revision block Revision and exam practice, and another spare lesson Spare lesson", async () => {
+  const w = await world();
+  const first = (
+    w.repos.plans.head("ial-business-u4")?.snapshot.placements ?? []
+  )
+    .filter((p) => p.groupId === "13 1" && p.purpose === "revision")
+    .map((p) => (p.slotKey ?? "").split("|")[1] ?? "")
+    .sort()[0];
+  if (!first) throw new Error("no revision block");
+  const d = new Date(`${first}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  const monday = d.toISOString().slice(0, 10);
+  // the Excel fortnight
+  const w1 = await w1Of(w, monday);
+  const texts = (await sheetsOf((await xlsx(w, w1)).bytes)).worksheets.flatMap(
+    cellTexts,
+  );
+  expect(texts.some((t) => t.includes("Revision and exam practice"))).toBe(
+    true,
+  );
+  // the Teams week
+  const body = (await (
+    await w.app.request(`/api/export/teams?groupId=13%201&weekOf=${monday}`)
+  ).json()) as Json;
+  const lines = (body.text as string).split("\n").slice(1);
+  expect(lines.some((l) => l.endsWith(": Revision and exam practice"))).toBe(
+    true,
+  );
+  expect(lines.some((l) => l.includes("Spare lesson"))).toBe(false);
+  // a spare lesson outside the block keeps its name: 13 3 on 26 Nov
+  const before = (await (
+    await w.app.request("/api/export/teams?groupId=13%203&weekOf=2026-11-23")
+  ).json()) as Json;
+  expect(before.text).toContain("Spare lesson");
+  expect(before.text).not.toContain("Revision and exam practice");
+});

@@ -53,7 +53,10 @@ export interface PlanMetrics {
     GroupId,
     {
       placed: number;
+      /** Spare lessons outside the revision block. */
       spare: number;
+      /** Lessons of the revision block ("Revision and exam practice"). */
+      revision: number;
       overflow: number;
       lastContentDate: IsoDate | null;
       officialExam: { code: string; date: IsoDate } | null;
@@ -250,7 +253,8 @@ function groupIds(s: PlanSnapshot | null): Set<GroupId> {
  * Numbers per group for the proposal summary.
  * - `placed`: lessons of the scheme that have a placement (a declared lesson
  *   counts; a skipped one does not, the lesson is waiting to be placed again).
- * - `spare`: spare lessons in the whole plan.
+ * - `spare`: spare lessons in the whole plan, outside the revision block.
+ * - `revision`: lessons of the revision block (`Placement.purpose`).
  * - `overflow`: lessons never placed, meaning not placed by the final content
  *   checkpoint. An overflow entry lists lessons that are late for one
  *   checkpoint, so a lesson can be listed at several and is counted once, and
@@ -276,6 +280,7 @@ export function planMetrics(
       (p) => p.groupId === g && p.state !== "skipped",
     );
     const lessons = mine.filter((p) => !isFlex(p.lessonId));
+    const flex = mine.filter((p) => isFlex(p.lessonId) && p.slotKey !== null);
     const placed = new Set(lessons.map((p) => p.lessonId));
     const late = new Set(
       s.overflow
@@ -288,8 +293,8 @@ export function planMetrics(
     );
     perGroup[g] = {
       placed: placed.size,
-      spare: mine.filter((p) => isFlex(p.lessonId) && p.slotKey !== null)
-        .length,
+      spare: flex.filter((p) => p.purpose !== "revision").length,
+      revision: flex.filter((p) => p.purpose === "revision").length,
       overflow: late.size,
       lastContentDate: dates.sort().at(-1) ?? null,
       officialExam,

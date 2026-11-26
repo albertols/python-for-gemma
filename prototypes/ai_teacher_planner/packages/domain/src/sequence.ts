@@ -608,7 +608,11 @@ function planPaceSet(
       return second ? [id, second] : [id];
     };
     const flexCount = new Map<string, number>();
-    const flex = (checkpointId: string, slot: Slot) => {
+    const flex = (
+      checkpointId: string,
+      slot: Slot,
+      extra: Partial<Placement> = {},
+    ) => {
       let n = flexCount.get(checkpointId) ?? 0;
       let id: LessonId;
       do {
@@ -617,7 +621,7 @@ function planPaceSet(
       } while (p.taken.has(id));
       flexCount.set(checkpointId, n);
       p.taken.add(id);
-      p.out.placements.push(placementOn(g, id, slot));
+      p.out.placements.push(placementOn(g, id, slot, extra));
     };
     const placeEntry = (id: string, slot: Slot) => {
       const e = entryOf.get(id);
@@ -687,9 +691,11 @@ function planPaceSet(
         });
     }
     // The revision block follows the spare lessons before it, under the same
-    // checkpoint: the ones dated from perGroupDate on are the revision lessons.
+    // checkpoint: the ones dated from perGroupDate on are the revision lessons,
+    // and only they carry purpose `revision`.
     for (const slot of p.revision)
-      if (!p.reserved.has(slot.key)) flex(REVISION_ID, slot);
+      if (!p.reserved.has(slot.key))
+        flex(REVISION_ID, slot, { purpose: "revision" });
 
     attachInLessonMarkers(p, inputs.today);
     checkNotAfter(p, inputs);

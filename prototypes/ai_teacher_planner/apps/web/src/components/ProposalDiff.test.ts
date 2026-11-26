@@ -15,6 +15,7 @@ import {
   namesFrom,
   ProposalDiff,
   summaryRows,
+  withRevisionNames,
 } from "./ProposalDiff.tsx";
 
 const scheme = syntheticScheme("ial-business-u4");
@@ -40,6 +41,7 @@ const metrics = (
 ): PlanMetrics["perGroup"][string] => ({
   placed,
   spare: 4,
+  revision: 7,
   overflow,
   lastContentDate: "2026-12-02",
   officialExam: exam ? { code: "WBS14 01", date: "2027-06-01" } : null,
@@ -190,7 +192,7 @@ test("when only some groups sit an official exam, each value says which count it
   const rows = summaryRows(null, {
     perGroup: { "11D": metrics(30, 2, false), "13 1": metrics(13, 0, true) },
   });
-  expect(rows[2]).toEqual({
+  expect(rows[3]).toEqual({
     label: "Lessons that do not fit",
     values: { "11D": "2", "13 1": "0 after the official exam" },
   });
@@ -206,6 +208,10 @@ test("the summary says lessons after the official exam when there is one, and do
   expect(summaryRows(before, after)).toEqual([
     { label: "Lessons placed", values: { "13 1": "12 → 13", "13 3": "13" } },
     { label: "Spare lessons", values: { "13 1": "4", "13 3": "4" } },
+    {
+      label: "Revision and exam practice",
+      values: { "13 1": "7", "13 3": "7" },
+    },
     {
       label: "Lessons after the official exam",
       values: { "13 1": "1 → 0", "13 3": "0" },
@@ -225,11 +231,11 @@ test("the summary says lessons after the official exam when there is one, and do
   const first = summaryRows(null, {
     perGroup: { "11D": metrics(30, 2, false) },
   });
-  expect(first[2]).toEqual({
+  expect(first[3]).toEqual({
     label: "Lessons that do not fit",
     values: { "11D": "2" },
   });
-  expect(first[4]).toEqual({
+  expect(first[5]).toEqual({
     label: "Official exam",
     values: { "11D": "None" },
   });
@@ -342,4 +348,43 @@ test("a proposal with no conflicts and no changes says so", () => {
   );
   expect(out).toContain("No conflicts.");
   expect(out).toContain("Nothing moves for 13 1.");
+});
+
+test("the summary counts spare lessons and revision lessons in rows of their own", () => {
+  const rows = summaryRows(
+    {
+      perGroup: { "13 1": { ...metrics(13, 0, true), spare: 9, revision: 0 } },
+    },
+    {
+      perGroup: { "13 1": { ...metrics(13, 0, true), spare: 2, revision: 7 } },
+    },
+  );
+  expect(rows.slice(1, 3)).toEqual([
+    { label: "Spare lessons", values: { "13 1": "9 → 2" } },
+    { label: "Revision and exam practice", values: { "13 1": "0 → 7" } },
+  ]);
+});
+
+test("a lesson of the revision block is named Revision and exam practice; another spare lesson stays Spare lesson", () => {
+  const candidate = {
+    placements: [
+      {
+        groupId: "13 1",
+        lessonId: "flex:13 1:cp:revision#3",
+        slotKey: "13 1|2027-05-24|5",
+        state: "planned" as const,
+        pinned: false,
+        mergedInto: null,
+        viaCover: false,
+        purpose: "revision" as const,
+      },
+    ],
+  };
+  const named = withRevisionNames(names, candidate);
+  expect(named.lesson("13 1", "flex:13 1:cp:revision#3")).toBe(
+    "Revision and exam practice",
+  );
+  expect(named.lesson("13 1", "flex:13 1:cp:revision#1")).toBe("Spare lesson");
+  expect(named.lesson("13 3", "flex:13 3:cp:revision#3")).toBe("Spare lesson");
+  expect(named.lesson("13 1", "ch3#3")).toBe("Markets 3 of 4");
 });

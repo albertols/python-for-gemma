@@ -20,6 +20,13 @@ export const STATE_LABEL: Record<PlacementState, string> = {
 export const SPARE_EXPLANATION =
   "A lesson this group has before the next checkpoint that the other groups do not. Use it for exam practice, support activities or independent study.";
 
+/** A spare lesson's name on the board when she has not renamed it. */
+export const SPARE_WORD = "Spare lesson";
+
+/** What a lesson of the revision block is for (plan Task 2.3; spec, the revision block). */
+export const REVISION_EXPLANATION =
+  "One of this group's last lessons before the exam, kept for revision and exam practice. New content is planned to finish before them.";
+
 export const PURPOSE_LABEL: Record<NonNullable<FlexEdit["purpose"]>, string> = {
   "exam-practice": "Exam practice",
   support: "Support activities",

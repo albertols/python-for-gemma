@@ -13,7 +13,7 @@ import {
 } from "@planner/domain";
 import type { Repos } from "../repos/ports.ts";
 
-export type PlacementView = Placement & {
+export type PlacementView = Omit<Placement, "purpose"> & {
   courseId: CourseId;
   date: IsoDate;
   period: number;
@@ -24,9 +24,21 @@ export type PlacementView = Placement & {
   title: string;
   kind: SowItem["kind"] | "flex";
   provenance: Provenance;
-  /** What she said a spare lesson is for; null for a content lesson or a spare one she did not edit. */
+  /**
+   * What a spare lesson is for: what she said (her edit), else `revision` for a
+   * lesson of the revision block (the engine's `Placement.purpose`, the one
+   * source for it), else null. Null for a content lesson.
+   */
   purpose: FlexEdit["purpose"];
 };
+
+/** A spare lesson's title when she has not given it one. */
+export const SPARE_TITLE = "Spare lesson";
+/** A revision-block lesson's title when she has not given it one (plan Task 2.3). */
+export const REVISION_TITLE = "Revision and exam practice";
+/** The title of a spare lesson she has not renamed: from the engine's purpose. */
+export const defaultFlexTitle = (p: Pick<Placement, "purpose">): string =>
+  p.purpose === "revision" ? REVISION_TITLE : SPARE_TITLE;
 export type AssessmentView = AssessmentPlacement & {
   courseId: CourseId;
   date: IsoDate;
@@ -92,7 +104,8 @@ export function loggedOutcomes(
 /**
  * What every plan's head puts in the days from `from` to `to`, for the board:
  * each lesson with its title, kind and provenance from the scheme (a spare
- * lesson is the engine's, titled by her edit or "Spare lesson"), and each
+ * lesson is the engine's, titled by her edit, else "Revision and exam
+ * practice" in the revision block, else "Spare lesson"), and each
  * assessment. The head is never changed; only the state shown is worked out:
  * her logged outcome first, then a history state as stored, then `assumed` for
  * a lesson still `planned` on a day before `today`. A past spare lesson she did
@@ -153,10 +166,10 @@ export function placementsIn(
           itemId: null,
           index: null,
           of: null,
-          title: flexTitles.get(p.lessonId) ?? "Spare lesson",
+          title: flexTitles.get(p.lessonId) ?? defaultFlexTitle(p),
           kind: "flex",
           provenance: ENGINE,
-          purpose: flexPurposes.get(p.lessonId) ?? null,
+          purpose: flexPurposes.get(p.lessonId) ?? p.purpose ?? null,
         });
         continue;
       }

@@ -327,12 +327,17 @@ describe("the metrics", () => {
       lastContentDate: "2026-12-10",
     }));
 
-  test("spare counts the spare lessons of the whole plan", () => {
-    const spare = first.placements.filter(
+  test("spare counts the spare lessons of the whole plan outside the revision block; revision counts the block", () => {
+    const flex = first.placements.filter(
       (p) => p.groupId === "13 3" && p.lessonId.startsWith("flex:"),
-    ).length;
-    expect(spare).toBeGreaterThan(5);
-    expect(planMetrics(first, world.slots).perGroup["13 3"]?.spare).toBe(spare);
+    );
+    const block = flex.filter((p) => p.purpose === "revision").length;
+    expect(flex.length - block).toBeGreaterThan(5);
+    expect(block).toBeGreaterThan(0);
+    expect(planMetrics(first, world.slots).perGroup["13 3"]).toMatchObject({
+      spare: flex.length - block,
+      revision: block,
+    });
   });
 
   test("13 3 has 5 spare lessons dated before 23 December 2026", () => {

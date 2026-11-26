@@ -617,6 +617,34 @@ describe("the revision block and the official exam", () => {
     expect("2027-04-30" < (revision?.perGroupDate?.["13 1"] ?? "")).toBe(true);
   });
 
+  test("lessons in the revision block have purpose revision; ordinary spare lessons have none", () => {
+    const w = withStudyLeave(paceWorld());
+    const plan = planOf(w);
+    const start =
+      plan.snapshot.checkpoints.find((c) => c.id === "cp:revision")
+        ?.perGroupDate ?? {};
+    for (const g of GROUPS) {
+      const flex = plan.flexOf(g);
+      const inBlock = flex.filter(
+        (p) => (plan.dateOf(g, p.lessonId) ?? "") >= (start[g] ?? "~"),
+      );
+      const before = flex.filter((p) => !inBlock.includes(p));
+      expect(inBlock.length).toBeGreaterThan(0);
+      expect(before.length).toBeGreaterThan(0);
+      for (const p of inBlock) expect(p.purpose).toBe("revision");
+      for (const p of before) expect(p.purpose).toBeUndefined();
+      // content lessons never carry a purpose
+      for (const p of plan.placementsOf(g))
+        if (!p.lessonId.startsWith("flex:")) expect(p.purpose).toBeUndefined();
+    }
+    // 13 1's spare lesson on 30 April is under the same checkpoint, before the block: not revision
+    const april = plan
+      .placementsOf("13 1")
+      .find((p) => p.lessonId === plan.lessonOnDate("13 1", "2027-04-30"));
+    expect(april?.lessonId).toMatch(/^flex:13 1:cp:revision#/);
+    expect(april?.purpose).toBeUndefined();
+  });
+
   test("revisionWeeks 0 turns the revision block off", () => {
     const w = withStudyLeave(paceWorld());
     w.revisionWeeks = 0;

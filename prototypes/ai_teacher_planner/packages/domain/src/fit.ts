@@ -33,7 +33,6 @@ export function fitFor(inputs: PlanInputs): GroupFit[] {
   const lateCheckpoints = new Set(
     snapshot.checkpoints.slice(final + 1).map((c) => c.id),
   );
-  const revision = snapshot.checkpoints.find((c) => c.kind === "revision");
   const groups = inputs.groups
     .filter((g) => g.courseId === inputs.courseId)
     .map((g) => g.id)
@@ -55,11 +54,8 @@ export function fitFor(inputs: PlanInputs): GroupFit[] {
         p.lessonId.lastIndexOf("#"),
       );
       if (lateCheckpoints.has(checkpointId)) return false;
-      if (checkpointId !== revision?.id) return true;
-      // under the revision checkpoint: the ones before her revision block only
-      const starts = revision.perGroupDate?.[groupId];
-      const date = (p.slotKey ?? "").split("|")[1] ?? "";
-      return starts === undefined || date < starts;
+      // a lesson of her revision block is never room for content
+      return p.purpose !== "revision";
     });
     const over = metrics.perGroup[groupId]?.overflow ?? 0;
     return {

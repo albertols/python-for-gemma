@@ -170,6 +170,33 @@ test("undo restores the previous head exactly, and a second undo with nothing le
   expect((await status(app)).head).toEqual(before.head);
 });
 
+test("lessons of the revision block come back as Revision and exam practice; other spare lessons as Spare lesson", async () => {
+  const { app } = await planner("m2-planned");
+  const revision = (await status(app)).head.snapshot.checkpoints.find(
+    (c: Json) => c.id === "cp:revision",
+  );
+  expect(revision?.perGroupDate).toBeDefined();
+  const year = (await get(app, "/api/placements?from=2026-11-20&to=2027-07-31"))
+    .body;
+  for (const g of GROUPS) {
+    const starts = revision.perGroupDate[g] as string;
+    const spare = year.placements.filter(
+      (p: Json) => p.groupId === g && p.kind === "flex",
+    );
+    const inBlock = spare.filter((p: Json) => p.date >= starts);
+    const before = spare.filter((p: Json) => p.date < starts);
+    expect(inBlock.length).toBeGreaterThan(0);
+    expect(before.length).toBeGreaterThan(0);
+    for (const p of inBlock)
+      expect(p).toMatchObject({
+        purpose: "revision",
+        title: "Revision and exam practice",
+      });
+    for (const p of before)
+      expect(p).toMatchObject({ purpose: null, title: "Spare lesson" });
+  }
+});
+
 test("placements for a week return titles and states for the board", async () => {
   const { app } = await planner("m2-planned");
   const week = (await get(app, "/api/placements?from=2026-11-09&to=2026-11-13"))

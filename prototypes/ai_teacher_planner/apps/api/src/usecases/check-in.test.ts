@@ -183,3 +183,26 @@ test("a past spare lesson she edited is in the check-in, one she did not edit is
     ["flex:13 1:cp:a-ch3#1", "Past paper", "2026-12-04"],
   ]);
 });
+
+test("a past revision lesson she edited is asked about as Revision and exam practice, unless she renamed it", async () => {
+  const { repos, packs } = await planned();
+  const block = (repos.plans.head(COURSE)?.snapshot.placements ?? [])
+    .filter((p) => p.groupId === "13 1" && p.purpose === "revision")
+    .map((p) => ({ id: p.lessonId, date: (p.slotKey ?? "").split("|")[1] }))
+    .sort((a, b) => ((a.date ?? "") < (b.date ?? "") ? -1 : 1));
+  const [first, second] = block;
+  if (!first?.date || !second?.date) throw new Error("no revision block");
+  repos.decisions.replace(COURSE, "flexEdits", [
+    { flexId: first.id, title: null, purpose: "exam-practice" },
+    { flexId: second.id, title: "Mock paper 1", purpose: null },
+  ]);
+  const today = "2027-07-31";
+  const asked = checkInWeeks(repos, packs, today)
+    .flatMap((w) => w.lessons)
+    .filter((l) => l.lessonId.startsWith("flex:"))
+    .map((l) => [l.lessonId, l.title]);
+  expect(asked).toEqual([
+    [first.id, "Revision and exam practice"],
+    [second.id, "Mock paper 1"],
+  ]);
+});

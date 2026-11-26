@@ -11,6 +11,7 @@ import {
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { NewLogEntry, PackStore, Repos } from "../repos/ports.ts";
+import { defaultFlexTitle } from "./placements.ts";
 import { loadPlanInputs } from "./plan-inputs.ts";
 import { planStatus } from "./propose-plan.ts";
 
@@ -59,7 +60,9 @@ function assumedLessons(
     const inputs = loadPlanInputs(repos, packs, courseId, today);
     const itemsById = new Map(inputs.items.map((i) => [i.id, i]));
     const flexTitles = new Map(
-      inputs.flexEdits.map((e) => [e.flexId, e.title ?? "Spare lesson"]),
+      inputs.flexEdits.flatMap((e) =>
+        e.title === null ? [] : [[e.flexId, e.title] as const],
+      ),
     );
     const fresh = sequence(inputs);
     for (const p of fresh.placements) {
@@ -74,7 +77,7 @@ function assumedLessons(
         slotKey: p.slotKey,
         date: p.slotKey.split("|")[1] ?? "",
         title: spare
-          ? (flexTitles.get(p.lessonId) ?? "Spare lesson")
+          ? (flexTitles.get(p.lessonId) ?? defaultFlexTitle(p))
           : (item?.title ?? itemId),
         index: spare || !item ? null : Number(n),
         of:

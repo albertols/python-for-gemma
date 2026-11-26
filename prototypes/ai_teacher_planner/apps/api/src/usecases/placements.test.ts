@@ -138,6 +138,40 @@ test("a spare lesson carries the purpose she gave it; a content lesson has none"
   expect(purposeOf("ch3#4")).toBeNull();
 });
 
+test("her own title for a revision lesson wins over Revision and exam practice", async () => {
+  const { repos } = await planned();
+  const { placements: all } = placementsIn(
+    repos,
+    "2026-11-20",
+    "2027-07-31",
+    "2026-11-20",
+  );
+  const block = all.filter((p) => p.purpose === "revision");
+  const [renamed, plain] = block;
+  if (!renamed || !plain) throw new Error("no revision block in the plan");
+  expect(plain.title).toBe("Revision and exam practice");
+  repos.decisions.replace(COURSE, "flexEdits", [
+    { flexId: renamed.lessonId, title: "Mock paper 1", purpose: null },
+    // a purpose with no title of hers keeps the default title
+    { flexId: plain.lessonId, title: null, purpose: "exam-practice" },
+  ]);
+  const { placements } = placementsIn(
+    repos,
+    "2026-11-20",
+    "2027-07-31",
+    "2026-11-20",
+  );
+  const view = (id: string) => placements.find((p) => p.lessonId === id);
+  expect(view(renamed.lessonId)).toMatchObject({
+    title: "Mock paper 1",
+    purpose: "revision",
+  });
+  expect(view(plain.lessonId)).toMatchObject({
+    title: "Revision and exam practice",
+    purpose: "exam-practice",
+  });
+});
+
 test("the topics declared before each group's position are listed with the date she gave it", async () => {
   const s = await seededRepos("m2-no-positions");
   dirs.push(s.dataDir);

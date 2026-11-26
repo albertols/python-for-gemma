@@ -1,6 +1,12 @@
 import type { PlacementState, SlotStatus } from "@planner/domain";
 import type { CSSProperties } from "react";
-import { SPARE_EXPLANATION, STATE_LABEL } from "../lib/plan-words.ts";
+import {
+  PURPOSE_LABEL,
+  REVISION_EXPLANATION,
+  SPARE_EXPLANATION,
+  SPARE_WORD,
+  STATE_LABEL,
+} from "../lib/plan-words.ts";
 import type { CardModel } from "../screens/board/board-plan.ts";
 import { AiBadge } from "./AiBadge.tsx";
 import { Disclosure } from "./ui/disclosure.tsx";
@@ -71,23 +77,24 @@ export function LessonCard({
       ? card.title
       : [card.title, card.sub].filter(Boolean).join(" · ");
   const spare = card.kind === "flex";
+  const word = card.revision ? PURPOSE_LABEL.revision : SPARE_WORD;
   return (
     <>
       {spare ? (
         <span className="block">
           {/* her own title, or the purpose she gave it, is on the face; the explanation is in the panel */}
-          {card.title !== "Spare lesson" || card.sub ? (
+          {card.title !== word || card.sub ? (
             <span aria-hidden="true" className={`${SMALL} truncate`}>
-              {card.title === "Spare lesson" ? card.sub : line}
+              {card.title === word ? card.sub : line}
             </span>
           ) : null}
           <Disclosure
-            label="Spare lesson"
+            label={word}
             buttonClassName="!px-1 !py-0 !text-xs"
             panelClassName={`font-normal ${popoverOnLeft ? "!left-auto right-0" : ""}`}
           >
             {card.sub ? <p className="mb-1 font-semibold">{card.sub}</p> : null}
-            <p>{SPARE_EXPLANATION}</p>
+            <p>{card.revision ? REVISION_EXPLANATION : SPARE_EXPLANATION}</p>
           </Disclosure>
         </span>
       ) : (

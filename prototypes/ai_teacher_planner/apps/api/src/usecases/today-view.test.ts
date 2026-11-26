@@ -41,6 +41,23 @@ test("a spare lesson on Today is called a spare lesson", async () => {
   });
 });
 
+test("a lesson of the revision block on Today is called Revision and exam practice", async () => {
+  const { repos } = await seeded("m2-planned");
+  const first = (repos.plans.head("ial-business-u4")?.snapshot.placements ?? [])
+    .filter((p) => p.groupId === "13 1" && p.purpose === "revision")
+    .map((p) => p.slotKey ?? "")
+    .sort()[0];
+  if (!first) throw new Error("no revision block");
+  const day = first.split("|")[1] ?? "";
+  const lesson = todayView(repos, day).lessons.find(
+    (l) => l.slot.key === first,
+  )?.lesson;
+  expect(lesson).toMatchObject({
+    title: "Revision and exam practice",
+    kind: "flex",
+  });
+});
+
 test("without a plan, today's lessons carry no lesson", async () => {
   const { repos } = await seeded("m1b");
   const view = todayView(repos, "2026-11-20");
