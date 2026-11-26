@@ -315,9 +315,30 @@ describe("pace properties", () => {
                 at(byKey.get(p.slotKey ?? "")) < end,
             );
           };
+          // Spec 10.6 (task 2.21a): a group may lead when held level it would
+          // lose content of its own. Then every later window up to the final
+          // content checkpoint is full: it has no spare lesson there.
+          const later = new Set(
+            snap.checkpoints.slice(k + 1, final + 1).map((c) => c.id),
+          );
+          const revision = snap.checkpoints.find((c) => c.kind === "revision");
+          const needed = (g: string) =>
+            later.size > 0 &&
+            !snap.placements.some((p) => {
+              if (p.groupId !== g || !isFlex(p.lessonId)) return false;
+              const cpId = p.lessonId
+                .slice(`flex:${g}:`.length)
+                .replace(/#\d+$/, "");
+              if (!later.has(cpId)) return false;
+              // lessons of the revision block are not room for content
+              const starts = revision?.perGroupDate?.[g];
+              const date = byKey.get(p.slotKey ?? "")?.date ?? "";
+              return cpId !== revision?.id || !starts || date < starts;
+            });
           for (const g of GROUPS)
             for (const h of GROUPS) {
               if (g === h || behind.has(g) || behind.has(h)) continue;
+              if (needed(g)) continue;
               const hLessons = new Set(
                 expandLessons(w.items, w.overrides, h, "core").map((l) => l.id),
               );
@@ -372,6 +393,39 @@ describe("pace properties", () => {
             });
             expect(after.map((p) => p.lessonId)).toEqual([]);
           }
+        }
+      }),
+      run,
+    ));
+
+  // Spec 10.6: a group is never slowed by the others. A spare lesson before the
+  // final content checkpoint is room it did not need, so all its content fits.
+  test("a group with a spare lesson before the final content checkpoint has no overflow there", () =>
+    fc.assert(
+      fc.property(scenario, (s) => {
+        const w = build(s);
+        const snap = sequence(w);
+        const final = finalContentIndex(snap.checkpoints);
+        const finalCp = snap.checkpoints[final];
+        if (!finalCp) return;
+        const early = new Set(
+          snap.checkpoints.slice(0, final).map((c) => c.id),
+        );
+        for (const g of GROUPS) {
+          const spareEarly = snap.placements.some((p) => {
+            if (p.groupId !== g || !isFlex(p.lessonId)) return false;
+            const cpId = p.lessonId
+              .slice(`flex:${g}:`.length)
+              .replace(/#\d+$/, "");
+            return early.has(cpId);
+          });
+          if (!spareEarly) continue;
+          const overflow = snap.overflow.filter(
+            (o) => o.groupId === g && o.checkpointId === finalCp.id,
+          );
+          expect(overflow, `${g} had a spare lesson and lost content`).toEqual(
+            [],
+          );
         }
       }),
       run,

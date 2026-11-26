@@ -503,6 +503,91 @@ describe("planWindows", () => {
   });
 });
 
+describe("planWindows: a group is never held level at the cost of its own content (spec 10.6)", () => {
+  const three = paceWorld().groups.slice(0, 3);
+  const [A, B, C] = three.map((g) => g.id) as [string, string, string];
+  const blockEnd: Checkpoint = {
+    id: "cp:block:X",
+    kind: "block-end",
+    date: "2026-12-22",
+    label: "End of block X",
+    itemId: null,
+  };
+  const revision: Checkpoint = {
+    id: "cp:revision",
+    kind: "revision",
+    date: "2027-05-18",
+    label: "Before revision",
+    itemId: null,
+  };
+  const lessonsOf = (n: number): Lesson[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `x#${i + 1}`,
+      itemId: "x",
+      index: i + 1,
+      of: n,
+      kind: "teaching",
+    }));
+  const plan = (n: number) => {
+    const canonical = lessonsOf(n);
+    const first: Record<string, number> = { [A]: 3, [B]: 4, [C]: 3 };
+    return planWindows({
+      groups: three,
+      checkpoints: [blockEnd, revision],
+      streams: { [A]: canonical, [B]: canonical, [C]: canonical },
+      windowSlots: (g, c) =>
+        Array.from(
+          { length: c.id === blockEnd.id ? (first[g] ?? 0) : 3 },
+          (_, i) => `${g}|${c.id}|${i}`,
+        ),
+      requiredBefore: () => new Set(),
+      canonical,
+      itemOrder: ["x"],
+    });
+  };
+
+  test("a group with room is not held level if that would leave its own content unplaced", () => {
+    const [w1, w2] = plan(7);
+    expect(w1?.perGroup[B]).toMatchObject({
+      broughtForward: ["x#1", "x#2", "x#3", "x#4"],
+      spare: 0,
+      short: [],
+    });
+    expect(w2?.perGroup[B]).toMatchObject({
+      required: ["x#5", "x#6", "x#7"],
+      spare: 0,
+      short: [],
+    });
+    for (const g of [A, C]) {
+      expect(w1?.perGroup[g]).toMatchObject({
+        broughtForward: ["x#1", "x#2", "x#3"],
+        spare: 0,
+        short: [],
+      });
+      expect(w2?.perGroup[g]).toMatchObject({
+        required: ["x#4", "x#5", "x#6"],
+        spare: 0,
+        short: ["x#7"],
+      });
+    }
+  });
+
+  test("groups stay level when everyone fits", () => {
+    const [w1, w2] = plan(6);
+    for (const g of [A, B, C])
+      expect(w1?.perGroup[g]?.broughtForward).toEqual(["x#1", "x#2", "x#3"]);
+    expect(w1?.perGroup[B]?.spare).toBe(1);
+    expect(w1?.perGroup[A]?.spare).toBe(0);
+    expect(w1?.perGroup[C]?.spare).toBe(0);
+    for (const g of [A, B, C])
+      expect(w2?.perGroup[g]).toMatchObject({
+        required: ["x#4", "x#5", "x#6"],
+        spare: 0,
+        short: [],
+      });
+  });
+});
+
 describe("the revision block and the official exam", () => {
   test("study leave from 11 May: 13 1's last lesson is 10 May and its last four slots are revision", () => {
     const w = withStudyLeave(paceWorld());

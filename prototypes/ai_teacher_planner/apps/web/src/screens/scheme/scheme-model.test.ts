@@ -53,13 +53,18 @@ test("her unsaved count edit changes the inputs for fitFor and nothing else", ()
   expect(now.map((g) => g.lessonsLeft)).toEqual([50, 50, 50]);
   expect(now.map((g) => g.slotsLeft)).toEqual(was.map((g) => g.slotsLeft));
   expect(now.map((g) => g.fits)).toEqual([true, true, true]);
-  // far more than the year holds, and every group is over by what does not fit
-  const huge = withEdits(world, editItem(saved, "c4", { lessons: 100 }), []);
-  expect(fitFor(huge).map((g) => [g.groupId, g.over])).toEqual([
-    ["13 1", 35],
-    ["13 3", 34],
-    ["13 5", 35],
+  // far more than the year holds, and every group is over by what does not fit:
+  // each uses every slot it has before revision (spec 10.6, never held level at
+  // the cost of its own content), so it is over by lessons minus slots exactly
+  const huge = fitFor(
+    withEdits(world, editItem(saved, "c4", { lessons: 100 }), []),
+  );
+  expect(huge.map((g) => [g.groupId, g.over])).toEqual([
+    ["13 1", 32],
+    ["13 3", 33],
+    ["13 5", 34],
   ]);
+  for (const g of huge) expect(g.over).toBe(g.lessonsLeft - g.slotsLeft);
 });
 
 test("a count edit of +2 raises every group's teaching total by 2", () => {

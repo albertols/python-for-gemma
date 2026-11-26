@@ -23,7 +23,10 @@ export type StreamEntry = Lesson | StreamAssessment;
  * What one window, the slots before one checkpoint, holds for each group. Ids
  * are lesson ids, or the item id of an undated whole-slot assessment.
  * `required` and `broughtForward` fill the window's earliest slots, in that
- * order; the last `spare` slots are spare lessons. `short` is what was due and
+ * order; the last `spare` slots are spare lessons. `broughtForward` is the
+ * common run every open group can fit, or more for a group that needs more:
+ * held to the run, its later windows up to the final content checkpoint could
+ * not take what it has left. `short` is what was due and
  * did not fit: it is overflow at this checkpoint and first in line in the next
  * window. `absorbed` holds the buffer lessons dropped to make room.
  */
@@ -111,7 +114,14 @@ function shareOf(
  * checkpoint by checkpoint, in checkpoint order (`byCheckpointOrder`, whatever
  * the order given). In each window a group places what is due, then the longest
  * run of the next lessons in the course's own order that every group that is not
- * short can fit, and its free slots are spare lessons. A group that cannot fit
+ * short can fit, and its free slots are spare lessons. A group is never slowed
+ * by the others: before the final content checkpoint, an open group brings
+ * forward at least its need, the number of its remaining entries (after what
+ * is due here) that its slots in all later windows up to and including the
+ * final content checkpoint cannot take. It brings forward `max(run, need)`,
+ * the next entries in its own stream order, at most its free slots here
+ * (`slots - due`). Groups with no need keep the common run, so groups stay
+ * level whenever that costs nobody content. A group that cannot fit
  * what is due drops buffer lessons, then is short alone: it brings nothing
  * forward and does not slow the others. At the final content checkpoint
  * (`finalContentIndex`) everything left is due, and what does not fit is final:
@@ -203,6 +213,22 @@ export function planWindows(args: {
       )
         break;
       for (const [i, s] of open.entries()) shares.set(s.g, at[i] ?? 0);
+    }
+
+    // Spec 10.6: a group is never slowed by the others. Held level, a group
+    // could be left with more than its later windows (up to the final content
+    // checkpoint) can take; its bring-forward is at least that need, the next
+    // entries in its own order, as far as its free slots here allow.
+    const laterWindows = checkpoints.slice(k + 1, final + 1);
+    for (const s of open) {
+      const later = laterWindows.reduce(
+        (n, c) => n + args.windowSlots(s.g, c).length,
+        0,
+      );
+      const need = s.rest.length - s.dueLength - later;
+      const free = s.slots.length - s.dueLength;
+      const share = shares.get(s.g) ?? 0;
+      shares.set(s.g, Math.min(Math.max(share, need), free));
     }
 
     for (const s of state) {
