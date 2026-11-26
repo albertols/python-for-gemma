@@ -10,7 +10,9 @@ Feature: Scheme of work
   Scenario: Importing my planning sheet is a preview
     Given the planner holds a planned scheme of work
     And I have saved 5 lessons for "Supply"
-    When I import the planning sheet
+    When I open the import from my planning sheet
+    Then no planning sheet is chosen yet and the preview waits for one
+    When I choose the planning sheet and ask for a preview
     Then I see that the sheet states 10 but its chapters add up to 13
     And the preview says "Supply" would change
     And the preview says "Assessments kept (no schedule chosen)" and removes no assessment

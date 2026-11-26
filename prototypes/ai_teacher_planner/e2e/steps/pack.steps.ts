@@ -6,6 +6,8 @@ const COURSE = "ial-business-u4";
 
 const units = (page: Page) => page.getByRole("treeitem", { level: 1 });
 const points = (page: Page) => page.getByRole("treeitem", { level: 2 });
+/** Points shown when the pack opens: the in-scope unit's 6; the out-of-scope unit starts closed. */
+const SHOWN_POINTS = 6;
 const point = (page: Page, code: string) =>
   points(page).filter({
     hasText: new RegExp(`^${code.replace(".", "\\.")}(?!\\d)`),
@@ -23,7 +25,7 @@ Given(
     await expect(
       page.getByRole("heading", { level: 1, name: /Curriculum pack/ }),
     ).toBeVisible();
-    await expect(points(page)).toHaveCount(8);
+    await expect(points(page)).toHaveCount(SHOWN_POINTS);
   },
 );
 
@@ -75,7 +77,7 @@ Then(
       0,
     );
     await expect(page.getByRole("checkbox")).toHaveCount(0);
-    await expect(points(page)).toHaveCount(8);
+    await expect(points(page)).toHaveCount(SHOWN_POINTS);
     const courses = (await (await request.get("/api/courses")).json()) as {
       id: string;
       pack: string;
@@ -166,15 +168,17 @@ Then('"Lock" is not held back by an unlinked point', async ({ page }) => {
 });
 
 Then("I can open and close a unit with the keyboard", async ({ page }) => {
+  // the out-of-scope unit starts closed, the in-scope one open
+  await expect(units(page).nth(1)).toHaveAttribute("aria-expanded", "false");
   const unit = units(page).first();
   await unit.focus();
   await expect(unit).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(unit).toHaveAttribute("aria-expanded", "false");
-  await expect(points(page)).toHaveCount(2);
+  await expect(points(page)).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
   await expect(unit).toHaveAttribute("aria-expanded", "true");
-  await expect(points(page)).toHaveCount(8);
+  await expect(points(page)).toHaveCount(SHOWN_POINTS);
   await page.keyboard.press("Enter");
   await expect(unit).toHaveAttribute("aria-expanded", "false");
   await page.keyboard.press("Enter");
@@ -194,7 +198,7 @@ When("I tick the unit {string} as checked", async ({ page }, title: string) => {
 
 When("I reload the page", async ({ page }) => {
   await page.reload();
-  await expect(points(page)).toHaveCount(8);
+  await expect(points(page)).toHaveCount(SHOWN_POINTS);
 });
 
 Then(

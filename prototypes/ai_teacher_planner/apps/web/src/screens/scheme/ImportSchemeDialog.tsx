@@ -50,7 +50,8 @@ export function ImportSchemeDialog({
   }, []);
 
   const files = sources.data;
-  const chosenPlanning = planning ?? files?.planning[0] ?? null;
+  // never a file she did not choose: the folder can hold other sheets
+  const chosenPlanning = planning;
   const result = preview.data;
 
   return (
@@ -96,8 +97,13 @@ export function ImportSchemeDialog({
             <select
               value={chosenPlanning ?? ""}
               className={FIELD}
-              onChange={(e) => setPlanning(e.target.value)}
+              onChange={(e) =>
+                setPlanning(e.target.value === "" ? null : e.target.value)
+              }
             >
+              <option value="" disabled>
+                Choose your planning sheet
+              </option>
               {files.planning.map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -120,7 +126,11 @@ export function ImportSchemeDialog({
               ))}
             </select>
           </label>
-          <Button type="submit" variant="primary" disabled={preview.isPending}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={preview.isPending || chosenPlanning === null}
+          >
             Show preview
           </Button>
         </form>

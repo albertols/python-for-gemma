@@ -21,6 +21,7 @@ import {
   type CardModel,
   cardsFor,
   clipKey,
+  declaredBand,
   declaredFor,
   describeCard,
   withClips,
@@ -326,6 +327,34 @@ test("dates before a group's position show a Declared band naming the topics, no
   expect(cellAt(board, "2026-11-18", 2)?.declared).toBeNull();
   // another group is not touched
   expect(cellAt(board, "2026-11-16", 6)?.declared).toBeNull();
+});
+
+test("a declared band of several topics reads first to last with a count, and keeps the full list for a reader", () => {
+  expect(declaredBand(["Demand"])).toBe("Demand");
+  expect(declaredBand(["Demand", "Supply", "Markets", "Prices", "Trade"])).toBe(
+    "Demand to Trade (5 topics)",
+  );
+  const { slots } = paceWorld();
+  const topics = ["Demand", "Supply", "Markets", "Prices", "Trade"];
+  const board = boardFor(FORTNIGHT, days, slots, [SEED_TIMETABLE], () => [], {
+    declared: declaredFor([
+      {
+        courseId: "ial-business-u4",
+        groupId: "13 1",
+        before: "2026-11-18",
+        topics,
+      },
+    ]),
+  });
+  const out = html(cellAt(board, "2026-11-16", 5));
+  // the face: first to last, never a cut-off list that reads as one chapter
+  expect(out).toContain(
+    '<span class="block truncate" title="Demand, Supply, Markets, Prices, Trade">Demand to Trade (5 topics)</span>',
+  );
+  // the description a reader hears: every topic
+  expect(out).toContain(
+    'hidden="">Declared: Demand, Supply, Markets, Prices, Trade</span>',
+  );
 });
 
 /** The words drawn in a cell's state line. */

@@ -347,7 +347,11 @@ function UnitItem({
  */
 export function PackTree(props: TreeProps): ReactNode {
   const root = useRef<HTMLUListElement>(null);
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  // An out-of-scope unit starts closed, an in-scope one open (as the pack
+  // first shows it: changing a unit's scope later does not fold it away).
+  const [closed, setClosed] = useState<ReadonlySet<string>>(
+    () => new Set(props.pack.units.filter((u) => !u.inScope).map((u) => u.id)),
+  );
   const [active, setActive] = useState<string | null>(null);
   const firstId = props.pack.units[0] ? `unit:${props.pack.units[0].id}` : "";
   const current = active ?? firstId;

@@ -162,6 +162,20 @@ export function sameCard(a: CardModel | null, b: CardModel | null): boolean {
   return a.id === b.id;
 }
 
+/**
+ * The declared band's face: one topic by its title, several as first to last
+ * with a count ("Demand to Trade (5 topics)"), so a cut-off list never reads
+ * as the one chapter taught last week. The full list is the cell's description.
+ */
+export function declaredBand(topics: readonly string[]): string {
+  const [first] = topics;
+  const last = topics.at(-1);
+  if (first === undefined || last === undefined) return "";
+  return topics.length === 1
+    ? first
+    : `${first} to ${last} (${topics.length} topics)`;
+}
+
 /** Each group's declared topics and the day the band ends, for BoardOptions. */
 export function declaredFor(
   bands: readonly DeclaredView[],

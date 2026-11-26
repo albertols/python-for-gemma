@@ -43,7 +43,22 @@ test("a reason carries the AI badge, and only on the link it is about", () => {
   expect(out).toContain("Why: Names the topic.");
 });
 
-test("a locked pack has no controls and no AI badge, but still shows every point and page", () => {
+test("an out-of-scope unit starts with its points hidden, an in-scope unit with them shown, in the pack's order", () => {
+  for (const readOnly of [false, true]) {
+    const out = show({ readOnly });
+    // U1 Markets is in scope, U2 Firms is not
+    expect(out).toContain('aria-label="Hide points of unit U1"');
+    expect(out).toContain('aria-label="Show points of unit U2"');
+    expect(out.indexOf("unit U1")).toBeLessThan(out.indexOf("unit U2"));
+    expect(
+      out.match(/role="treeitem" aria-selected="false" aria-level="2"/g),
+    ).toHaveLength(6);
+    expect(out).not.toContain("Invented point 7");
+    expect(out).toContain("Invented point 6");
+  }
+});
+
+test("a locked pack has no controls and no AI badge, but still shows every in-scope point and page", () => {
   const out = show({ readOnly: true, review: null });
   // the only buttons left are the ones that show and hide a unit's points
   expect(out.match(/<button/g)).toHaveLength(2);
@@ -53,9 +68,10 @@ test("a locked pack has no controls and no AI badge, but still shows every point
   expect(out).not.toContain("<input");
   expect(out).not.toContain("<select");
   expect(out).not.toContain("AI suggestion");
+  // the out-of-scope unit's two points are one "Show points" away
   expect(
     out.match(/role="treeitem" aria-selected="false" aria-level="2"/g),
-  ).toHaveLength(8);
+  ).toHaveLength(6);
   expect(out).toContain("Page 11");
 });
 

@@ -125,22 +125,46 @@ Then(
   },
 );
 
-When("I import the planning sheet", async ({ page }) => {
+const importDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Import from my planning sheet" });
+
+When("I open the import from my planning sheet", async ({ page }) => {
   await page
     .getByRole("button", { name: "Import from my planning sheet" })
     .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Import from my planning sheet",
-  });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Planning sheet")).toContainText(
-    "Synthetic Planning.xlsx",
-  );
-  await dialog.getByRole("button", { name: "Show preview" }).click();
+  await expect(importDialog(page)).toBeVisible();
 });
 
-const importDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Import from my planning sheet" });
+Then(
+  "no planning sheet is chosen yet and the preview waits for one",
+  async ({ page }) => {
+    const dialog = importDialog(page);
+    const sheet = dialog.getByLabel("Planning sheet");
+    // the planner never picks a file for her, even the first one in the folder
+    await expect(sheet).toHaveValue("");
+    await expect(sheet.locator("option:checked")).toHaveText(
+      "Choose your planning sheet",
+    );
+    await expect(dialog.getByLabel("Assessment schedule")).toHaveValue("");
+    await expect(
+      dialog.getByLabel("Assessment schedule").locator("option:checked"),
+    ).toHaveText("None");
+    await expect(
+      dialog.getByRole("button", { name: "Show preview" }),
+    ).toBeDisabled();
+  },
+);
+
+When("I choose the planning sheet and ask for a preview", async ({ page }) => {
+  const dialog = importDialog(page);
+  await dialog
+    .getByLabel("Planning sheet")
+    .selectOption({ label: "ial/Planning/Synthetic Planning.xlsx" });
+  await expect(
+    dialog.getByRole("button", { name: "Show preview" }),
+  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Show preview" }).click();
+});
 
 When("I import the file {string}", async ({ page }, file: string) => {
   await page

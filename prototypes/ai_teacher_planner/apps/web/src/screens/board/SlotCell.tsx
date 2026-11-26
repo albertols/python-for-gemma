@@ -4,7 +4,7 @@ import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
 import { fullDay } from "../../lib/dates.ts";
 import { groupColour } from "../../theme/group-colours.ts";
 import type { BoardCell } from "./board-model.ts";
-import { describeCard } from "./board-plan.ts";
+import { declaredBand, describeCard } from "./board-plan.ts";
 
 const PERIODS_PER_DAY = 6;
 const base = "border border-border overflow-hidden p-1 text-sm";
@@ -102,7 +102,9 @@ export function SlotCell({
         ) : declared ? (
           <span aria-hidden="true" className="block text-[11px] leading-tight">
             <span className="block font-semibold italic">Declared:</span>
-            <span className="block truncate"> {declared.join(", ")}</span>
+            <span className="block truncate" title={declared.join(", ")}>
+              {declaredBand(declared)}
+            </span>
           </span>
         ) : null}
         {slot.status === "open" ? null : (
