@@ -8,7 +8,7 @@ import { freezeHorizonEnd, slotDate } from "./history.ts";
 import type { PlanInputs, PlanSnapshot } from "./plan.ts";
 import { TEACHER } from "./provenance.ts";
 import type { ReportWindow } from "./reminders.ts";
-import type { SowItem } from "./scheme.ts";
+import { defaultDuration, defaultSlotUse, type SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
 import { bySlotOrder, type Slot, type SlotKey } from "./slots.ts";
 
@@ -139,13 +139,23 @@ describe("drafting invariants", () => {
         const w = worldOf(c);
         const first = firstPassOf(w);
         const r = draftAssessments(w, first, NO_CARRIED);
-        const whole = r.anchors[0]?.slotUse === "whole";
+        // Read from the case, never from the result: a drafter that places nothing must still be caught.
+        const whole =
+          defaultSlotUse(defaultDuration("IAL", c.marks)) === "whole";
         const takenBefore = new Set<SlotKey>();
         for (const outcome of r.reports) {
           const mine = draftsFor(r, outcome.reportKey);
-          if (outcome.status === "drafted" && outcome.deadline !== null) {
+          // Every generated report is "class", with no assessment of hers and no skip:
+          // each one not yet past wants a draft, whatever status the code gives it.
+          const wants =
+            outcome.reportKey !== REPORT_0 &&
+            outcome.deadline !== null &&
+            outcome.deadline >= w.today;
+          if (wants && outcome.deadline !== null) {
+            expect(["drafted", "no-lesson"]).toContain(outcome.status);
             const from = addDays(outcome.deadline, -c.maxDays);
             const to = addDays(outcome.deadline, -c.minDays);
+            let anyInWindow = false;
             for (const g of G) {
               const inWindow = freeSlots(w, first, g, whole).filter(
                 (s) =>
@@ -153,11 +163,13 @@ describe("drafting invariants", () => {
               );
               const latest = inWindow.at(-1);
               if (latest === undefined) continue;
+              anyInWindow = true;
               const d = mine.find((a) => a.groupId === g)?.draft;
               expect(d?.slotKey).toBe(latest.key);
               expect(d?.fallback).toBe(false);
               expect(d?.window).toEqual({ from, to });
             }
+            if (anyInWindow) expect(outcome.status).not.toBe("no-lesson");
           }
           for (const a of mine) takenBefore.add(a.slotKey);
         }
