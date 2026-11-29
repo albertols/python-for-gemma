@@ -171,6 +171,26 @@ describe("report periods", () => {
       { reportKey: R3, after: "2026-10-15", to: "2027-02-23" },
     ]);
   });
+  test("two reports due on one day: the first by key takes the period, the second has an empty one", () => {
+    const a = { ...rw4, id: "a", name: "Report 4a" };
+    const b = { ...rw4, id: "b", name: "Report 4b" };
+    const Ka = reportKey(a);
+    const Kb = reportKey(b);
+    const periods = reportPeriods([b, rw3, a]);
+    expect(periods).toEqual([
+      { reportKey: R3, after: null, to: "2027-02-23" },
+      { reportKey: Ka, after: "2027-02-23", to: "2027-03-12" },
+      { reportKey: Kb, after: "2027-03-12", to: "2027-03-12" },
+    ]);
+    const w = ruleWorld({ herCase: true });
+    const c = countsFor({
+      items: w.items,
+      firstPass: sequence(w),
+      groupIds: G,
+      periods,
+    });
+    expect([c.get(Ka), c.get(Kb)]).toEqual([["a2"], undefined]);
+  });
   test("input order does not matter", () =>
     expect(reportPeriods([rw3, rw1, rw4, rw2])).toEqual(
       reportPeriods(RULE_REPORTS),
@@ -216,13 +236,23 @@ describe("which of her assessments count", () => {
   });
   test("a planned assessment with no placement counts by its own date", () => {
     const w = ruleWorld();
+    const base = w.items.find((i) => i.id === "a1") as SowItem;
+    const planned: SowItem = {
+      ...base,
+      id: "p1",
+      assessment: {
+        ...(base.assessment as NonNullable<SowItem["assessment"]>),
+        date: "2027-03-01",
+        status: "planned",
+      },
+    };
     const c = countsFor({
-      items: w.items,
+      items: [planned],
       firstPass: { ...sequence(w), assessments: [] },
       groupIds: G,
       periods: reportPeriods(RULE_REPORTS),
     });
-    expect(c.get(R2)).toEqual(["a1"]);
+    expect(c.get(R4)).toEqual(["p1"]);
   });
   test("an item linked to a report counts for it, and only by the link when undated", () => {
     const w = ruleWorld();

@@ -110,7 +110,8 @@ export interface ReportPeriod {
 /**
  * From the latest earlier deadline (null for the first) to each report's own.
  * A report with no readable deadline has no period and does not move the next one's start.
- * Two reports on one day share a start, so neither contains the other's day.
+ * Two reports due on one day: the first by key takes the period, and the second starts at that
+ * deadline, so its period is empty and one assessment of hers counts for only one of them.
  */
 export function reportPeriods(
   reports: readonly ReportWindow[],
@@ -123,7 +124,7 @@ export function reportPeriods(
   let lastDeadline: IsoDate | null = null;
   for (const w of dated) {
     const to = w.dataDeadline as IsoDate;
-    if (lastDeadline !== null && to > lastDeadline) after = lastDeadline;
+    if (lastDeadline !== null) after = lastDeadline;
     lastDeadline = to;
     out.push({ reportKey: reportKey(w), after, to });
   }
