@@ -3,6 +3,9 @@ import {
   type CourseId,
   type DraftingInputs,
   type DraftPlacement,
+  defaultDuration,
+  defaultSlotUse,
+  draftTitle,
   explainDrafts,
   type IsoDate,
   type ReportChoice,
@@ -13,6 +16,8 @@ import {
   reportKey,
   reportRows,
   reportsFor,
+  type SowItem,
+  TEACHER,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
@@ -22,6 +27,7 @@ import {
   loadPlanInputs,
   reportWindows,
 } from "./plan-inputs.ts";
+import { saveScheme } from "./scheme.ts";
 
 /** What her Assessments screen shows for a course. */
 export interface AssessmentRuleView {
@@ -151,4 +157,97 @@ export function setDraftSkip(
   }
   repos.rules.setSkip(courseId, key, skipped, today);
   return repos.rules.skips(courseId);
+}
+
+const slugOf = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/**
+ * Turns the drafted assessment for one report into her own item, saved through
+ * `saveScheme` so every scheme check applies. 409 when she already has an item
+ * linked to the report, or no plan made today drafts one for it.
+ */
+export function makeItMine(
+  repos: Repos,
+  packs: PackStore,
+  courseId: CourseId,
+  key: ReportKey,
+  today: IsoDate,
+): SowItem {
+  const course = courseOrThrow(repos, courseId);
+  return repos.transaction(() => {
+    const items = repos.scheme.items(courseId);
+    if (items.some((i) => i.assessment?.forReport === key))
+      throw new ApiError(
+        409,
+        "already-yours",
+        "You already have an assessment for this report.",
+      );
+    const run = explainDrafts(loadPlanInputs(repos, packs, courseId, today));
+    const drafts = (run.snapshot.drafts ?? []).filter(
+      (d) => d.reportKey === key && d.state === "planned",
+    );
+    const first = drafts[0];
+    if (!first)
+      throw new ApiError(
+        409,
+        "no-draft",
+        "No assessment is drafted for this report.",
+      );
+    const covers = [...new Set(drafts.flatMap((d) => d.covers))];
+    const byOrder = [...items].sort((a, b) => a.order - b.order);
+    const coveredOrders = byOrder
+      .filter((i) => covers.includes(i.id))
+      .map((i) => i.order);
+    const after =
+      coveredOrders.length > 0
+        ? Math.max(...coveredOrders)
+        : Math.max(
+            0,
+            ...byOrder.filter((i) => i.kind === "teaching").map((i) => i.order),
+          );
+    const next = byOrder.find((i) => i.order > after);
+    const order = next ? (after + next.order) / 2 : after + 1;
+    const base = `a-${slugOf(first.reportName)}`;
+    const taken = new Set(items.map((i) => i.id));
+    let id = base;
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+    const marks = ruleOf(repos, courseId).usualMarks;
+    const durationMinutes = defaultDuration(course.board, marks);
+    const item: SowItem = {
+      id,
+      courseId,
+      order,
+      kind: "assessment",
+      title: draftTitle(first.reportName),
+      lessons: 0,
+      track: "core",
+      packRefs: [],
+      prerequisites: [],
+      availableFrom: null,
+      note: null,
+      assessment: {
+        date: null,
+        type: "Assessment",
+        marks,
+        durationMinutes,
+        slotUse: defaultSlotUse(durationMinutes),
+        status: "planned",
+        covers,
+        forReport: key,
+      },
+      provenance: TEACHER,
+    };
+    saveScheme(
+      repos,
+      packs,
+      courseId,
+      [...items, item],
+      repos.scheme.overrides(courseId),
+    );
+    return item;
+  });
 }

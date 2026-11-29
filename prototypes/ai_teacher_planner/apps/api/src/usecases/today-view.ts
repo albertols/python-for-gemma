@@ -43,6 +43,8 @@ export interface TodayAssessment {
   itemId: string;
   title: string;
   slotUse: "whole" | "in-lesson";
+  /** Drafted from her assessment rule, not one of her own items. */
+  fromRule: boolean;
 }
 
 const REMINDER_HORIZON_DAYS = 14;
@@ -71,7 +73,14 @@ function assessmentIn(
   slotKey: string,
 ): TodayAssessment | null {
   const a = views.find((v) => v.slotKey === slotKey);
-  return a ? { itemId: a.itemId, title: a.title, slotUse: a.slotUse } : null;
+  return a
+    ? {
+        itemId: a.itemId,
+        title: a.title,
+        slotUse: a.slotUse,
+        fromRule: a.draft !== null,
+      }
+    : null;
 }
 
 export function todayView(repos: Repos, today: IsoDate): TodayView {

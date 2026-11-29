@@ -299,3 +299,60 @@ test("the OpenAPI document lists the three routes", async () => {
     ]),
   );
 });
+
+const planNow = async (app: App) => {
+  const p = (await send(app, "POST", `/api/plans/${COURSE}/proposals`)).body;
+  const res = await send(app, "POST", `/api/plans/${COURSE}/accept`, {
+    baseRevisionId: p.baseRevisionId,
+    candidateKey: p.candidateKey,
+  });
+  expect(res.status).toBe(200);
+};
+
+test("POST make-mine answers 201 with her item, then 409 already-yours; Report 2 is 409 no-draft", async () => {
+  const app = await planner("m2b-reports");
+  await planNow(app);
+  const url = `${ruleUrl()}/make-mine`;
+  const none = await send(app, "POST", url, {
+    reportKey: "13/A level/Report 2: Short",
+  });
+  expect(none.status).toBe(409);
+  expect(none.body.error.code).toBe("no-draft");
+  const made = await send(app, "POST", url, { reportKey: R4 });
+  expect(made.status).toBe(201);
+  expect(made.body.id).toBe("a-report-4-long");
+  expect(made.body.assessment.forReport).toBe(R4);
+  const again = await send(app, "POST", url, { reportKey: R4 });
+  expect(again.status).toBe(409);
+  expect(again.body.error.code).toBe("already-yours");
+});
+
+test("a head draft whose slot is gone is listed under withoutSlot", async () => {
+  const app = await planner("m2b-reports");
+  await planNow(app);
+  const status = async () => (await get(app, `/api/plans/${COURSE}`)).body;
+  expect((await status()).withoutSlot).toEqual([]);
+  const timetable = (await get(app, "/api/timetable")).body;
+  const version = timetable.versions[0];
+  const entries = version.entries.filter(
+    (e: Json) => !(e.groupId === "13 1" && e.weekday === 5 && e.period === 6),
+  );
+  expect(entries.length).toBeLessThan(version.entries.length);
+  const saved = await send(app, "PUT", `/api/timetable/${version.id}`, {
+    entries,
+    duties: version.duties,
+  });
+  expect(saved.status).toBe(200);
+  expect(
+    (await status()).withoutSlot.filter(
+      (w: Json) => w.id === `draft:${COURSE}:${R4}`,
+    ),
+  ).toEqual([
+    {
+      groupId: "13 1",
+      id: `draft:${COURSE}:${R4}`,
+      kind: "assessment",
+      slotKey: "13 1|2027-03-05|6",
+    },
+  ]);
+});

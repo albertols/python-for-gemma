@@ -6,12 +6,13 @@ import { todayOf } from "../today.ts";
 import {
   type AssessmentRuleView,
   assessmentRuleView,
+  makeItMine,
   saveAssessmentRule,
   setDraftSkip,
 } from "../usecases/assessment-rule.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
-import { errorResponse } from "./schemas.ts";
+import { errorResponse, sowItem } from "./schemas.ts";
 
 const json = <T extends z.ZodType>(schema: T) => ({
   "application/json": { schema },
@@ -88,6 +89,30 @@ const skip = createRoute({
   },
 });
 
+const makeMine = createRoute({
+  method: "post",
+  path: "/api/courses/{courseId}/assessment-rule/make-mine",
+  ...guard("scheme-of-work", "edit"),
+  request: {
+    params,
+    body: {
+      content: json(z.object({ reportKey: z.string().min(1) })),
+      required: true,
+    },
+  },
+  responses: {
+    201: {
+      description: "The drafted assessment saved as her own item",
+      content: json(sowItem),
+    },
+    404: errorResponse("There is no such course"),
+    409: errorResponse(
+      "No plan made today drafts an assessment for that report (no-draft), or she already has one (already-yours)",
+    ),
+    422: errorResponse("The scheme checks refused the item"),
+  },
+});
+
 export function assessmentRuleRoutes(deps: {
   config: Config;
   repos: Repos;
@@ -115,6 +140,18 @@ export function assessmentRuleRoutes(deps: {
       );
       return c.json(saved, 200);
     })
+    .openapi(makeMine, (c) =>
+      c.json(
+        makeItMine(
+          repos,
+          packs,
+          c.req.valid("param").courseId,
+          c.req.valid("json").reportKey,
+          todayOf(config, now()),
+        ),
+        201,
+      ),
+    )
     .openapi(skip, (c) => {
       const { reportKey, skipped } = c.req.valid("json");
       return c.json(

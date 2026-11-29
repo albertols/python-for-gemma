@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   type CourseId,
+  draftsOf,
   type IsoDate,
   isUpToDate,
   type PlanInputs,
@@ -138,6 +139,14 @@ function withoutSlot(
         id: a.itemId,
         kind: "assessment",
         slotKey: a.slotKey,
+      });
+  for (const d of draftsOf(head.snapshot))
+    if (d.state === "planned" && missing(d.slotKey))
+      out.push({
+        groupId: d.groupId,
+        id: d.draftId,
+        kind: "assessment",
+        slotKey: d.slotKey,
       });
   const cmp = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
   return out.sort(

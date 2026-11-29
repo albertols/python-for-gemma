@@ -111,8 +111,9 @@ export function exportData(
     period: a.period as Period,
     room: roomOf(a.groupId, a.date, a.period),
     doubleWith: doubleOf(a.groupId, a.date, a.period),
-    title: a.title,
-    state: a.date < args.today ? "assumed" : "planned",
+    title: a.draft ? `${a.title} · Assessment (from your rule)` : a.title,
+    // a draft has its own state (her answer may be "Not sat"); her own item is assumed once past
+    state: a.draft?.state ?? (a.date < args.today ? "assumed" : "planned"),
     provenance: a.provenance,
   });
   lessons.push(...mine(assessments).map(asLesson));

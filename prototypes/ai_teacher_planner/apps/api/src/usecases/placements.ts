@@ -1,6 +1,11 @@
 import {
   type AssessmentPlacement,
   type CourseId,
+  type DraftState,
+  draftNotice,
+  draftReason,
+  draftsOf,
+  draftTitle,
   ENGINE,
   type FlexEdit,
   type GroupId,
@@ -9,6 +14,7 @@ import {
   lessonsFor,
   type Placement,
   type Provenance,
+  type ReportKey,
   type SowItem,
 } from "@planner/domain";
 import type { Repos } from "../repos/ports.ts";
@@ -47,6 +53,14 @@ export type AssessmentView = AssessmentPlacement & {
   period: number;
   title: string;
   provenance: Provenance;
+  /** Set for an assessment drafted from her rule; its `itemId` is then the draft id. */
+  draft: {
+    reportKey: ReportKey;
+    reason: string;
+    notice: string | null;
+    state: DraftState;
+    covers: string[];
+  } | null;
 };
 /**
  * The topics a group's position declares as taught before the day she gave it
@@ -209,6 +223,46 @@ export function placementsIn(
         period,
         title: item?.title ?? a.itemId,
         provenance: item?.provenance ?? ENGINE,
+        draft: null,
+      });
+    }
+    // a draft's state follows a lesson's: her log entry first, then the stored state, then assumed
+    const answers = new Map<string, DraftState>();
+    for (const e of [...repos.facts.log(groupIds)].sort(
+      (a, b) => a.seq - b.seq,
+    ))
+      if (
+        e.lessonId.startsWith("draft:") &&
+        e.slotKey !== null &&
+        (e.outcome === "taught" || e.outcome === "skipped")
+      )
+        answers.set(
+          `${e.groupId}\u0000${e.lessonId}\u0000${e.slotKey}`,
+          e.outcome,
+        );
+    for (const d of draftsOf(head.snapshot)) {
+      const { date, period } = partsOf(d.slotKey);
+      if (date < from || date > to) continue;
+      const state: DraftState =
+        answers.get(`${d.groupId}\u0000${d.draftId}\u0000${d.slotKey}`) ??
+        (d.state === "planned" && date < today ? "assumed" : d.state);
+      assessments.push({
+        groupId: d.groupId,
+        itemId: d.draftId,
+        slotKey: d.slotKey,
+        slotUse: d.slotUse,
+        courseId,
+        date,
+        period,
+        title: draftTitle(d.reportName),
+        provenance: ENGINE,
+        draft: {
+          reportKey: d.reportKey,
+          reason: draftReason(d),
+          notice: draftNotice(d),
+          state,
+          covers: [...d.covers],
+        },
       });
     }
   }

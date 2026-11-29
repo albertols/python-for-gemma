@@ -389,6 +389,16 @@ export const assessmentView = z.object({
   slotUse: z.enum(["whole", "in-lesson"]),
   title: z.string(),
   provenance,
+  /** Set for an assessment drafted from her rule (its itemId is the draft id). */
+  draft: z
+    .object({
+      reportKey: z.string(),
+      reason: z.string(),
+      notice: z.string().nullable(),
+      state: z.enum(["planned", "assumed", "taught", "skipped"]),
+      covers: z.array(z.string()),
+    })
+    .nullable(),
 });
 export const declaredView = z.object({
   courseId: z.string(),
@@ -402,6 +412,7 @@ export const todayAssessment = z
     itemId: z.string(),
     title: z.string(),
     slotUse: z.enum(["whole", "in-lesson"]),
+    fromRule: z.boolean(),
   })
   .nullable();
 /** The lesson a plan puts in one of today's slots, or null when no plan does. */

@@ -89,6 +89,7 @@ function viewsOf(world: PlanInputs): {
       ...parts(a.slotKey),
       title: items.get(a.itemId)?.title ?? a.itemId,
       provenance: ENGINE,
+      draft: null,
     }),
   );
   return { placements, assessments };

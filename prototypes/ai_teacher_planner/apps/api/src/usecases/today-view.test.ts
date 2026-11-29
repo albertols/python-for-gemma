@@ -75,6 +75,7 @@ test("a whole-slot assessment on Today is named, so Today and the board agree", 
     itemId: "a-ch2",
     title: "20 mark",
     slotUse: "whole",
+    fromRule: false,
   });
   // a lesson with no assessment says so
   const lesson = todayView(repos, "2026-11-20").lessons[0];

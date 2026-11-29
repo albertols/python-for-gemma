@@ -13,6 +13,7 @@ const json = <T extends z.ZodType>(schema: T) => ({
 });
 
 const lesson = z.object({
+  kind: z.enum(["lesson", "draft"]),
   courseId: z.string(),
   groupId: z.string(),
   lessonId: z.string(),

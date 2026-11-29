@@ -1,5 +1,7 @@
 import {
   type CourseId,
+  draftsOf,
+  draftTitle,
   type GroupId,
   type IsoDate,
   type LessonLogEntry,
@@ -16,6 +18,8 @@ import { loadPlanInputs } from "./plan-inputs.ts";
 import { planStatus } from "./propose-plan.ts";
 
 export interface CheckInLesson {
+  /** A drafted assessment is answered "sat" or "not sat" only. */
+  kind: "lesson" | "draft";
   courseId: CourseId;
   groupId: GroupId;
   lessonId: string;
@@ -71,6 +75,7 @@ function assumedLessons(
       const item = itemsById.get(itemId);
       const spare = p.lessonId.startsWith("flex:");
       out.push({
+        kind: "lesson",
         courseId,
         groupId: p.groupId,
         lessonId: p.lessonId,
@@ -82,6 +87,20 @@ function assumedLessons(
         index: spare || !item ? null : Number(n),
         of:
           spare || !item ? null : lessonsFor(item, inputs.overrides, p.groupId),
+      });
+    }
+    for (const d of draftsOf(fresh)) {
+      if (d.state !== "assumed") continue;
+      out.push({
+        kind: "draft",
+        courseId,
+        groupId: d.groupId,
+        lessonId: d.draftId,
+        slotKey: d.slotKey,
+        date: d.slotKey.split("|")[1] ?? "",
+        title: draftTitle(d.reportName),
+        index: null,
+        of: null,
       });
     }
   }
@@ -146,6 +165,14 @@ export function recordCheckIn(
         continue;
       }
       seen.add(key);
+      if (
+        lesson.kind === "draft" &&
+        e.outcome !== "taught" &&
+        e.outcome !== "skipped"
+      ) {
+        issues.push("An assessment is sat or not sat.");
+        continue;
+      }
       if (note !== null && [...note].length > LOG_NOTE_LIMIT) {
         issues.push(
           `The note for ${e.groupId} ${e.lessonId} is longer than ${LOG_NOTE_LIMIT} characters.`,
