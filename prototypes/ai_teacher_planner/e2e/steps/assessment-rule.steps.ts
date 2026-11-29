@@ -1,0 +1,203 @@
+// The browser steps of features/m2b-rule-screens.feature. Task 2b.8 and 2b.9 add the steps of the other two M2b features here.
+import { expect, type Page } from "@playwright/test";
+import { expectNoSeriousViolations } from "../support/axe.ts";
+import { Given, Then, When } from "../support/fixtures.ts";
+import { COURSE, PINNED_TODAY, resetTo, TEST } from "../support/plan.ts";
+
+const card = (page: Page) =>
+  page.getByRole("region", { name: "Assessment rule", exact: true });
+const drafted = (page: Page) =>
+  page.getByRole("region", { name: "Drafted from your rule", exact: true });
+
+Given(
+  "the course has an accepted plan and Year 13 report deadlines",
+  async ({ request }) => {
+    await resetTo(request, "m2b-reports");
+  },
+);
+
+Given(
+  "the course has an accepted plan and Year 13 report deadlines and I accepted the drafts",
+  async ({ request }) => {
+    await resetTo(request, "m2b-reports");
+    // the seed's head holds no drafts: a proposal brings them in, and she accepts it
+    const proposal = await request.post(`/api/plans/${COURSE}/proposals`);
+    expect(proposal.ok()).toBe(true);
+    const { baseRevisionId, candidateKey } = (await proposal.json()) as {
+      baseRevisionId: string | null;
+      candidateKey: string;
+    };
+    const accepted = await request.post(`/api/plans/${COURSE}/accept`, {
+      data: { baseRevisionId, candidateKey },
+    });
+    expect(accepted.ok()).toBe(true);
+    expect(PINNED_TODAY).toBe("2026-11-20");
+  },
+);
+
+When("I open the scheme of work", async ({ page }) => {
+  await page.goto(`/scheme/${COURSE}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Scheme of work/ }),
+  ).toBeVisible();
+  await expect(card(page)).toBeVisible();
+});
+
+Then(
+  "the {string} card lists {string}, {string}, {string} and {string} in that order",
+  async (
+    { page },
+    _card: string,
+    a: string,
+    b: string,
+    c: string,
+    d: string,
+  ) => {
+    await expect(
+      card(page).getByRole("list", { name: "Reports" }).getByRole("heading"),
+    ).toHaveText([a, b, c, d]);
+  },
+);
+
+Then(
+  "{string} is set to {string}",
+  async ({ page }, report: string, choice: string) => {
+    await expect(
+      card(page)
+        .getByRole("group", { name: `What ${report} needs` })
+        .getByRole("radio", { name: choice }),
+    ).toBeChecked();
+  },
+);
+
+/** The drafts of one report: its lines, or nothing when it has no heading. */
+const draftBox = (page: Page, title: string) =>
+  drafted(page).locator("div", {
+    has: page.getByRole("heading", { name: title, exact: true }),
+  });
+
+Then(
+  "{string} lists {string} for 13 1, 13 3 and 13 5",
+  async ({ page }, _name: string, title: string) => {
+    const lines = draftBox(page, title).last().getByRole("listitem");
+    await expect(lines).toHaveCount(3);
+    for (const [n, group] of ["13 1", "13 3", "13 5"].entries())
+      await expect(lines.nth(n)).toContainText(new RegExp(`^${group} · `));
+    await expect(lines.first()).toContainText(
+      "Friday 5 March, period 6 · 30 minutes, whole lesson · Covers",
+    );
+    await expect(lines.first()).toContainText("before Report 4 (12 Mar)");
+  },
+);
+
+Then(
+  "the page has no serious accessibility violations in the light theme",
+  async ({ page }) => {
+    await page.getByRole("button", { name: "Switch to light theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expectNoSeriousViolations(page);
+  },
+);
+
+When(
+  "I change the latest days before to {int} and save the rule",
+  async ({ page }, days: number) => {
+    await card(page).getByLabel("Latest, days before").fill(String(days));
+    await card(page).getByRole("button", { name: "Save the rule" }).click();
+  },
+);
+
+Then("the rule is saved and the plan is out of date", async ({ page }) => {
+  await expect(card(page).getByRole("status")).toHaveText("The rule is saved.");
+  await expect(
+    page.getByRole("region", { name: "The plan is out of date" }),
+  ).toBeVisible();
+});
+
+When(
+  "I press {string} for Report {int}",
+  async ({ page }, button: string, n: number) => {
+    const name = new RegExp(`^${button} for Report ${n}:`);
+    // the button is in the drafts, or (Draft it again) in the card's row
+    const where = button === "Draft it again" ? card(page) : drafted(page);
+    await where.getByRole("button", { name }).click();
+  },
+);
+
+Then(
+  "{string} lists nothing for Report {int} and the plan is out of date",
+  async ({ page }, _name: string, n: number) => {
+    await expect(
+      drafted(page).getByRole("heading", {
+        name: `Assessment for Report ${n}`,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "The plan is out of date" }),
+    ).toBeVisible();
+  },
+);
+
+Then(
+  "the scheme lists {string} as my assessment, and {string} lists nothing for Report {int}",
+  async ({ page, request }, title: string, _name: string, n: number) => {
+    await expect(
+      drafted(page).getByRole("heading", {
+        name: `Assessment for Report ${n}`,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("table", { name: "Scheme of work" })
+        .getByRole("row", { name: new RegExp(`^${title}\\b`) }),
+    ).toBeVisible();
+    const res = await request.get(`/api/scheme/${COURSE}`, { headers: TEST });
+    const { items } = (await res.json()) as {
+      items: {
+        title: string;
+        provenance: { origin: string };
+        assessment: { forReport?: string } | null;
+      }[];
+    };
+    const mine = items.find((i) => i.title === title);
+    expect(mine?.provenance.origin).toBe("teacher");
+    expect(mine?.assessment?.forReport).toBe("13/A level/Report 4: Long");
+  },
+);
+
+Given(
+  "Year 13 report deadlines, and only 13 1 has a position",
+  async ({ request }) => {
+    await resetTo(request, "m2b-reports");
+    const all = (await (
+      await request.get(`/api/positions/${COURSE}`)
+    ).json()) as { groupId: string }[];
+    expect(all.length).toBe(3);
+    const res = await request.put(`/api/positions/${COURSE}`, {
+      data: { positions: all.filter((p) => p.groupId === "13 1") },
+    });
+    expect(res.status()).toBe(200);
+  },
+);
+
+Then(
+  "the {string} card says {string} and names 13 3 and 13 5, and {string} says {string}",
+  async (
+    { page },
+    _card: string,
+    said: string,
+    _drafts: string,
+    line: string,
+  ) => {
+    await expect(card(page)).toContainText(said);
+    await expect(card(page)).toContainText("Say where 13 3 and 13 5 are");
+    await expect(card(page)).not.toContainText("13 1 and");
+    // the rows stay, but no status line or draft claims anything
+    await expect(
+      card(page).getByRole("list", { name: "Reports" }).getByRole("heading"),
+    ).toHaveCount(4);
+    await expect(card(page)).not.toContainText("Drafted for");
+    await expect(drafted(page)).toContainText(line);
+    await expect(drafted(page).getByRole("listitem")).toHaveCount(0);
+  },
+);

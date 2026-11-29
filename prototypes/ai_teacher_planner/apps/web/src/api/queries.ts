@@ -1,4 +1,5 @@
 import {
+  type AssessmentRule,
   lastDaysBeforeBreaks,
   type PlanInputs,
   type Position,
@@ -13,6 +14,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
+import type { RuleView } from "../screens/scheme/assessment-rule-model.ts";
 import { ApiError, api, call, PlannerNotRunning } from "./client.ts";
 
 /** One try: when the planner is not running, say so at once instead of waiting. */
@@ -1123,5 +1125,70 @@ export function useExportTeams() {
   return useMutation({
     mutationFn: (args: { groupId: string; weekOf: string }) =>
       call<TeamsPost>(() => api.api.export.teams.$get({ query: args })),
+  });
+}
+
+export type { RuleView } from "../screens/scheme/assessment-rule-model.ts";
+
+/** Her assessment rule for a course, what each report came to and the drafts a plan made today would hold. */
+export function useAssessmentRule(courseId: string) {
+  return useQuery({
+    queryKey: ["assessment-rule", courseId],
+    queryFn: () =>
+      call<RuleView>(() =>
+        api.api.courses[":courseId"]["assessment-rule"].$get({
+          param: { courseId },
+        }),
+      ),
+  });
+}
+
+/** A changed rule, skip or item changes the drafts, the scheme, and whether the plan is up to date. */
+function invalidateRule(qc: QueryClient, courseId: string) {
+  void qc.invalidateQueries({ queryKey: ["assessment-rule", courseId] });
+  invalidateScheme(qc, courseId);
+}
+
+export function useSaveRule(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (rule: Omit<AssessmentRule, "courseId">) =>
+      call<AssessmentRule>(() =>
+        api.api.courses[":courseId"]["assessment-rule"].$put({
+          param: { courseId },
+          json: rule,
+        }),
+      ),
+    onSuccess: () => invalidateRule(qc, courseId),
+  });
+}
+
+/** "Not this time" (skipped true) and "Draft it again". */
+export function useSetSkip(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { reportKey: string; skipped: boolean }) =>
+      call<{ skips: string[] }>(() =>
+        api.api.courses[":courseId"]["assessment-rule"].skips.$put({
+          param: { courseId },
+          json: body,
+        }),
+      ),
+    onSuccess: () => invalidateRule(qc, courseId),
+  });
+}
+
+/** The drafted assessment for a report becomes her own item. */
+export function useMakeItMine(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reportKey: string) =>
+      call<unknown>(() =>
+        api.api.courses[":courseId"]["assessment-rule"]["make-mine"].$post({
+          param: { courseId },
+          json: { reportKey },
+        }),
+      ),
+    onSuccess: () => invalidateRule(qc, courseId),
   });
 }

@@ -23,6 +23,7 @@ import {
   type ImportPreview,
   invalidateScheme,
   type SchemeData,
+  useAssessmentRule,
   useConfig,
   useCourses,
   usePack,
@@ -44,6 +45,8 @@ import {
   ErrorState,
   Loading,
 } from "../../components/ui/states.tsx";
+import { AssessmentRuleCard } from "./AssessmentRuleCard.tsx";
+import { DraftedList } from "./DraftedList.tsx";
 import { ImportSchemeDialog } from "./ImportSchemeDialog.tsx";
 import { SchemeTable } from "./SchemeTable.tsx";
 import { SchemeTotals } from "./SchemeTotals.tsx";
@@ -199,6 +202,46 @@ function SuggestionRow({
         </div>
       </td>
     </tr>
+  );
+}
+
+/** Under the scheme table: her rule, and the assessments it drafts. */
+function AssessmentRuleSection({
+  courseId,
+  items,
+  dirty,
+}: {
+  courseId: string;
+  items: readonly SowItem[];
+  dirty: boolean;
+}) {
+  const rule = useAssessmentRule(courseId);
+  const titles = useMemo(
+    () => Object.fromEntries(items.map((i) => [i.id, i.title])),
+    [items],
+  );
+  if (rule.error)
+    return (
+      <ErrorState
+        title="The assessment rule cannot be shown"
+        message={messageOf(rule.error)}
+      />
+    );
+  if (!rule.data) return <Loading what="the assessment rule" />;
+  return (
+    <div className="space-y-6">
+      <AssessmentRuleCard
+        courseId={courseId}
+        view={rule.data}
+        titles={titles}
+      />
+      <DraftedList
+        courseId={courseId}
+        view={rule.data}
+        titles={titles}
+        locked={dirty}
+      />
+    </div>
   );
 }
 
@@ -407,6 +450,11 @@ function SchemeEditor({
         onItems={(next) => edit({ items: next })}
         onOverrides={(next) => edit({ overrides: next })}
         suggestionFor={suggestionFor}
+      />
+      <AssessmentRuleSection
+        courseId={course.id}
+        items={scheme.items as SowItem[]}
+        dirty={dirty}
       />
       {importing ? (
         <ImportSchemeDialog

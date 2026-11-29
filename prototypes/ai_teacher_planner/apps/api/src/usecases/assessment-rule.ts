@@ -7,6 +7,7 @@ import {
   defaultSlotUse,
   draftTitle,
   explainDrafts,
+  type GroupId,
   type IsoDate,
   type ReportChoice,
   type ReportKey,
@@ -35,13 +36,15 @@ export interface AssessmentRuleView {
   /** Whether the rule can be switched on: for IAL courses only in this version. */
   switchable: boolean;
   reports: ReportRow[];
-  /** What the plan did with each report; null until the course can be planned (no locked pack). */
+  /** What the plan did with each report; null until the course can be planned (no locked pack, or a group with no position). */
   outcomes: ReportOutcome[] | null;
   /** Choices she stored for reports the calendar no longer has. */
   gone: { reportKey: ReportKey; choice: ReportChoice }[];
   /** The drafts a plan made today on the head would hold. */
   drafts: DraftPlacement[];
   skips: ReportKey[];
+  /** Groups with no position yet: no plan can be proposed, so there are no outcomes or drafts. */
+  missingPositions: GroupId[];
 }
 
 /** A course with no stored rule gets the defaults, switched off, with no choices. */
@@ -89,7 +92,11 @@ export function assessmentRuleView(
     .sort((a, b) => (a.reportKey < b.reportKey ? -1 : 1));
   let outcomes: ReportOutcome[] | null = null;
   let drafts: DraftPlacement[] = [];
-  if (packs.locked(courseId) !== null) {
+  const placed = new Set(repos.facts.positions(courseId).map((p) => p.groupId));
+  const missingPositions = groupsOf(repos, courseId)
+    .map((g) => g.id)
+    .filter((id) => !placed.has(id));
+  if (packs.locked(courseId) !== null && missingPositions.length === 0) {
     const run = explainDrafts(loadPlanInputs(repos, packs, courseId, today));
     outcomes = run.reports;
     drafts = (run.snapshot.drafts ?? []).filter((d) => d.state === "planned");
@@ -102,6 +109,7 @@ export function assessmentRuleView(
     gone,
     drafts,
     skips,
+    missingPositions,
   };
 }
 

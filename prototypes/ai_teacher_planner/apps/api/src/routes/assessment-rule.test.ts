@@ -356,3 +356,15 @@ test("a head draft whose slot is gone is listed under withoutSlot", async () => 
     },
   ]);
 });
+
+test("a group with no position: no outcomes and no drafts, and the view says which groups are missing", async () => {
+  const app = await planner("m2-no-positions");
+  await send(app, "PUT", ruleUrl(), body());
+  const view = (await get(app, ruleUrl())).body;
+  expect(view.outcomes).toBeNull();
+  expect(view.drafts).toEqual([]);
+  expect(view.missingPositions).toEqual(["13 1", "13 3", "13 5"]);
+  const planned = (await get(await planner("m2b-reports"), ruleUrl())).body;
+  expect(planned.missingPositions).toEqual([]);
+  expect(planned.outcomes).not.toBeNull();
+});
