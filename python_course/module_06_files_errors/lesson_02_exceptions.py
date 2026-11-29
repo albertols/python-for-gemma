@@ -41,7 +41,7 @@ print("Dividing by zero raises ZeroDivisionError — Python refuses to guess an 
 # going" — like having a backup activity ready for when the projector
 # fails, rather than cancelling the whole lesson.
 try:
-    average = sum([10,20]) / len(empty_scores)
+    average = sum([10, 20]) / len(empty_scores)
 except ZeroDivisionError:
     print("No scores recorded — defaulting average to 0.0")
     average = 0.0
