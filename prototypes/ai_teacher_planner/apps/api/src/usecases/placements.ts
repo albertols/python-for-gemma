@@ -24,12 +24,14 @@ export type PlacementView = Omit<Placement, "purpose"> & {
   title: string;
   kind: SowItem["kind"] | "flex";
   provenance: Provenance;
-  /**
-   * What a spare lesson is for: what she said (her edit), else `revision` for a
-   * lesson of the revision block (the engine's `Placement.purpose`, the one
-   * source for it), else null. Null for a content lesson.
-   */
+  /** What she said a spare lesson is for (her edit only); null for a content lesson or a spare one she did not edit. */
   purpose: FlexEdit["purpose"];
+  /**
+   * A lesson of the group's revision block: the engine's `Placement.purpose`,
+   * the one source for it. Her own purpose never changes it (she can mark an
+   * ordinary spare lesson for revision, or give a block lesson another purpose).
+   */
+  inRevisionBlock: boolean;
 };
 
 /** A spare lesson's title when she has not given it one. */
@@ -169,7 +171,8 @@ export function placementsIn(
           title: flexTitles.get(p.lessonId) ?? defaultFlexTitle(p),
           kind: "flex",
           provenance: ENGINE,
-          purpose: flexPurposes.get(p.lessonId) ?? p.purpose ?? null,
+          purpose: flexPurposes.get(p.lessonId) ?? null,
+          inRevisionBlock: p.purpose === "revision",
         });
         continue;
       }
@@ -189,6 +192,7 @@ export function placementsIn(
         kind: item?.kind ?? "teaching",
         provenance: item?.provenance ?? ENGINE,
         purpose: null,
+        inRevisionBlock: false,
       });
     }
     declared.push(

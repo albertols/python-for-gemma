@@ -66,7 +66,8 @@ function lessonCard(slotKey: SlotKey, here: PlacementView[]): CardModel {
   );
   const first = ordered[0] as PlacementView;
   const spare = first.kind === "flex";
-  const revision = spare && first.purpose === "revision";
+  // block membership is the engine's; her purpose is shown, never used to decide it
+  const revision = spare && first.inRevisionBlock;
   const word = revision ? PURPOSE_LABEL.revision : SPARE_WORD;
   const purpose = first.purpose ? PURPOSE_LABEL[first.purpose] : null;
   const titles = [...new Set(ordered.map((v) => v.title))];

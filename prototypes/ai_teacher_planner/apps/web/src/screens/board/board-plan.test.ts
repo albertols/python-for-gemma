@@ -15,7 +15,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { AssessmentView, PlacementView } from "../../api/queries.ts";
-import { SPARE_EXPLANATION, STATE_LABEL } from "../../lib/plan-words.ts";
+import { spareWordsOf } from "../../components/LessonCard.tsx";
+import {
+  REVISION_EXPLANATION,
+  SPARE_EXPLANATION,
+  STATE_LABEL,
+} from "../../lib/plan-words.ts";
 import { boardFor } from "./board-model.ts";
 import {
   type CardModel,
@@ -57,6 +62,7 @@ function viewsOf(world: PlanInputs): {
           kind: "flex",
           provenance: ENGINE,
           purpose: null,
+          inRevisionBlock: false,
         },
       ];
     const [itemId = "", n = "0"] = p.lessonId.split("#");
@@ -72,6 +78,7 @@ function viewsOf(world: PlanInputs): {
         kind: item?.kind ?? "teaching",
         provenance: item?.provenance ?? ENGINE,
         purpose: null,
+        inRevisionBlock: false,
       },
     ];
   });
@@ -256,6 +263,7 @@ test("the cell's accessible name is unchanged and the lesson is in aria-describe
     kind: "teaching",
     provenance: ENGINE,
     purpose: null,
+    inRevisionBlock: false,
   };
   const cell = cellAt(
     boardFor(
@@ -414,6 +422,7 @@ test("a spare lesson's purpose is on the card's face", () => {
     kind: "flex",
     provenance: ENGINE,
     purpose: "support",
+    inRevisionBlock: false,
   };
   const cell = cellAt(
     boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
@@ -449,7 +458,8 @@ const revisionView = (over: Partial<PlacementView> = {}): PlacementView => ({
   title: "Revision and exam practice",
   kind: "flex",
   provenance: ENGINE,
-  purpose: "revision",
+  purpose: null,
+  inRevisionBlock: true,
   ...over,
 });
 const revisionCell = (view: PlacementView) =>
@@ -486,6 +496,44 @@ test("her own title for a revision lesson is on its face, with Revision and exam
   expect(card).toMatchObject({
     title: "Mock paper 1",
     sub: "Revision and exam practice",
+  });
+});
+
+test("a lesson of the revision block she gave a purpose stays a revision lesson, with her purpose under it", () => {
+  const view = revisionView({ purpose: "exam-practice" });
+  const card = cardsFor([view], []).get("13 3|2026-11-26|4");
+  expect(card).toMatchObject({
+    title: "Revision and exam practice",
+    sub: "Exam practice",
+    revision: true,
+  });
+  const out = html(revisionCell(view));
+  expect(out).toContain(">Revision and exam practice</button>");
+  expect(out).not.toContain("Spare lesson");
+  // its panel explains the revision block, never "the other groups do not"
+  if (!card) throw new Error("no card");
+  expect(spareWordsOf(card).explanation).toBe(REVISION_EXPLANATION);
+});
+
+test("an ordinary spare lesson she marked for revision stays a spare lesson, with Revision and exam practice under it", () => {
+  const view = revisionView({
+    lessonId: "flex:13 3:cp:a1#1",
+    title: "Spare lesson",
+    purpose: "revision",
+    inRevisionBlock: false,
+  });
+  const card = cardsFor([view], []).get("13 3|2026-11-26|4");
+  expect(card).toMatchObject({
+    title: "Spare lesson",
+    sub: "Revision and exam practice",
+  });
+  expect(card?.revision).toBeFalsy();
+  const out = html(revisionCell(view));
+  expect(out).toContain(">Spare lesson</button>");
+  if (!card) throw new Error("no card");
+  expect(spareWordsOf(card)).toEqual({
+    word: "Spare lesson",
+    explanation: SPARE_EXPLANATION,
   });
 });
 

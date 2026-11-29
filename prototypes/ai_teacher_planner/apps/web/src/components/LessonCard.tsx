@@ -54,6 +54,20 @@ export function stateOutline(state: PlacementState): CSSProperties {
 }
 
 /**
+ * A spare lesson's name on its button and the explanation in its panel: the
+ * revision block's for a lesson of the block (the engine's word, never her
+ * purpose), the spare lesson's otherwise.
+ */
+export function spareWordsOf(card: Pick<CardModel, "revision">): {
+  word: string;
+  explanation: string;
+} {
+  return card.revision
+    ? { word: PURPOSE_LABEL.revision, explanation: REVISION_EXPLANATION }
+    : { word: SPARE_WORD, explanation: SPARE_EXPLANATION };
+}
+
+/**
  * What a plan puts in one board cell: the lesson and which of its item's
  * lessons it is, its state in words, an in-lesson assessment as a chip, and
  * the AI mark when the lesson came from the AI. A spare lesson opens to what
@@ -77,7 +91,7 @@ export function LessonCard({
       ? card.title
       : [card.title, card.sub].filter(Boolean).join(" · ");
   const spare = card.kind === "flex";
-  const word = card.revision ? PURPOSE_LABEL.revision : SPARE_WORD;
+  const { word, explanation } = spareWordsOf(card);
   return (
     <>
       {spare ? (
@@ -94,7 +108,7 @@ export function LessonCard({
             panelClassName={`font-normal ${popoverOnLeft ? "!left-auto right-0" : ""}`}
           >
             {card.sub ? <p className="mb-1 font-semibold">{card.sub}</p> : null}
-            <p>{card.revision ? REVISION_EXPLANATION : SPARE_EXPLANATION}</p>
+            <p>{explanation}</p>
           </Disclosure>
         </span>
       ) : (

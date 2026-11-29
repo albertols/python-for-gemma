@@ -138,7 +138,7 @@ test("a spare lesson carries the purpose she gave it; a content lesson has none"
   expect(purposeOf("ch3#4")).toBeNull();
 });
 
-test("her own title for a revision lesson wins over Revision and exam practice", async () => {
+test("block membership and her purpose are kept apart: her title wins, and her purpose never moves a lesson in or out of the block", async () => {
   const { repos } = await planned();
   const { placements: all } = placementsIn(
     repos,
@@ -146,14 +146,25 @@ test("her own title for a revision lesson wins over Revision and exam practice",
     "2027-07-31",
     "2026-11-20",
   );
-  const block = all.filter((p) => p.purpose === "revision");
+  const block = all.filter((p) => p.inRevisionBlock);
   const [renamed, plain] = block;
   if (!renamed || !plain) throw new Error("no revision block in the plan");
-  expect(plain.title).toBe("Revision and exam practice");
+  expect(plain).toMatchObject({
+    title: "Revision and exam practice",
+    purpose: null,
+  });
+  // 13 3's spare lesson on 26 Nov is an ordinary one
+  const ordinary = "flex:13 3:cp:a-ch2#1";
+  expect(all.find((p) => p.lessonId === ordinary)).toMatchObject({
+    inRevisionBlock: false,
+    purpose: null,
+  });
   repos.decisions.replace(COURSE, "flexEdits", [
     { flexId: renamed.lessonId, title: "Mock paper 1", purpose: null },
     // a purpose with no title of hers keeps the default title
     { flexId: plain.lessonId, title: null, purpose: "exam-practice" },
+    // she marks an ordinary spare lesson for revision: it is still not in the block
+    { flexId: ordinary, title: null, purpose: "revision" },
   ]);
   const { placements } = placementsIn(
     repos,
@@ -164,12 +175,23 @@ test("her own title for a revision lesson wins over Revision and exam practice",
   const view = (id: string) => placements.find((p) => p.lessonId === id);
   expect(view(renamed.lessonId)).toMatchObject({
     title: "Mock paper 1",
-    purpose: "revision",
+    inRevisionBlock: true,
+    purpose: null,
   });
   expect(view(plain.lessonId)).toMatchObject({
     title: "Revision and exam practice",
+    inRevisionBlock: true,
     purpose: "exam-practice",
   });
+  expect(view(ordinary)).toMatchObject({
+    title: "Spare lesson",
+    inRevisionBlock: false,
+    purpose: "revision",
+  });
+  // a content lesson is never in the block
+  expect(placements.find((p) => p.kind !== "flex")?.inRevisionBlock).toBe(
+    false,
+  );
 });
 
 test("the topics declared before each group's position are listed with the date she gave it", async () => {
