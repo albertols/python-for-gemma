@@ -1,6 +1,7 @@
 export { FAKE_AI_OUTPUTS } from "./fake-ai.ts";
 export { featureFile } from "./feature-file.ts";
 export { paceWorld } from "./pace-world.ts";
+export { RULE_REPORTS, ruleWorld } from "./rule-world.ts";
 export {
   SEED_COURSES,
   SEED_EXAMS,

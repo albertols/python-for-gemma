@@ -19,6 +19,7 @@ This file holds what every task shares. Each milestone has its own file, and eac
 | [`…-m1-calendar-timetable-board.md`](2026-11-24-ai-teacher-planner-m1-calendar-timetable-board.md) | M1: workspace, calendar, slots, Today, read-only board | Scenarios 1 to 4, 14, 15 |
 | [`…-m1b-gemma-corrections.md`](2026-11-24-ai-teacher-planner-m1b-gemma-corrections.md) | M1b: her corrections after M1: day labels, import report, cancelled lessons, calendar events, exams, board filter and week view, to-do notes (added 24 Nov 2026, spec appendix E) | Scenario 4 extended; appendix E |
 | [`…-m2-ial-sequencing.md`](2026-11-24-ai-teacher-planner-m2-ial-sequencing.md) | M2: IAL Unit 4 end to end, AI layer | Scenario 5 |
+| [`…-m2b-assessment-rule.md`](2026-11-29-ai-teacher-planner-m2b-assessment-rule.md) | M2b: assessments drafted from her report rule (added 29 Nov 2026, [spec](../specs/2026-11-29-ai-teacher-planner-assessment-rule-design.md)) | Her report rule; scenarios 5 and 9 extended |
 | [`…-m3-disruptions-reflow-parity.md`](2026-11-24-ai-teacher-planner-m3-disruptions-reflow-parity.md) | M3: disruptions, reflow, parity | Scenarios 6, 7, 8, 16 |
 | [`…-m4-ib-hl-helper.md`](2026-11-24-ai-teacher-planner-m4-ib-hl-helper.md) | M4: IB tracks and the HL helper | Scenario 10 |
 | [`…-m5-board-editing.md`](2026-11-24-ai-teacher-planner-m5-board-editing.md) | M5: moving lessons, views, AI marking | Scenarios 9, 13 |
@@ -212,7 +213,7 @@ Dependency direction: `domain` imports nothing. `importers`, `exporters`, `ai` a
 
 **Reuse, do not redefine.** Domain: `bySlotOrder`, `versionOn`, `teachingBlocks`, `disruptionHitsSlot`, `lessonsHitBy`, `disruptionsFromEvents`, `possibleDisruptions`, `possibleTextsFor`, `lastDaysBeforeBreaks`, `auditSlots(...).lastLesson` (open slots only; the sequencer's last usable slot includes cover, so it needs its own one-liner with another name). Importers: `sha256Hex`, `parseLooseDate(text, academicYear)`, `ImportFinding`, `FindingKind`. API: `ApiError`, `createRouter`, `guard`, `schemas.ts` (`isoDate`, `period`, `slot`), `testConfig`, `migratedDb`, `fakeGateway`, `syntheticGateway` (extend them in `apps/api/src/test-support.ts`, never copy). Web: `call()`, the `InferResponseType` pattern in `api/queries.ts`, `groupColour`, `GroupBadge`, `components/ui/states.tsx`, `lib/dates.ts`.
 
-**Migrations** are applied by sorted file name and the runner records the name. M1b reached `0007_todos.sql`. M2 uses `0008_ai.sql` (Task 2.9), `0009_scheme_plans.sql` (Task 2.12), `0010_ai_run_note.sql` (Task 2.14 fix) and `0011_lesson_notes.sql` (Task 2.17b); later milestones take the next free number. A task that adds Drizzle tables also updates the mirror comment at the top of `db/schema.ts`.
+**Migrations** are applied by sorted file name and the runner records the name. M1b reached `0007_todos.sql`. M2 uses `0008_ai.sql` (Task 2.9), `0009_scheme_plans.sql` (Task 2.12), `0010_ai_run_note.sql` (Task 2.14 fix) and `0011_lesson_notes.sql` (Task 2.17b). M2b uses `0012_assessment_rule.sql`; later milestones take the next free number. A task that adds Drizzle tables also updates the mirror comment at the top of `db/schema.ts`.
 
 **Feature tags.** A scenario whose browser steps arrive in a later task is tagged `@engine @e2e @e2e-later`; the playwright config filters `@e2e and not @e2e-later`, so `pnpm e2e` stays green. The task that writes the browser steps removes `@e2e-later`.
 
@@ -318,9 +319,11 @@ export interface Source { url: string; title: string | null; opened: boolean }
 export interface Provenance { origin: Origin; ai: { runId: string; provider: string; model: string; skillId: string; at: string; sources: Source[]; review: ReviewState } | null }
 // EventClassification.provenance becomes `Origin` (values unchanged, "teacher" in M1b, no migration). M3 Task 3.2 decides whether it widens to Provenance.
 
+// M2b adds `assessment-rule.ts` and `drafts.ts` (her rule, report keys, which of her assessments count, and the drafts); `AssessmentSpec` gains `forReport?: ReportKey` and `PlanInputs` gains `drafting: DraftingInputs | null`. See the M2b plan.
+
 // scheme.ts
 export type ItemKind = "teaching" | "project" | "revision" | "buffer" | "assessment";
-export interface AssessmentSpec { date: IsoDate | null; type: string; marks: number | null; durationMinutes: number | null; slotUse: "whole" | "in-lesson"; status: "planned" | "sat"; covers: string[] /* teaching item ids */ }
+export interface AssessmentSpec { date: IsoDate | null; type: string; marks: number | null; durationMinutes: number | null; slotUse: "whole" | "in-lesson"; status: "planned" | "sat"; covers: string[] /* teaching item ids */; forReport?: ReportKey /* M2b */ }
 export interface SowItem { id: string; courseId: CourseId; order: number; kind: ItemKind; title: string; lessons: number; track: "core" | "hl"; packRefs: string[]; prerequisites: string[]; availableFrom: IsoDate | null /* used from M4 */; note: string | null; assessment: AssessmentSpec | null; provenance: Provenance }
 export interface GroupOverride { groupId: GroupId; itemId: string; lessons: number }
 // There is no course record in M1b: courses exist only as Group.courseId. Task 2.12 adds one:

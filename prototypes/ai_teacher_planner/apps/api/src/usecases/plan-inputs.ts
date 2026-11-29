@@ -73,5 +73,7 @@ export function loadPlanInputs(
     previous: repos.plans.head(courseId)?.snapshot ?? null,
     exams: repos.exams.list().filter((e) => e.groupIds.some((g) => ids.has(g))),
     revisionWeeks: course.revisionWeeks,
+    // Filled from the stored rule in Task 2b.4.
+    drafting: null,
   };
 }

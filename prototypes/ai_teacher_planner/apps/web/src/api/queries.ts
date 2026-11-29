@@ -3,6 +3,7 @@ import {
   type PlanInputs,
   type Position,
   type Proposal,
+  type SowItem,
 } from "@planner/domain";
 import {
   QueryClient,
@@ -689,10 +690,22 @@ export function useSetUnitChecked(courseId: string) {
   });
 }
 
-export type SchemeData = InferResponseType<
+type RawSchemeData = InferResponseType<
   (typeof api.api.scheme)[":courseId"]["$get"],
   200
 >;
+/** The scheme as the API sends it, with its items as the domain types them (`forReport` is absent, never `undefined`). */
+export type SchemeData = Omit<RawSchemeData, "items"> & { items: SowItem[] };
+
+/** The response type of a JSON route says `forReport?: string | undefined`; JSON has no `undefined`, so dropping the key changes nothing. */
+export function exactItem(item: RawSchemeData["items"][number]): SowItem {
+  if (item.assessment === null) return { ...item, assessment: null };
+  const { forReport, ...rest } = item.assessment;
+  return {
+    ...item,
+    assessment: forReport === undefined ? rest : { ...rest, forReport },
+  };
+}
 export type SchemeBody = InferRequestType<
   (typeof api.api.scheme)[":courseId"]["$put"]
 >["json"];
@@ -710,8 +723,10 @@ export function useScheme(courseId: string, enabled: boolean) {
     queryKey: ["scheme", courseId],
     enabled,
     queryFn: () =>
-      call<SchemeData>(() =>
+      call<RawSchemeData>(() =>
         api.api.scheme[":courseId"].$get({ param: { courseId } }),
+      ).then(
+        (data): SchemeData => ({ ...data, items: data.items.map(exactItem) }),
       ),
   });
 }

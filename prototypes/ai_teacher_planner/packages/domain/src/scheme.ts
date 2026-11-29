@@ -1,3 +1,4 @@
+import type { ReportKey } from "./assessment-rule.ts";
 import type { IsoDate } from "./dates.ts";
 import type { Provenance } from "./provenance.ts";
 import type { CourseId, GroupId } from "./timetable.ts";
@@ -18,6 +19,8 @@ export interface AssessmentSpec {
   status: "planned" | "sat";
   /** Teaching item ids. */
   covers: string[];
+  /** Links an undated assessment to a report: it counts for that report. At most one assessment per report. */
+  forReport?: ReportKey;
 }
 
 export interface SowItem {
@@ -165,6 +168,17 @@ export function validateScheme(items: readonly SowItem[]): string[] {
       reported.add(item.id);
     }
     seen.add(item.id);
+  }
+  const linked = new Map<string, string>();
+  for (const item of items) {
+    const key = item.assessment?.forReport;
+    if (key === undefined) continue;
+    const first = linked.get(key);
+    if (first === undefined) linked.set(key, item.id);
+    else
+      issues.push(
+        `Two assessments are linked to "${key}": "${first}" and "${item.id}".`,
+      );
   }
   for (const item of items) {
     if (item.lessons < 0)

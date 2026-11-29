@@ -1,4 +1,5 @@
 // Types only, as in the plan index contract. Task 2.2 adds `sequence` beside them.
+import type { DraftingInputs } from "./assessment-rule.ts";
 import type { TeachingBlock } from "./calendar.ts";
 import type { IsoDate } from "./dates.ts";
 import type { ExternalExam } from "./exams.ts";
@@ -231,4 +232,6 @@ export interface PlanInputs {
   previous: PlanSnapshot | null;
   exams: ExternalExam[];
   revisionWeeks: number;
+  /** Her assessment rule, report choices and skips; null drafts nothing. */
+  drafting: DraftingInputs | null;
 }

@@ -301,6 +301,8 @@ export const sowItem = z.object({
       slotUse: z.enum(["whole", "in-lesson"]),
       status: z.enum(["planned", "sat"]),
       covers: z.array(z.string()),
+      /** Exact, so the parsed item fits `AssessmentSpec.forReport?` under exactOptionalPropertyTypes. */
+      forReport: z.string().min(1).exactOptional(),
     })
     .nullable(),
   provenance,

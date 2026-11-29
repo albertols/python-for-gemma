@@ -35,7 +35,7 @@ decisions: "Her decisions and recorded facts (stored rows)" {
 
   item: "SowItem\norder, kind, track, lessons,\nprereqs, provenance" {class: win}
   override: "GroupOverride\nlessons for one group" {class: win}
-  assessment: "AssessmentSpec\ndate, type, marks, length,\nwhole slot or in lesson" {class: win}
+  assessment: "AssessmentSpec\ndate, type, marks, length,\nwhole slot or in lesson;\nforReport links it to a report" {class: win}
   pin: "Pin and Merge\nlesson to a slot, not-after,\ntwo lessons in one slot" {class: win}
   position: "Position and LessonLogEntry\nnext lesson, items done;\nwhat happened in a past lesson" {class: win}
   labelfix: "LabelCorrection and\nFindingResolution\nher day label, her import decision" {class: win}
@@ -43,6 +43,7 @@ decisions: "Her decisions and recorded facts (stored rows)" {
   disruption: "Disruption\nscope, dates, effect, reason" {class: win}
   eventconfirm: "EventClassification\nwording, year, dates, groups,\nperiods, until" {class: win}
   todo: "TodoNote\ntext, day or week, date, done" {class: win}
+  rule: "AssessmentRule (M2b)\nwindow, usual marks, her choice\nper report key; skipped drafts" {class: win}
   airun: "AiRun and AiItem\nrun outcome; each item waits\nfor her review, with its course" {class: win}
 }
 
@@ -82,6 +83,9 @@ decisions.position -> derived.lesson: "declares what is behind her" {class: flow
 decisions.position -> derived.placement: "the log settles history" {class: flow}
 decisions.assessment -> derived.anchors: "anchored to a slot" {class: flow}
 derived.placement -> derived.anchors: "unplaced or refused" {class: flow}
+setup.report -> decisions.rule: "report key and period" {class: flow}
+decisions.rule -> derived.anchors: "drafts an assessment 7 to 14 days\nbefore each report it marks (M2b)" {class: flow}
+decisions.assessment -> decisions.rule: "one of hers counts for a report,\nso nothing is drafted" {class: flow}
 decisions.exam -> derived.anchors: "a checkpoint by its code,\nthe plan's last" {class: flow}
 derived.lesson -> derived.placement: {class: flow}
 derived.slot -> derived.placement: {class: flow}

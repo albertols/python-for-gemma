@@ -19,6 +19,7 @@ import {
 } from "../../api/jobs.ts";
 import {
   type CourseRow,
+  exactItem,
   type ImportPreview,
   invalidateScheme,
   type SchemeData,
@@ -254,7 +255,7 @@ function SchemeEditor({
   const onAccept = (preview: ImportPreview) =>
     save.mutate(
       {
-        items: preview.items,
+        items: preview.items.map(exactItem),
         // a group's own count for an item the sheet no longer has would be refused
         overrides: overrides.filter((o) =>
           preview.items.some((i) => i.id === o.itemId),
