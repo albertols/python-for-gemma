@@ -127,6 +127,7 @@ export interface Carried {
  *   dated on or before the entry's slot (or its recording day when it has no
  *   slot), so an old skip never lands on the lesson's later, replanned slot.
  * - A `taught` or `homework` entry for a lesson with no past placement adds one.
+ *   Entries about a drafted assessment (lesson id `draft:…`) are left to `carryDrafts`.
  * - A past spare lesson that was still only planned is dropped, unless she edited it.
  * - Placements from today to the horizon are frozen, if their slot is still usable.
  * - A buffer lesson absorbed at a checkpoint that is now past is used up (`consumed`).
@@ -197,7 +198,13 @@ export function carryHistory(args: {
     );
 
   const entries = args.log
-    .filter((e) => e.groupId === groupId && !declared.has(e.lessonId))
+    // her answer about a drafted assessment is never a lesson: only carryDrafts reads it
+    .filter(
+      (e) =>
+        e.groupId === groupId &&
+        !declared.has(e.lessonId) &&
+        !e.lessonId.startsWith("draft:"),
+    )
     // explicitly in the order written, whatever order `log` arrives in: for one
     // placement the highest `seq` wins, and `recordedOn` plays no part in it
     .sort((a, b) => a.seq - b.seq);

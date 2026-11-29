@@ -1,13 +1,17 @@
+import { draftTitle } from "./assessment-rule.ts";
 import type { IsoDate } from "./dates.ts";
+import { draftReason } from "./drafts.ts";
 import { isHistory, slotDate } from "./history.ts";
 import type { LessonId } from "./lessons.ts";
-import type {
-  Conflict,
-  FlexEdit,
-  Placement,
-  PlacementState,
-  PlanInputs,
-  PlanSnapshot,
+import {
+  type Conflict,
+  type DraftPlacement,
+  draftsOf,
+  type FlexEdit,
+  type Placement,
+  type PlacementState,
+  type PlanInputs,
+  type PlanSnapshot,
 } from "./plan.ts";
 import { sequence } from "./sequence.ts";
 import type { Slot, SlotKey } from "./slots.ts";
@@ -43,6 +47,8 @@ export interface PlanDiffEntry {
   hitByDisruption: boolean;
   /** The lesson's old slot is not in `slots` at all (the timetable or a week label changed). Implies `hitByDisruption`. */
   slotGone: boolean;
+  /** Set when the entry is a draft (M2b): `lessonId` is the draft id. `replacedBy` names her item that took its slot. */
+  draft?: { title: string; reason: string; replacedBy: string | null };
 }
 export interface PlanDiff {
   entries: PlanDiffEntry[];
@@ -95,6 +101,11 @@ export interface PlanChain {
  * assumed or taught and is now logged as skipped, with the slot it left and
  * the slot it now holds (null when it fits nowhere).
  *
+ * Drafted assessments (M2b) are compared the same way, by group and draft id,
+ * with `draft` set: `added`, `moved` or `removed`, and never their history. A
+ * removed draft whose slot now holds one of the group's assessments is a
+ * `state` change, with `draft.replacedBy` naming that item (she made it hers).
+ *
  * `hitByDisruption`: the lesson's old slot is cancelled in `slots`, is a
  * cover slot the lesson was not already placed on by choice, or is not in
  * `slots` at all (`slotGone`). Those entries come first, then the rest by
@@ -116,7 +127,9 @@ export function diffSnapshots(
   for (const p of before?.placements ?? []) bucket(p).b.push(p);
   for (const p of after.placements) bucket(p).a.push(p);
 
-  const hit = (p: Placement | undefined): boolean => {
+  const hit = (
+    p: Pick<Placement, "slotKey" | "viaCover"> | undefined,
+  ): boolean => {
     if (p?.slotKey == null) return false;
     const slot = slotOf.get(p.slotKey);
     return (
@@ -125,7 +138,7 @@ export function diffSnapshots(
       (slot.status === "cover" && !p.viaCover)
     );
   };
-  const gone = (p: Placement | undefined): boolean =>
+  const gone = (p: Pick<Placement, "slotKey"> | undefined): boolean =>
     p?.slotKey != null && !slotOf.has(p.slotKey);
   const live = (list: Placement[]) => list.find((p) => !isHistory(p));
   const entries: PlanDiffEntry[] = [];
@@ -222,6 +235,8 @@ export function diffSnapshots(
     }
   }
 
+  entries.push(...diffDrafts(before, after, hit, gone));
+
   const when = (e: PlanDiffEntry) => slotDate(e.to ?? e.from ?? "");
   entries.sort(
     (x, y) =>
@@ -236,6 +251,95 @@ export function diffSnapshots(
   for (const e of entries)
     changedByGroup[e.groupId] = (changedByGroup[e.groupId] ?? 0) + 1;
   return { entries, changedByGroup };
+}
+
+/** The draft entries of `diffSnapshots`: each group and draft id on its own, history never listed. */
+function diffDrafts(
+  before: PlanSnapshot | null,
+  after: PlanSnapshot,
+  hit: (p: Pick<Placement, "slotKey" | "viaCover">) => boolean,
+  gone: (p: Pick<Placement, "slotKey">) => boolean,
+): PlanDiffEntry[] {
+  const byDraft = new Map<
+    string,
+    { b: DraftPlacement[]; a: DraftPlacement[] }
+  >();
+  const bucket = (d: DraftPlacement) => {
+    const key = `${d.groupId}\u0000${d.draftId}`;
+    const entry = byDraft.get(key) ?? { b: [], a: [] };
+    byDraft.set(key, entry);
+    return entry;
+  };
+  for (const d of before ? draftsOf(before) : []) bucket(d).b.push(d);
+  for (const d of draftsOf(after)) bucket(d).a.push(d);
+  const assessmentAt = new Map<string, string>();
+  for (const x of [...after.assessments].sort((p, q) =>
+    cmp(p.itemId, q.itemId),
+  ))
+    if (!assessmentAt.has(`${x.groupId}\u0000${x.slotKey}`))
+      assessmentAt.set(`${x.groupId}\u0000${x.slotKey}`, x.itemId);
+  const words = (d: DraftPlacement, replacedBy: string | null) => ({
+    title: draftTitle(d.reportName),
+    reason: draftReason(d),
+    replacedBy,
+  });
+  const live = (list: DraftPlacement[]) =>
+    list.find((d) => d.state === "planned");
+  const entries: PlanDiffEntry[] = [];
+  for (const { b, a } of byDraft.values()) {
+    const bLive = live(b);
+    const aLive = live(a);
+    if (!aLive) {
+      // gone, unless it is now history on the same slot
+      if (!bLive || a.some((d) => d.slotKey === bLive.slotKey)) continue;
+      const at = { slotKey: bLive.slotKey, viaCover: false };
+      const replacedBy =
+        assessmentAt.get(`${bLive.groupId}\u0000${bLive.slotKey}`) ?? null;
+      entries.push({
+        groupId: bLive.groupId,
+        lessonId: bLive.draftId,
+        change: replacedBy === null ? "removed" : "state",
+        from: bLive.slotKey,
+        to: replacedBy === null ? null : bLive.slotKey,
+        fromState: "planned",
+        toState: replacedBy === null ? null : "planned",
+        hitByDisruption: replacedBy === null && hit(at),
+        slotGone: replacedBy === null && gone(at),
+        draft: words(bLive, replacedBy),
+      });
+      continue;
+    }
+    const prior = bLive ?? b.find((d) => d.slotKey === aLive.slotKey);
+    if (!prior) {
+      entries.push({
+        groupId: aLive.groupId,
+        lessonId: aLive.draftId,
+        change: "added",
+        from: null,
+        to: aLive.slotKey,
+        fromState: null,
+        toState: "planned",
+        hitByDisruption: false,
+        slotGone: false,
+        draft: words(aLive, null),
+      });
+    } else if (prior.slotKey !== aLive.slotKey) {
+      const at = { slotKey: prior.slotKey, viaCover: false };
+      entries.push({
+        groupId: aLive.groupId,
+        lessonId: aLive.draftId,
+        change: "moved",
+        from: prior.slotKey,
+        to: aLive.slotKey,
+        fromState: "planned",
+        toState: "planned",
+        hitByDisruption: hit(at),
+        slotGone: gone(at),
+        draft: words(aLive, null),
+      });
+    }
+  }
+  return entries;
 }
 
 /** Every group a plan says anything about, including one that got no placement. */
@@ -406,6 +510,7 @@ export function undo(
 
 /** JSON text with object keys sorted: the same text for deep-equal snapshots, a different one otherwise. */
 export function snapshotKey(s: PlanSnapshot): string {
+  // a snapshot stored before M2b has no drafts list: it equals one with none
   const canon = (v: unknown): unknown =>
     Array.isArray(v)
       ? v.map(canon)
@@ -417,13 +522,15 @@ export function snapshotKey(s: PlanSnapshot): string {
               .map(([k, x]) => [k, canon(x)]),
           )
         : v;
-  return JSON.stringify(canon(s));
+  return JSON.stringify(canon({ ...s, drafts: draftsOf(s) }));
 }
 
 /**
  * True when the two plans differ in nothing but the state of history placements
  * (assumed to taught, cover or homework, and so on). A skip is not one of them:
  * a skipped lesson has to be taught again, so the plan behind it changes.
+ * Drafts behind her are read the same way: assumed and taught are equal, a
+ * draft that was not sat (`skipped`) is a change.
  */
 export function sameExceptHistoryStates(
   a: PlanSnapshot,
@@ -434,13 +541,16 @@ export function sameExceptHistoryStates(
     placements: s.placements.map((p) =>
       isHistory(p) && p.state !== "skipped" ? { ...p, state: "taught" } : p,
     ),
+    drafts: draftsOf(s).map((d) =>
+      d.state === "assumed" ? { ...d, state: "taught" } : d,
+    ),
   });
   return snapshotKey(normal(a)) === snapshotKey(normal(b));
 }
 
 /**
  * The head as a new plan made today would show it if nothing else had changed:
- * lessons dated before today that were only planned are assumed, past spare
+ * lessons and drafts dated before today that were only planned are assumed, past spare
  * lessons she did not edit are dropped (a new plan drops them), and past
  * assessments, checkpoints and the overflow at those checkpoints are gone.
  * Conflicts that a new plan no longer reports go too: a pin or deadline on a
@@ -489,10 +599,16 @@ function headAsOf(
         return false;
     }
   };
+  const drafts = draftsOf(head).map((d) =>
+    past(d.slotKey) && d.state === "planned"
+      ? { ...d, state: "assumed" as const }
+      : d,
+  );
   return {
     ...head,
     today,
     placements,
+    drafts,
     conflicts: head.conflicts.filter((c) => !moot(c)),
     assessments: head.assessments.filter((a) => !past(a.slotKey)),
     checkpoints,
@@ -529,7 +645,8 @@ export function isUpToDate(args: {
     head.placements.some(
       (p) => p.slotKey !== null && !isHistory(p) && lost(p.slotKey),
     ) ||
-    head.assessments.some((a) => lost(a.slotKey))
+    head.assessments.some((a) => lost(a.slotKey)) ||
+    draftsOf(head).some((d) => d.state === "planned" && lost(d.slotKey))
   )
     return false;
   const edited = new Set(args.flexEdits.map((e) => e.flexId));

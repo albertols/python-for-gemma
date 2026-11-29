@@ -254,6 +254,16 @@ export interface PlanSnapshot {
    */
   absorbed: { groupId: GroupId; lessonId: LessonId; checkpointId: string }[];
   conflicts: Conflict[];
+  /**
+   * Assessments drafted from her rule (M2b): history first by group, then the
+   * frozen and new ones, sorted by group, slot and id. Absent in revisions
+   * stored before M2b; `sequence` always sets it. Read it with `draftsOf`.
+   */
+  drafts?: DraftPlacement[];
+}
+/** The plan's drafts; a snapshot stored before M2b has none. */
+export function draftsOf(s: PlanSnapshot): DraftPlacement[] {
+  return s.drafts ?? [];
 }
 export interface PlanInputs {
   courseId: CourseId;

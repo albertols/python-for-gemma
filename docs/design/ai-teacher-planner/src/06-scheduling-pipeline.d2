@@ -30,13 +30,14 @@ disruptions: "Disruptions\nabsence, closure,\ntrip" {class: win}
 slots: "Slots\nper group,\ndate, period" {class: concept}
 sow: "Scheme of work\norder, counts, anchors,\npins; from a locked pack" {class: win}
 lessons: "Lessons per group\nitem#n, overrides,\nno assessments" {class: concept}
-history: "History and freeze\nlog (latest entry wins) or assumed,\npast spare\nlessons dropped, used buffers\nstay used; today and next\nday frozen" {class: concept}
+history: "History and freeze\nlog (latest entry wins) or assumed,\npast spare\nlessons dropped, used buffers\nstay used; today and next\nday frozen; drafts age the same" {class: concept}
 previous: "Previous plan\n+ lesson log\n(append-only)" {class: win}
 sequencing: "Sequencing per group\nposition, pins, dated anchors,\nrevision block" {class: concept}
 exams: "Official exams\n+ course revision weeks" {class: win}
+drafting: "Drafts from her rule\nfirst pass decides what counts;\nwhole-lesson drafts anchor\nthe second pass" {class: concept}
 pace: "Pace line\nparallel groups level unless that\ncosts one its content; spare lessons" {class: concept}
 candidate: "Candidate\nrevision" {class: concept}
-diff: "Diff, metrics + accept\nlessons that lost their slot first;\nskips and changed answers as\ncorrections; refused when the head or\nthe candidate changed" {class: warn}
+diff: "Diff, metrics + accept\nlessons and drafts that lost their slot first;\nskips and changed answers as\ncorrections; refused when the head or\nthe candidate changed" {class: warn}
 head: "Head revision\nundo = parent" {
   class: win
   shape: cylinder
@@ -67,6 +68,9 @@ slots -> sequencing: {class: flow}
 sow -> lessons: "expanded" {class: flow}
 lessons -> sequencing: {class: flow}
 exams -> sequencing: "no lessons from the exam;\nrevision counted back" {class: flow}
+sequencing -> drafting: "first pass" {class: flow}
+workbook -> drafting: "report deadlines" {class: flow}
+drafting -> sequencing: "anchors" {class: flow}
 sequencing -> pace: "streams and windows" {class: flow}
 pace -> candidate: {class: flow}
 candidate -> diff: {class: flow}

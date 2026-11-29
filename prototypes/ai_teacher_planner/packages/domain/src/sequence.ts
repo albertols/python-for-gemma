@@ -1,7 +1,17 @@
 import type { TeachingBlock } from "./calendar.ts";
 import { daysBetween, type IsoDate, mondayOf } from "./dates.ts";
+import {
+  carryDrafts,
+  draftAssessments,
+  draftCovers,
+  draftingOn,
+  linkedItemIds,
+  type ReportAnchor,
+  type ReportOutcome,
+  sortDrafts,
+} from "./drafts.ts";
 import type { ExternalExam } from "./exams.ts";
-import { carryHistory, freezeHorizonEnd } from "./history.ts";
+import { carryHistory, freezeHorizonEnd, slotDate } from "./history.ts";
 import { expandLessons, type Lesson, type LessonId } from "./lessons.ts";
 import {
   byCheckpointOrder,
@@ -136,6 +146,7 @@ function prepareGroup(
   inputs: PlanInputs,
   cutoff: IsoDate | null,
   horizonEnd: IsoDate | null,
+  drafting: Drafting,
 ): Prepared | GroupPlan {
   const out: GroupPlan = {
     placements: [],
@@ -218,7 +229,9 @@ function prepareGroup(
         i.assessment !== null &&
         i.assessment.status === "planned" &&
         i.track === g.track &&
-        !doneItems.has(i.id),
+        !doneItems.has(i.id) &&
+        // her items linked to a report are placed by the drafting step, never in the stream
+        !drafting.linked.has(i.id),
     )
     .sort(byOrder);
   const markers = new Map<string, "whole" | "in-lesson">();
@@ -261,6 +274,28 @@ function prepareGroup(
       wholeReserved.add(a.slotKey);
     }
   }
+  // Report anchors (drafts, and her items linked to a report). A whole-slot one
+  // reserves its slot like a whole assessment; an in-lesson one reserves nothing.
+  // The frozen ones (in the horizon) are taken with the other frozen rows, before pins.
+  const anchors = drafting.anchors.filter((a) => a.groupId === g.id);
+  const frozenAnchor = (a: ReportAnchor) =>
+    horizonEnd === null || slotDate(a.slotKey) <= horizonEnd;
+  const takeAnchor = (a: ReportAnchor) => {
+    const slot = usableByKey.get(a.slotKey);
+    if (!slot) return; // the drafting step only picks usable slots
+    if (a.slotUse === "whole") {
+      reserved.add(slot.key);
+      wholeReserved.add(slot.key);
+    }
+    if (a.draft === null)
+      out.assessments.push({
+        groupId: g.id,
+        itemId: a.itemId,
+        slotKey: slot.key,
+        slotUse: a.slotUse,
+      });
+  };
+  for (const a of anchors) if (frozenAnchor(a)) takeAnchor(a);
   const known = new Set(lessons.map((l) => l.id));
   // Buffer lessons that absorbed a loss at a checkpoint now past are used up (spec 10.4).
   const consumed = carried.consumed.filter((a) => known.has(a.lessonId));
@@ -339,7 +374,8 @@ function prepareGroup(
   const seconds = new Set(secondOf.values());
 
   // Whole-slot anchors first, so an in-lesson anchor never lands on a slot a whole assessment takes.
-  for (const use of ["whole", "in-lesson"] as const)
+  // Her dated ones come before the report anchors of the same use, so they land where the first pass put them.
+  for (const use of ["whole", "in-lesson"] as const) {
     for (const item of dated) {
       const spec = item.assessment;
       if (!spec || spec.date === null || spec.slotUse !== use) continue;
@@ -379,6 +415,9 @@ function prepareGroup(
         wholeReserved.add(slot.key);
       }
     }
+    for (const a of anchors)
+      if (a.slotUse === use && !frozenAnchor(a)) takeAnchor(a);
+  }
 
   // The stream, in scheme order, with undated assessments where the scheme puts them.
   const entries: Entry[] = [];
@@ -793,6 +832,13 @@ function checkNotAfter(p: Prepared, inputs: PlanInputs): void {
   }
 }
 
+/** What a pass needs from the drafting step. */
+interface Drafting {
+  anchors: readonly ReportAnchor[];
+  /** Her items linked to a report: never markers when drafting is on. */
+  linked: ReadonlySet<string>;
+}
+
 const conflictKey = (c: Conflict): string[] => [
   c.groupId,
   c.kind,
@@ -808,17 +854,15 @@ const byKeys = (a: string[], b: string[]) => {
   return 0;
 };
 
-/**
- * Plans every group of the course. Each group's history, slot pins and dated
- * assessments are fixed first, in its own slots. Then the groups of one track
- * are planned together on the pace line (`planWindows`), checkpoint by
- * checkpoint: assessments, block ends, the revision block and the official
- * exams. Slots in a group's revision block, and in windows after the final
- * content checkpoint, are spare lessons; slots from a group's last official
- * exam on, and after the last checkpoint, hold nothing. The output does not
- * depend on the order of the input arrays.
- */
-export function sequence(inputs: PlanInputs): PlanSnapshot {
+/** One sequencing pass, with the report anchors the drafting step chose (none in the first pass). */
+function sequencePass(
+  inputs: PlanInputs,
+  anchors: readonly ReportAnchor[],
+): PlanSnapshot {
+  const drafting: Drafting = {
+    anchors,
+    linked: draftingOn(inputs) ? linkedItemIds(inputs) : new Set(),
+  };
   const groups = [...inputs.groups]
     .filter((g) => g.courseId === inputs.courseId)
     .sort(byId);
@@ -837,7 +881,7 @@ export function sequence(inputs: PlanInputs): PlanSnapshot {
     inputs.slots.filter((s) => ours.has(s.groupId)),
   );
   const results = groups.map((g) =>
-    prepareGroup(g, inputs, cutoffs.get(g.id) ?? null, horizonEnd),
+    prepareGroup(g, inputs, cutoffs.get(g.id) ?? null, horizonEnd, drafting),
   );
   const prepared = results.filter((r): r is Prepared => "group" in r);
   for (const p of prepared) {
@@ -905,4 +949,78 @@ export function sequence(inputs: PlanInputs): PlanSnapshot {
       .flatMap((p) => p.conflicts)
       .sort((a, b) => byKeys(conflictKey(a), conflictKey(b))),
   };
+}
+
+/**
+ * Plans every group of the course. Each group's history, slot pins and dated
+ * assessments are fixed first, in its own slots. Then the groups of one track
+ * are planned together on the pace line (`planWindows`), checkpoint by
+ * checkpoint: assessments, block ends, the revision block and the official
+ * exams. Slots in a group's revision block, and in windows after the final
+ * content checkpoint, are spare lessons; slots from a group's last official
+ * exam on, and after the last checkpoint, hold nothing. The output does not
+ * depend on the order of the input arrays.
+ *
+ * With her assessment rule on (M2b, ADR-017) it makes two passes. The first,
+ * without drafts, decides which of her assessments count for each report
+ * (`draftAssessments`). In the second, each whole-lesson draft, and each of
+ * her items linked to a report, is an anchor in its group's own lesson. The
+ * snapshot's `drafts` are the drafts behind her (history, never rewritten),
+ * then the frozen and new ones. With the rule off, one pass as before; the
+ * drafts already behind her are kept.
+ */
+export function explainDrafts(inputs: PlanInputs): {
+  snapshot: PlanSnapshot;
+  reports: ReportOutcome[];
+} {
+  const ours = new Set(
+    inputs.groups
+      .filter((g) => g.courseId === inputs.courseId)
+      .map((g) => g.id),
+  );
+  const mine = inputs.slots.filter((s) => ours.has(s.groupId));
+  const carried = carryDrafts({
+    previous: inputs.previous,
+    today: inputs.today,
+    horizonEnd: freezeHorizonEnd(inputs.today, mine),
+    usable: new Set(
+      mine
+        .filter((s) => s.status === "open" && s.date >= inputs.today)
+        .map((s) => s.key),
+    ),
+    log: inputs.log,
+  });
+  if (!draftingOn(inputs)) {
+    const snapshot = sequencePass(inputs, []);
+    return {
+      snapshot: { ...snapshot, drafts: sortDrafts(carried.history) },
+      reports: [],
+    };
+  }
+  const firstPass = sequencePass(inputs, []);
+  const result = draftAssessments(inputs, firstPass, carried);
+  const plan = sequencePass(inputs, result.anchors);
+  const drafts = draftCovers({
+    inputs,
+    firstPass,
+    plan,
+    drafts: [
+      ...carried.history,
+      ...result.anchors.flatMap((a) => (a.draft ? [a.draft] : [])),
+    ],
+  });
+  return {
+    snapshot: {
+      ...plan,
+      conflicts: [...plan.conflicts, ...result.conflicts].sort((a, b) =>
+        byKeys(conflictKey(a), conflictKey(b)),
+      ),
+      drafts: sortDrafts(drafts),
+    },
+    reports: result.reports,
+  };
+}
+
+export function sequence(inputs: PlanInputs): PlanSnapshot {
+  return explainDrafts(inputs).snapshot;
 }

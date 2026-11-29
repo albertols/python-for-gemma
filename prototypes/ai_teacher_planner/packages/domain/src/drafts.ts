@@ -9,13 +9,17 @@ import {
 } from "./assessment-rule.ts";
 import { addDays, daysBetween, type IsoDate } from "./dates.ts";
 import { freezeHorizonEnd, slotDate } from "./history.ts";
+import { expandLessons } from "./lessons.ts";
 import type {
   AssessmentPlacement,
   Conflict,
   DraftPlacement,
+  DraftState,
+  LessonLogEntry,
   PlanInputs,
   PlanSnapshot,
 } from "./plan.ts";
+import { draftsOf } from "./plan.ts";
 import { defaultDuration, defaultSlotUse, type SowItem } from "./scheme.ts";
 import { bySlotOrder, type Slot, type SlotKey } from "./slots.ts";
 import type { GroupId } from "./timetable.ts";
@@ -50,7 +54,7 @@ export interface ReportAnchor {
 }
 
 /**
- * From the previous plan (Task 2b.3 fills it): drafts behind her, drafts in the
+ * From the previous plan (`carryDrafts` fills it): drafts behind her, drafts in the
  * freeze horizon, and the frozen placements of her items linked to a report.
  */
 export interface CarriedDrafts {
@@ -119,12 +123,41 @@ export function draftNotice(d: DraftPlacement): string | null {
   return `No lesson for ${d.groupId} between ${shortDate(d.window.from)} and ${shortDate(d.window.to)} for ${shortReportName(d.reportName)}; placed on ${shortDate(slotDate(d.slotKey))}`;
 }
 
-const isLinked = (i: SowItem) =>
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** History that counts as done for covers: declared, assumed, taught, cover and homework. */
+const DONE_STATES: ReadonlySet<PlanSnapshot["placements"][number]["state"]> =
+  new Set(["declared", "assumed", "taught", "cover", "homework"]);
+
+/** Her undated planned assessment linked to a report: the drafting step places it, never the stream. */
+export const isLinked = (i: SowItem): boolean =>
   i.kind === "assessment" &&
   i.assessment !== null &&
   i.assessment.status === "planned" &&
   i.assessment.date === null &&
   i.assessment.forReport !== undefined;
+
+/**
+ * Whether a plan run drafts: her rule is on and the course has a core-track group.
+ * When it does not, the sequencer makes one pass exactly as before M2b.
+ */
+export function draftingOn(inputs: PlanInputs): boolean {
+  return (
+    inputs.drafting?.rule.enabled === true &&
+    inputs.groups.some(
+      (g) => g.courseId === inputs.courseId && g.track === "core",
+    )
+  );
+}
+
+/** The ids of her items linked to a report, which the drafting step places when it runs. */
+export function linkedItemIds(inputs: PlanInputs): Set<string> {
+  return new Set(
+    inputs.items
+      .filter((i) => i.courseId === inputs.courseId && isLinked(i))
+      .map((i) => i.id),
+  );
+}
 
 const byOrder = (a: SowItem, b: SowItem) =>
   a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -362,4 +395,223 @@ export function draftAssessments(
         });
   }
   return { anchors, reports: outcomes, conflicts };
+}
+
+/** States of a past draft that mean it was sat (an answer of "Sat as planned", or no answer yet). */
+const SAT_STATES: ReadonlySet<DraftState> = new Set(["assumed", "taught"]);
+
+const bySlotThenId = (a: DraftPlacement, b: DraftPlacement) =>
+  cmp(a.groupId, b.groupId) ||
+  cmp(a.slotKey, b.slotKey) ||
+  cmp(a.draftId, b.draftId);
+
+/** Drafts sorted by group, slot and id, as a snapshot holds them. */
+export function sortDrafts(
+  drafts: readonly DraftPlacement[],
+): DraftPlacement[] {
+  return [...drafts].sort(bySlotThenId);
+}
+
+/**
+ * Carries the previous plan's drafts and her linked items into a new plan.
+ * - A draft dated before today is history. Its state is her latest answer in
+ *   the log for that group, draft id and slot (`taught` or `skipped`); with no
+ *   answer it is `assumed` if it was planned, and keeps its state otherwise.
+ * - A planned draft from today to `horizonEnd` on a slot still in `usable` is frozen.
+ * - `frozenLinked`: the previous plan's assessments from today to `horizonEnd`
+ *   on slots still in `usable`. The drafting step reads only those of her items
+ *   linked to a report (the others are frozen by `carryHistory`).
+ * `usable` holds the open slots of the course from today: a draft never uses a cover slot.
+ */
+export function carryDrafts(args: {
+  previous: PlanSnapshot | null;
+  today: IsoDate;
+  horizonEnd: IsoDate | null;
+  usable: ReadonlySet<SlotKey>;
+  log: readonly LessonLogEntry[];
+}): CarriedDrafts {
+  const { previous, today, usable } = args;
+  if (previous === null) return { history: [], frozen: [], frozenLinked: [] };
+  const end = args.horizonEnd ?? "9999-12-31";
+  const answers = args.log
+    .filter(
+      (e) =>
+        e.lessonId.startsWith("draft:") &&
+        (e.outcome === "taught" || e.outcome === "skipped"),
+    )
+    .sort((a, b) => a.seq - b.seq);
+  const history: DraftPlacement[] = [];
+  const frozen: DraftPlacement[] = [];
+  for (const d of draftsOf(previous)) {
+    const date = slotDate(d.slotKey);
+    if (date < today) {
+      const answer = answers
+        .filter(
+          (e) =>
+            e.groupId === d.groupId &&
+            e.lessonId === d.draftId &&
+            e.slotKey === d.slotKey,
+        )
+        .at(-1);
+      const state: DraftState =
+        answer?.outcome === "taught" || answer?.outcome === "skipped"
+          ? answer.outcome
+          : d.state === "planned"
+            ? "assumed"
+            : d.state;
+      history.push({ ...d, covers: [...d.covers], state });
+    } else if (d.state === "planned" && date <= end && usable.has(d.slotKey))
+      frozen.push({ ...d, covers: [...d.covers] });
+  }
+  const frozenLinked = previous.assessments
+    .filter((a) => {
+      const date = slotDate(a.slotKey);
+      return date >= today && date <= end && usable.has(a.slotKey);
+    })
+    .map((a) => ({ ...a }))
+    .sort(
+      (a, b) =>
+        cmp(a.groupId, b.groupId) ||
+        cmp(a.slotKey, b.slotKey) ||
+        cmp(a.itemId, b.itemId),
+    );
+  return {
+    history: sortDrafts(history),
+    frozen: sortDrafts(frozen),
+    frozenLinked,
+  };
+}
+
+/** A group's sat drafts: assumed or taught. */
+export function isSat(d: DraftPlacement): boolean {
+  return SAT_STATES.has(d.state);
+}
+
+const slotRank = (key: SlotKey): [IsoDate, number] => [
+  slotDate(key),
+  Number(key.split("|")[2] ?? 0),
+];
+/** Whether slot `a` comes before slot `b` of the same group (or is `b`, when `orSame`). */
+function before(a: SlotKey, b: SlotKey, orSame: boolean): boolean {
+  const [da, pa] = slotRank(a);
+  const [db, pb] = slotRank(b);
+  if (da !== db) return da < db;
+  return orSame ? pa <= pb : pa < pb;
+}
+
+/**
+ * What each report's drafts cover (Task 2b.3), once per report and the same
+ * for every group: the teaching items, in scheme order, of which every group
+ * with a planned draft of the report has each lesson declared, delivered in
+ * history, or placed before its draft's slot (the same slot counts for an
+ * in-lesson draft). An item with no lesson for a group asks nothing of that
+ * group; an item with no lesson for any of them is not covered. Left out:
+ * items covered by her assessments dated before a group's draft (dated as
+ * `countsFor` dates them: a sat one by its date, a planned one by the first
+ * pass, her linked item by its place in this plan), and items covered by the
+ * drafts of earlier reports. History drafts keep the covers they had.
+ */
+export function draftCovers(args: {
+  inputs: PlanInputs;
+  firstPass: PlanSnapshot;
+  plan: PlanSnapshot;
+  drafts: readonly DraftPlacement[];
+}): DraftPlacement[] {
+  const { inputs, firstPass, plan, drafts } = args;
+  const live = drafts.filter((d) => d.state === "planned");
+  if (live.length === 0) return [...drafts];
+  const trackOf = new Map(inputs.groups.map((g) => [g.id, g.track]));
+  const teaching = inputs.items
+    .filter((i) => i.kind === "teaching" && i.courseId === inputs.courseId)
+    .sort(byOrder);
+  const hers = inputs.items.filter(
+    (i) => i.kind === "assessment" && i.assessment !== null,
+  );
+  const placementsOf = new Map<string, PlanSnapshot["placements"]>();
+  for (const p of plan.placements) {
+    const k = `${p.groupId}\u0000${p.lessonId}`;
+    placementsOf.set(k, [...(placementsOf.get(k) ?? []), p]);
+  }
+  const lessonsOf = new Map<GroupId, ReturnType<typeof expandLessons>>();
+  const lessons = (g: GroupId) => {
+    let out = lessonsOf.get(g);
+    if (!out) {
+      out = expandLessons(
+        inputs.items,
+        inputs.overrides,
+        g,
+        trackOf.get(g) ?? "core",
+      );
+      lessonsOf.set(g, out);
+    }
+    return out;
+  };
+  /** Her assessment's date for one group, as `countsFor` reads it (her linked item: where this plan puts it). */
+  const dateFor = (i: SowItem, g: GroupId): IsoDate | null => {
+    const spec = i.assessment;
+    if (spec === null) return null;
+    if (spec.status === "sat") return spec.date;
+    const from = isLinked(i) ? plan : firstPass;
+    const at = from.assessments.find(
+      (a) => a.itemId === i.id && a.groupId === g,
+    );
+    return at ? slotDate(at.slotKey) : spec.date;
+  };
+
+  const order = [...new Set(drafts.map((d) => d.reportKey))]
+    .map((key) => {
+      const d = drafts.find((x) => x.reportKey === key) as DraftPlacement;
+      return { key, deadline: d.deadline };
+    })
+    .sort((a, b) => cmp(a.deadline, b.deadline) || cmp(a.key, b.key));
+  const coversOf = new Map<ReportKey, string[]>();
+  const earlier = new Set<string>();
+  for (const { key } of order) {
+    const mine = live.filter((d) => d.reportKey === key);
+    if (mine.length === 0) {
+      for (const d of drafts)
+        if (d.reportKey === key) for (const c of d.covers) earlier.add(c);
+      continue;
+    }
+    const done = (d: DraftPlacement, lessonId: string) =>
+      (placementsOf.get(`${d.groupId}\u0000${lessonId}`) ?? []).some(
+        (p) =>
+          DONE_STATES.has(p.state) ||
+          (p.state === "planned" &&
+            p.slotKey !== null &&
+            before(p.slotKey, d.slotKey, d.slotUse === "in-lesson")),
+      );
+    const covered = new Set<string>();
+    for (const d of mine) {
+      const draftDate = slotDate(d.slotKey);
+      for (const i of hers) {
+        const date = dateFor(i, d.groupId);
+        if (date !== null && date < draftDate)
+          for (const c of i.assessment?.covers ?? []) covered.add(c);
+      }
+    }
+    const covers = teaching
+      .filter((item) => {
+        let any = false;
+        for (const d of mine) {
+          const own = lessons(d.groupId).filter((l) => l.itemId === item.id);
+          if (own.length === 0) continue;
+          any = true;
+          if (!own.every((l) => done(d, l.id))) return false;
+        }
+        return any;
+      })
+      .map((i) => i.id)
+      .filter((id) => !covered.has(id) && !earlier.has(id));
+    coversOf.set(key, covers);
+    for (const c of covers) earlier.add(c);
+    for (const d of drafts)
+      if (d.reportKey === key && d.state !== "planned")
+        for (const c of d.covers) earlier.add(c);
+  }
+  return drafts.map((d) =>
+    d.state === "planned"
+      ? { ...d, covers: [...(coversOf.get(d.reportKey) ?? [])] }
+      : d,
+  );
 }
