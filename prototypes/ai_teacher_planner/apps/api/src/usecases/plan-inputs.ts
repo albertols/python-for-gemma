@@ -1,9 +1,11 @@
 import {
   type Course,
   type CourseId,
+  type DraftingInputs,
   type Group,
   type IsoDate,
   type PlanInputs,
+  type ReportWindow,
   teachingBlocks,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
@@ -33,6 +35,47 @@ export function requireLockedPack(packs: PackStore, courseId: CourseId): void {
       "pack-not-locked",
       "Lock the course's curriculum pack first. The scheme of work is built on it.",
     );
+}
+
+/** The calendar's report windows without the raw cell text the importer keeps. */
+export function reportWindows(repos: Repos): ReportWindow[] {
+  return repos.calendar
+    .windows()
+    .map(
+      ({
+        id,
+        yearGroup,
+        programme,
+        name,
+        dataDeadline,
+        hodReview,
+        sentHome,
+      }) => ({
+        id,
+        yearGroup,
+        programme,
+        name,
+        dataDeadline,
+        hodReview,
+        sentHome,
+      }),
+    );
+}
+
+/** Her rule, the calendar's reports and her skips; null when the course has no rule row. */
+function draftingInputs(
+  repos: Repos,
+  course: Course,
+  courseId: CourseId,
+): DraftingInputs | null {
+  const rule = repos.rules.get(courseId);
+  if (rule === null) return null;
+  return {
+    rule,
+    board: course.board,
+    reports: reportWindows(repos),
+    skips: repos.rules.skips(courseId),
+  };
 }
 
 /**
@@ -73,7 +116,6 @@ export function loadPlanInputs(
     previous: repos.plans.head(courseId)?.snapshot ?? null,
     exams: repos.exams.list().filter((e) => e.groupIds.some((g) => ids.has(g))),
     revisionWeeks: course.revisionWeeks,
-    // Filled from the stored rule in Task 2b.4.
-    drafting: null,
+    drafting: draftingInputs(repos, course, courseId),
   };
 }

@@ -112,3 +112,56 @@ test("first run seeds the three courses, and a planner seeded before courses exi
   firstRun(repos);
   expect(repos.courses.get("ib-business")?.revisionWeeks).toBe(3);
 });
+
+test("first run seeds the IAL rule once and never overwrites her edit", () => {
+  const repos = createRepos(migratedDb());
+  firstRun(repos);
+  expect(repos.rules.get("ial-business-u4")).toEqual({
+    courseId: "ial-business-u4",
+    enabled: true,
+    minDaysBefore: 7,
+    maxDaysBefore: 14,
+    usualMarks: 20,
+    examPractice: true,
+    choices: {
+      "13/A level/Report 1: Short": "class",
+      "13/A level/Report 2: Short": "class",
+      "13/A level/Report 3: Long": "mocks",
+      "13/A level/Report 4: Long": "class",
+    },
+  });
+  expect(repos.rules.get("ib-business")).toBeNull();
+  const mine = {
+    ...(repos.rules.get("ial-business-u4") as NonNullable<
+      ReturnType<typeof repos.rules.get>
+    >),
+    enabled: false,
+    usualMarks: 35,
+    choices: {},
+  };
+  repos.rules.save(mine);
+  firstRun(repos);
+  expect(repos.rules.get("ial-business-u4")).toEqual(mine);
+});
+
+test("a planner that already has a stored rule keeps it, and the marker is set without inserting", () => {
+  const repos = createRepos(migratedDb());
+  repos.settings.setFlag("seeded");
+  repos.settings.setFlag("courses-seeded");
+  repos.courses.seed([
+    { id: "ial-business-u4", title: "T", board: "IAL", revisionWeeks: 2 },
+  ]);
+  const hers = {
+    courseId: "ial-business-u4",
+    enabled: true,
+    minDaysBefore: 3,
+    maxDaysBefore: 9,
+    usualMarks: 40,
+    examPractice: false,
+    choices: { "13/A level/Report 1: Short": "nothing" as const },
+  };
+  repos.rules.save(hers);
+  firstRun(repos);
+  expect(repos.rules.get("ial-business-u4")).toEqual(hers);
+  expect(repos.settings.getFlag("assessment-rules-seeded")).toBe(true);
+});

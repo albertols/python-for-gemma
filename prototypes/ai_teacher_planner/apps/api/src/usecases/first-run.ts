@@ -1,4 +1,5 @@
 import {
+  SEED_ASSESSMENT_RULES,
   SEED_COURSES,
   SEED_EXAMS,
   SEED_GROUPS,
@@ -12,6 +13,8 @@ const SEEDED = "seeded";
 const EXAMS_SEEDED = "exams-seeded";
 /** Its own marker too: courses arrived in M2, after planners had been seeded. */
 const COURSES_SEEDED = "courses-seeded";
+/** Its own marker again: the rule arrived in M2b, so planners seeded before it still get it, once. */
+const RULES_SEEDED = "assessment-rules-seeded";
 
 /**
  * On an empty database, stores her timetable, groups and terms in one
@@ -38,6 +41,16 @@ export function firstRun(repos: Repos): void {
     if (!repos.settings.getFlag(COURSES_SEEDED)) {
       repos.courses.seed(SEED_COURSES);
       repos.settings.setFlag(COURSES_SEEDED);
+    }
+    // Only a course with no rule row gets one. A rule she has saved, on or off, is never touched.
+    if (!repos.settings.getFlag(RULES_SEEDED)) {
+      for (const rule of SEED_ASSESSMENT_RULES)
+        if (
+          repos.courses.get(rule.courseId) !== null &&
+          repos.rules.get(rule.courseId) === null
+        )
+          repos.rules.save(rule);
+      repos.settings.setFlag(RULES_SEEDED);
     }
   });
 }

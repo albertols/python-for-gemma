@@ -113,3 +113,47 @@ test("each seed state holds what it says, and no more", async () => {
   expect(m1b.repos.scheme.items(COURSE)).toEqual([]);
   expect(m1b.repos.plans.heads()).toEqual([]);
 });
+
+test("plan inputs carry the rule and the skips; a course with no rule plans with drafting null", async () => {
+  const { repos, packs } = await seeded("m2-planned");
+  const rule = repos.rules.get(COURSE);
+  if (!rule) throw new Error("the seed has no rule");
+  repos.rules.setSkip(COURSE, "13/A level/Report 4: Long", true, "2026-11-20");
+  const inputs = loadPlanInputs(repos, packs, COURSE, "2026-11-20");
+  expect(inputs.drafting).toMatchObject({
+    rule,
+    board: "IAL",
+    skips: ["13/A level/Report 4: Long"],
+  });
+  // her default calendar has no Year 13 reports yet
+  expect(inputs.drafting?.reports.filter((r) => r.yearGroup === 13)).toEqual(
+    [],
+  );
+  const withReports = await seeded("m2b-reports");
+  const reports = loadPlanInputs(
+    withReports.repos,
+    withReports.packs,
+    COURSE,
+    "2026-11-20",
+  ).drafting?.reports;
+  expect(
+    reports
+      ?.filter((r) => r.yearGroup === 13)
+      .map((r) => [r.programme, r.name, r.dataDeadline]),
+  ).toEqual([
+    ["A level", "Report 1: Short", "2026-10-15"],
+    ["A level", "Report 2: Short", "2026-12-09"],
+    ["A level", "Report 3: Long", "2027-02-23"],
+    ["A level", "Report 4: Long", "2027-03-12"],
+  ]);
+  expect(reports?.every((r) => !("raw" in r))).toBe(true);
+
+  // no rule row: the course plans as it did before M2b
+  const none = await seeded("m2-planned");
+  none.db.exec(
+    "delete from assessment_rule_choices; delete from assessment_rules",
+  );
+  expect(
+    loadPlanInputs(none.repos, none.packs, COURSE, "2026-11-20").drafting,
+  ).toBeNull();
+});

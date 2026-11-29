@@ -1,5 +1,6 @@
 import type { SkillId } from "@planner/ai";
 import type {
+  AssessmentRule,
   CalendarRow,
   Course,
   CourseId,
@@ -21,6 +22,7 @@ import type {
   Pin,
   PlanRevision,
   Position,
+  ReportKey,
   ReportWindow,
   ReviewState,
   Source,
@@ -228,6 +230,23 @@ export interface CourseRepo {
   setRevisionWeeks(id: CourseId, weeks: number): boolean;
 }
 
+/** Her assessment rule for a course, the choice for each report, and the drafts she skipped. */
+export interface AssessmentRuleRepo {
+  /** Null when the course has no rule row. */
+  get(courseId: CourseId): AssessmentRule | null;
+  /** Stores the rule and replaces its choices, together. */
+  save(rule: AssessmentRule): void;
+  /** Sorted by key. */
+  skips(courseId: CourseId): ReportKey[];
+  /** Skipping twice is one row; un-skipping what was not skipped does nothing. `on` is the day she said so. */
+  setSkip(
+    courseId: CourseId,
+    key: ReportKey,
+    skipped: boolean,
+    on: string,
+  ): void;
+}
+
 /** A course's scheme of work: its items and the groups' own lesson counts. */
 export interface SchemeRepo {
   /** Sorted by order, then id. */
@@ -391,6 +410,7 @@ export interface Repos {
   ai: AiRepo;
   courses: CourseRepo;
   scheme: SchemeRepo;
+  rules: AssessmentRuleRepo;
   decisions: DecisionRepo;
   facts: FactRepo;
   plans: PlanRepo;

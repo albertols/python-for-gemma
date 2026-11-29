@@ -1,6 +1,7 @@
 import type { Database } from "../../db/connection.ts";
 import type { Repos } from "../ports.ts";
 import { createAiRepo } from "./ai-repo.ts";
+import { createAssessmentRuleRepo } from "./assessment-rule-repo.ts";
 import { createCalendarRepo } from "./calendar-repo.ts";
 import { createCorrectionRepo } from "./correction-repo.ts";
 import { createCourseRepo } from "./course-repo.ts";
@@ -30,6 +31,7 @@ export function createRepos(db: Database): Repos {
     ai: createAiRepo(db),
     courses: createCourseRepo(db),
     scheme: createSchemeRepo(db),
+    rules: createAssessmentRuleRepo(db),
     decisions: createDecisionRepo(db),
     facts: createFactRepo(db),
     plans: createPlanRepo(db),

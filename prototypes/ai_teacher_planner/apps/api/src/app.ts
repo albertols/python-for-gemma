@@ -13,6 +13,7 @@ import { createMaterialStore, createPictureStore } from "./materials/store.ts";
 import { createRepos } from "./repos/sqlite/index.ts";
 import { createPackStore } from "./repos/sqlite/pack-store.ts";
 import { aiRoutes } from "./routes/ai.ts";
+import { assessmentRuleRoutes } from "./routes/assessment-rule.ts";
 import { calendarRoutes } from "./routes/calendar.ts";
 import { checkInRoutes } from "./routes/checkin.ts";
 import { courseRoutes } from "./routes/courses.ts";
@@ -168,6 +169,7 @@ export function createApp(deps: AppDeps) {
     .route("/", courseRoutes({ repos, packs }))
     .route("/", packRoutes({ repos, packs, now }))
     .route("/", schemeRoutes({ ai, config, gateway, repos, packs, now }))
+    .route("/", assessmentRuleRoutes({ config, repos, packs, now }))
     .route("/", planRoutes({ config, repos, packs, now }))
     .route("/", checkInRoutes({ config, repos, packs, now }))
     .route("/", exportRoutes({ config, repos, now }));

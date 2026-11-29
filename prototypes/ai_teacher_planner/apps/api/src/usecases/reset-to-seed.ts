@@ -79,4 +79,13 @@ export async function resetToSeed(
     now,
   });
   if (state !== "m1b") await seedM2(repos, stores.packs, now, state);
+  // The head was accepted before the Year 13 reports existed, so it holds no drafts: they reach the plan as a proposal.
+  if (state === "m2b-reports")
+    await importCalendar({
+      gateway: syntheticGateway(
+        await buildSyntheticWorkbook({ year13Reports: true }),
+      ),
+      repos,
+      now,
+    });
 }

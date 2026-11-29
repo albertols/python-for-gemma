@@ -31,11 +31,15 @@ test("migrating an empty database creates the tables and records the version", (
     "0009_scheme_plans",
     "0010_ai_run_note",
     "0011_lesson_notes",
+    "0012_assessment_rule",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
       "calendar_imports",
       "calendar_rows",
+      "assessment_rule_choices",
+      "assessment_rules",
+      "draft_skips",
       "disruptions",
       "groups",
       "lesson_materials",
@@ -60,6 +64,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0009_scheme_plans" },
     { version: "0010_ai_run_note" },
     { version: "0011_lesson_notes" },
+    { version: "0012_assessment_rule" },
   ]);
 });
 

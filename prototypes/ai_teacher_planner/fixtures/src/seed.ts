@@ -1,10 +1,12 @@
 import type {
+  AssessmentRule,
   Course,
   ExamInput,
   Group,
   Term,
   TimetableVersion,
 } from "@planner/domain";
+import rulesJson from "../assessment-rules.2026-27.json" with { type: "json" };
 import coursesJson from "../courses.2026-27.json" with { type: "json" };
 import examsJson from "../external-exams.2026-27.json" with { type: "json" };
 import groupsJson from "../groups.2026-27.json" with { type: "json" };
@@ -26,3 +28,7 @@ export const SEED_EXAMS: ExamInput[] = examsJson as ExamInput[];
 
 /** Her three courses: the exam board and how many revision weeks each plan keeps (2 to start). */
 export const SEED_COURSES: Course[] = coursesJson as Course[];
+
+/** Her IAL rule as she works by it: on, with the defaults, and a choice for each Year 13 report (Report 3 is the mocks). */
+export const SEED_ASSESSMENT_RULES: AssessmentRule[] =
+  rulesJson as AssessmentRule[];

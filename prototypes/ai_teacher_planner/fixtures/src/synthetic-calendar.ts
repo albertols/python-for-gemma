@@ -5,6 +5,7 @@ import {
   type YearGroup,
 } from "@planner/domain";
 import ExcelJS from "exceljs";
+import { RULE_REPORTS } from "./rule-world.ts";
 import { syntheticRows } from "./synthetic-calendar-model.ts";
 
 // Writes the synthetic model into a workbook laid out like the school's
@@ -23,6 +24,10 @@ export interface SyntheticWorkbookOptions {
   reportDates?: "none" | "unreadable";
   /** Leave the event note of these dates blank, so the importer raises nothing about them. */
   clearNotesOn?: IsoDate[];
+  /** Add her four Year 13 / A level reports (`RULE_REPORTS`) to the report sheet. */
+  year13Reports?: boolean;
+  /** Rename one report in the Year 13 rows, as a later calendar would (a re-import). */
+  renameReport?: { from: string; to: string };
 }
 
 const MONTHS = [
@@ -238,9 +243,31 @@ function addAssRepSheet(wb: ExcelJS.Workbook, wrongOn: IsoDate | undefined) {
   }
 }
 
+const WEEKDAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+/** "Thursday 15th October 2026", as the school writes a deadline. */
+function writtenDate(d: IsoDate): string {
+  const p = parts(d);
+  const day = p.day;
+  const suffix =
+    day % 100 >= 11 && day % 100 <= 13
+      ? "th"
+      : (["th", "st", "nd", "rd"][day % 10] ?? "th");
+  return `${WEEKDAYS[p.weekday]} ${day}${suffix} ${FULL_MONTHS[p.month - 1]} ${d.slice(0, 4)}`;
+}
+
 function addReportSheets(
   wb: ExcelJS.Workbook,
   mode: SyntheticWorkbookOptions["reportDates"],
+  options: SyntheticWorkbookOptions = {},
 ): void {
   const reports = wb.addWorksheet("Report deadlines");
   const eves = wb.addWorksheet("Parents eves");
@@ -301,6 +328,19 @@ function addReportSheets(
     "Friday 4th December 2026",
     "Thursday 11th December 2026",
   ]);
+  if (options.year13Reports) {
+    reports.addRow([]);
+    RULE_REPORTS.forEach((w, i) => {
+      reports.addRow([
+        i === 0 ? "Year 13 " : "A level",
+        w.name === options.renameReport?.from
+          ? options.renameReport.to
+          : w.name,
+        "Grade, Effort",
+        writtenDate(w.dataDeadline as IsoDate),
+      ]);
+    });
+  }
 
   eves.addRow(["", "Term 1", "Term 2", "Term 3"]);
   eves.addRow([
@@ -319,7 +359,7 @@ export async function buildSyntheticWorkbook(
   wb.addWorksheet("Staff list").addRow(["Name", "Role"]);
   addCalendarSheet(wb, options);
   addAssRepSheet(wb, options.assRepMismatchOn);
-  addReportSheets(wb, options.reportDates);
+  addReportSheets(wb, options.reportDates, options);
   wb.addWorksheet("Calendar notes").addRow(["Not the calendar"]);
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }

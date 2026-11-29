@@ -16,7 +16,7 @@ const reset = createRoute({
   method: "post",
   path: "/api/test/reset",
   description:
-    'Body, optional: { state }, one of "m1b" (the default: no M2 data), "m2-draft-pack", "m2-no-positions", "m2-planned".',
+    'Body, optional: { state }, one of "m1b" (the default: no M2 data), "m2-draft-pack", "m2-no-positions", "m2-planned", "m2b-reports" (m2-planned, then the calendar gains her four Year 13 reports).',
   responses: {
     403: {
       description: "The x-planner-test header is missing",
