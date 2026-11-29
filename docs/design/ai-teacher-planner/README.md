@@ -1,6 +1,6 @@
 # AI Teacher Planner: architecture at a glance
 
-Twelve diagrams, drawn as code. Read them top to bottom for the whole picture, or jump to the one you need. They show the design agreed in `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md`; when the code and a diagram disagree, fix the diagram in the same commit.
+Thirteen diagrams, drawn as code. Read them top to bottom for the whole picture, or jump to the one you need. They show the design agreed in `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md`; when the code and a diagram disagree, fix the diagram in the same commit.
 
 **Colour key, the same in every diagram:** blue is our code, green is data that stays on the Mac, amber is a boundary or guard, purple means a model is involved, grey dashed is later work, red dashed is denied.
 
@@ -18,6 +18,7 @@ Twelve diagrams, drawn as code. Read them top to bottom for the whole picture, o
 | 10 | [Roadmap](#10-roadmap) | What comes in v1, v2 and after? |
 | 11 | [What reaches the model](#11-what-reaches-the-model) | Which data can leave for the model, and which never does? |
 | 12 | [Frontend shared pieces](#12-frontend-shared-pieces) | Which pieces does every screen reuse? |
+| 13 | [The head and its readers](#13-the-head-and-its-readers) | What reads the accepted plan, and what does the check-in write? |
 
 ## 1. System context
 
@@ -51,9 +52,9 @@ Look for the colour split: green is stored, blue is worked out by the engine eac
 
 ## 6. Scheduling pipeline
 
-Look for the amber gates: a candidate revision becomes the head revision only when Gemma accepts the diff, and the accept is refused when the head or the candidate changed after the preview. Before that, the pace line keeps parallel groups level at each checkpoint, unless holding a group level would leave its own content unplaced, and turns their free slots into spare lessons. With her assessment rule on, the sequencer runs twice: the first pass decides which of her assessments count for each report, and the drafts it leads to are anchors in the second. The board, the check-in and the "up to date?" check read the head. The check-in is the one reader that also writes: her answer (taught, cover, skipped or homework) is appended to the lesson log, never to the head, and for a lesson answered twice the latest entry wins.
+Look for the amber gates: a candidate revision becomes the head revision only when Gemma accepts the diff, and the accept is refused when the head or the candidate changed after the preview. Before that, the pace line keeps parallel groups level at each checkpoint, unless holding a group level would leave its own content unplaced, and turns their free slots into spare lessons. With her assessment rule on, the sequencer runs twice: the first pass decides which of her assessments count for each report, and the drafts it leads to are anchors in the second. The diagram ends at the head revision; what reads it is diagram 13.
 
-![Scheduling pipeline: calendar workbook to calendar days, slots, scheme expanded to lessons, history and the freeze horizon (the latest log entry for a lesson wins; buffer lessons that absorbed a loss stay used), per-group sequencing with official exams and the revision block, drafts from her assessment rule (a first pass decides which of her assessments count for each report; whole-lesson drafts are anchors in the second pass, and drafts age like lessons), the pace line for parallel groups, candidate revision, diff with metrics and accept (lessons that lost their slot, cancelled or gone, listed first; skips and changed answers as corrections; refused when stale), head revision, read by the board's and Today's placements, the check-in (which appends her answers to the lesson log), the up-to-date check, parity, coverage and reminders](06-scheduling-pipeline.svg)
+![Scheduling pipeline: calendar workbook to calendar days, slots, scheme expanded to lessons, history and the freeze horizon (the latest log entry for a lesson wins; buffer lessons that absorbed a loss stay used), per-group sequencing with official exams and the revision block, drafts from her assessment rule (a first pass decides which of her assessments count for each report; whole-lesson drafts are anchors in the second pass, and drafts age like lessons), the pace line for parallel groups, candidate revision, the candidate's diff with metrics and accept (lessons and drafts that lost their slot, cancelled or gone, listed first; skips and changed answers as corrections; refused when stale), and the head revision, which is the next plan's previous plan](06-scheduling-pipeline.svg)
 
 ## 7. AI flow
 
@@ -91,6 +92,12 @@ Look for the seven shared pieces every screen reuses; the purple ones are where 
 
 ![Frontend shared pieces: AI badge and popover, proposal dialog and diff, lesson card, activity drawer and job chip, legend, API client, engine import, and the API and engine they talk to](12-frontend-shared-pieces.svg)
 
+## 13. The head and its readers
+
+Look for the one arrow that writes: the board and Today, the check-in, the "up to date?" check and the reminders all read the head revision, and the check-in is the one reader that also writes. Her answer (taught, cover, skipped or homework, or "Sat as planned" and "Not sat" for a draft) is appended to the lesson log, never to the head, and for a lesson answered twice the latest entry wins. "Up to date?" makes a fresh plan today on top of the head (the pipeline of diagram 06) and compares the two, history states aside.
+
+![The head and its readers: the accept writes a new head revision (placements and drafts, undo goes to the parent); the board and Today, the check-in, the up-to-date check, parity (M3), coverage (M6) and reminders read it; the check-in appends her answer to the lesson log; a fresh plan made today from the head and the log is compared with the head for the up-to-date check](13-head-and-its-readers.svg)
+
 ## How to update
 
 If you are Claude, follow the `architecture-visual-docs` skill (`.claude/skills/architecture-visual-docs/SKILL.md`): it says which diagrams a given change touches and what to report. In short:
@@ -102,7 +109,7 @@ If you are Claude, follow the `architecture-visual-docs` skill (`.claude/skills/
 
 `sh docs/design/render.sh --check` re-renders and fails if any committed SVG differs from its source. CI uses it to catch stale diagrams. Rendering is deterministic, so an unchanged source always gives an identical SVG.
 
-Layout: ELK is the default. Diagrams 01, 03, 05 and 06 set `layout-engine: tala` at the top of the file because it gave a more compact result. Diagram 08 sets `layout-engine: elk` because its tala layout changed on every render. Keep each diagram to about twelve nodes; split it if it needs more.
+Layout: ELK is the default. Diagrams 01, 03, 05, 06 and 13 set `layout-engine: tala` at the top of the file because it gave a more compact result. Diagram 08 sets `layout-engine: elk` because its tala layout changed on every render. Keep each diagram to about twelve nodes; split it if it needs more.
 
 ## Screenshots
 

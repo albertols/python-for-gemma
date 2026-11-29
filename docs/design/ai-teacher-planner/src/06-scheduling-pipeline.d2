@@ -14,7 +14,7 @@ vars: {
 
 title: |md
   # Scheduling pipeline: from the calendar to an accepted plan
-  Fixed rules all the way. Nothing reaches the head revision until Gemma accepts the diff.
+  Fixed rules all the way. Nothing reaches the head revision until Gemma accepts the diff; what reads the head is diagram 13.
 | {near: top-center}
 
 direction: right
@@ -31,29 +31,15 @@ slots: "Slots\nper group,\ndate, period" {class: concept}
 sow: "Scheme of work\norder, counts, anchors,\npins; from a locked pack" {class: win}
 lessons: "Lessons per group\nitem#n, overrides,\nno assessments" {class: concept}
 history: "History and freeze\nlog (latest entry wins) or assumed,\npast spare\nlessons dropped, used buffers\nstay used; today and next\nday frozen; drafts age the same" {class: concept}
-previous: "Previous plan\n+ lesson log\n(append-only)" {class: win}
+previous: "Previous plan (the head)\n+ lesson log\n(append-only)" {class: win}
 sequencing: "Sequencing per group\nposition, pins, dated anchors,\nrevision block" {class: concept}
 exams: "Official exams\n+ course revision weeks" {class: win}
 drafting: "Drafts from her rule\nfirst pass decides what counts;\nwhole-lesson drafts anchor\nthe second pass" {class: concept}
 pace: "Pace line\nparallel groups level unless that\ncosts one its content; spare lessons" {class: concept}
-candidate: "Candidate\nrevision" {class: concept}
-diff: "Diff, metrics + accept\nlessons and drafts that lost their slot first;\nskips and changed answers as\ncorrections; refused when the head or\nthe candidate changed" {class: warn}
+diff: "Candidate: diff, metrics + accept\nlessons and drafts that lost their slot first;\nskips and changed answers as\ncorrections; refused when the head or\nthe candidate changed" {class: warn}
 head: "Head revision\nundo = parent" {
   class: win
   shape: cylinder
-}
-
-reads: "Read from the head revision" {
-  class: group
-  grid-columns: 1
-  grid-gap: 12
-
-  board: "Board and Today\nplacements" {class: concept}
-  checkin: "Check-in: assumed lessons\nan answer is appended to the log" {class: concept}
-  uptodate: "Up to date? a fresh plan\nagainst the head" {class: warn}
-  parity: "Parity (M3)" {class: later}
-  coverage: "Coverage (M6)" {class: later}
-  reminders: "Reminders" {class: concept}
 }
 
 workbook -> days: "import" {class: flow}
@@ -72,8 +58,5 @@ sequencing -> drafting: "first pass" {class: flow}
 workbook -> drafting: "report deadlines" {class: flow}
 drafting -> sequencing: "anchors" {class: flow}
 sequencing -> pace: "streams and windows" {class: flow}
-pace -> candidate: {class: flow}
-candidate -> diff: {class: flow}
+pace -> diff: "candidate revision" {class: flow}
 diff -> head: "accepted" {class: flow}
-head -> reads: {class: flow}
-reads.checkin -> previous: "appends her answer\nto the lesson log" {class: flow}

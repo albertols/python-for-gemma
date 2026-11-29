@@ -1,0 +1,48 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+  d2-legend: {
+    l1: "Engine step" {class: concept}
+    l2: "Stored data" {class: win}
+    l3: "Check or teacher gate" {class: warn}
+    l5: "Later" {class: later}
+  }
+}
+
+title: |md
+  # The head and its readers: after Gemma accepts a plan
+  Every screen reads the head revision; the check-in alone writes, and only to the lesson log, never to the head.
+| {near: top-center}
+
+direction: right
+
+accept: "Accept\n(diagram 06)" {class: warn}
+head: "Head revision\nplacements and drafts;\nundo = parent" {
+  class: win
+  shape: cylinder
+}
+log: "Lesson log\nappend-only; the latest\nanswer for a lesson wins" {class: win}
+fresh: "Fresh plan made today\nthe pipeline of diagram 06,\non top of the head" {class: concept}
+
+reads: "Read from the head revision" {
+  class: group
+  grid-columns: 1
+  grid-gap: 12
+
+  board: "Board and Today\nplacements and drafts" {class: concept}
+  checkin: "Check-in: assumed lessons\nand drafts" {class: concept}
+  uptodate: "Up to date? a fresh plan\nagainst the head" {class: warn}
+  parity: "Parity (M3)" {class: later}
+  coverage: "Coverage (M6)" {class: later}
+  reminders: "Reminders" {class: concept}
+}
+
+accept -> head: "new revision" {class: flow}
+head -> reads: {class: flow}
+reads.checkin -> log: "appends her answer" {class: flow}
+log -> fresh: {class: flow}
+head -> fresh: "previous plan" {class: flow}
+fresh -> reads.uptodate: "compared,\nhistory states aside" {class: flow}
