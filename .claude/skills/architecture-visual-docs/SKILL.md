@@ -22,7 +22,8 @@ Go through every row. Most changes hit two or three diagrams. This table is for 
 | adds, removes or renames a package, app or data store | 02 containers, 03 backend components |
 | adds or removes a screen or a shared UI piece | 04 frontend components |
 | adds or changes an entity, a relation, or what is stored versus derived | 05 domain model |
-| changes how the calendar becomes a plan, or what reads the head revision | 06 scheduling pipeline |
+| changes how the calendar becomes a plan | 06 scheduling pipeline |
+| changes what reads the head revision (board, Today, check-in, up-to-date check, parity, coverage, reminders) | 13 the head and its readers |
 | adds or changes an AI provider, a step in an AI job, or a review state | 07 AI flow, 02 containers |
 | changes what is read, sent to a model, stored, or denied | 08 data and privacy |
 | adds or changes a tool, library or version | 09 tech stack |
