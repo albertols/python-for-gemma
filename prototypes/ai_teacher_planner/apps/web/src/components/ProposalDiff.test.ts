@@ -1,9 +1,10 @@
-import type {
-  Checkpoint,
-  Conflict,
-  PlanDiffEntry,
-  PlanMetrics,
-  Proposal,
+import {
+  type Checkpoint,
+  type Conflict,
+  draftId,
+  type PlanDiffEntry,
+  type PlanMetrics,
+  type Proposal,
 } from "@planner/domain";
 import { syntheticScheme } from "@planner/fixtures";
 import { createElement } from "react";
@@ -150,6 +151,46 @@ test("every kind of conflict is one plain sentence naming the group and the less
   ];
   for (const [conflict, sentence] of cases)
     expect(conflictSentence(conflict, names)).toBe(sentence);
+});
+
+test("the two drafting conflicts in words", () => {
+  const R4 = "13/A level/Report 4: Long";
+  const linked = namesFrom(
+    [
+      {
+        ...undated,
+        id: "a4",
+        title: "Assessment for Report 4",
+        assessment: undated.assessment && {
+          ...undated.assessment,
+          date: null,
+          forReport: R4,
+        },
+      },
+    ],
+    [],
+  );
+  expect(
+    conflictSentence(
+      {
+        kind: "draft-no-lesson",
+        groupId: "13 3",
+        reportKey: R4,
+        itemId: draftId("ial-business-u4", R4),
+      },
+      linked,
+    ),
+  ).toBe(
+    "13 3: no lesson in Report 4's period for its assessment, so nothing is drafted.",
+  );
+  expect(
+    conflictSentence(
+      { kind: "report-gone", groupId: "13 1", itemId: "a4", reportKey: R4 },
+      linked,
+    ),
+  ).toBe(
+    '13 1: "Assessment for Report 4" is linked to Report 4: Long, which the calendar no longer has. Give it a date or link it again.',
+  );
 });
 
 test("a lesson past the end of a known item is named by its title, and an undated assessment has no date", () => {

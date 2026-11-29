@@ -8,7 +8,7 @@ A local web app that turns Gemma's syllabus, scheme of work, school calendar and
 - Spec: `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md` (appendix D lists what changed after approval)
 - Plan: `docs/superpowers/plans/2026-11-24-ai-teacher-planner-v1.md` is the index (constraints, conventions, shared types); one file per milestone beside it. Work the tasks in order
 - Diagrams, one glance each: `docs/design/ai-teacher-planner/README.md`
-- Decisions: `docs/adr/006` to `016` (005 is reserved for Gemma)
+- Decisions: `docs/adr/006` to `017` (005 is reserved for Gemma)
 - Gemma's requirements: `src/ai_teacher_planner/template_prompt.md`. It is her document: do not edit it
 
 ## Map (M1, M1b and M2 are built; `content-creator` arrives with M7)

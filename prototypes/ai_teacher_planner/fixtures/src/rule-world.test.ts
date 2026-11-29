@@ -80,3 +80,37 @@ test("a new object each call", () => {
   w.items.pop();
   expect(ruleWorld().items.length).toBe(paceWorld().items.length);
 });
+
+test("extra disruptions cancel her lessons beside the mocks", () => {
+  const w = ruleWorld({
+    disruptions: [
+      {
+        id: "t:leave",
+        scope: { kind: "year", yearGroup: 13 },
+        from: "2027-05-11",
+        to: "2027-06-29",
+        periods: null,
+        effect: "cancelled",
+        reason: "Study leave",
+        source: "teacher",
+      },
+    ],
+  });
+  const at = (from: string, to: string) =>
+    w.slots.filter(
+      (s) =>
+        ["13 1", "13 3", "13 5"].includes(s.groupId) &&
+        s.date >= from &&
+        s.date <= to,
+    );
+  expect(at("2027-05-11", "2027-06-29").length).toBeGreaterThan(0);
+  expect(
+    at("2027-05-11", "2027-06-29").every((s) => s.status === "cancelled"),
+  ).toBe(true);
+  expect(
+    at("2027-01-18", "2027-01-29").every((s) => s.status === "cancelled"),
+  ).toBe(true);
+  expect(at("2027-05-10", "2027-05-10").every((s) => s.status === "open")).toBe(
+    true,
+  );
+});

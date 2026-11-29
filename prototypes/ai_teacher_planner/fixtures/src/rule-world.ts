@@ -65,9 +65,12 @@ const WBS14: ExternalExam = {
  * `paceWorld` moved to 30 Nov 2026, where the assessment rule drafts. Every group stands at c3#1;
  * a1 is sat on 24 Nov (her C26); Year 13's mocks are 18 to 29 Jan; one official exam on 1 Jun;
  * her four reports, with the rule on and her choices (Report 3 is the mocks).
- * `herCase` adds a2, her planned C35 on 1 Mar. A new object each call.
+ * `herCase` adds a2, her planned C35 on 1 Mar. `disruptions` are added to the mocks, as
+ * `PlanInputs` holds only the slots they make (study leave, for example). A new object each call.
  */
-export function ruleWorld(options: { herCase?: boolean } = {}): PlanInputs {
+export function ruleWorld(
+  options: { herCase?: boolean; disruptions?: Disruption[] } = {},
+): PlanInputs {
   const w = paceWorld();
   const days = toCalendarDays(syntheticRows(), SEED_TERMS);
   const items: SowItem[] = w.items.map((i) =>
@@ -120,7 +123,7 @@ export function ruleWorld(options: { herCase?: boolean } = {}): PlanInputs {
       days,
       timetables: [SEED_TIMETABLE],
       groups: w.groups,
-      disruptions: [MOCKS],
+      disruptions: [MOCKS, ...(options.disruptions ?? [])],
     }),
     blocks: teachingBlocks(days, SEED_TERMS),
     items,

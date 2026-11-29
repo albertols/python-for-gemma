@@ -11,8 +11,10 @@ import {
   type PlanMetrics,
   type PlanSnapshot,
   type Proposal,
+  reportNameOf,
   type SlotKey,
   type SowItem,
+  shortReportName,
 } from "@planner/domain";
 import { useId } from "react";
 import { fullDay, longDate } from "../lib/dates.ts";
@@ -123,6 +125,10 @@ export function conflictSentence(c: Conflict, names: LessonNames): string {
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} should be taught by ${longDate(c.date)} but ${c.plannedDate ? `is planned for ${longDate(c.plannedDate)}` : "does not fit in the plan"}.`;
     case "hl-prerequisite":
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} needs "${names.item(c.prerequisiteItemId)}" first, which ${c.finishesOn ? `finishes on ${longDate(c.finishesOn)}` : "is not planned yet"}.`;
+    case "draft-no-lesson":
+      return `${c.groupId}: no lesson in ${shortReportName(reportNameOf(c.reportKey))}'s period for its assessment, so nothing is drafted.`;
+    case "report-gone":
+      return `${c.groupId}: "${names.item(c.itemId)}" is linked to ${reportNameOf(c.reportKey)}, which the calendar no longer has. Give it a date or link it again.`;
   }
 }
 

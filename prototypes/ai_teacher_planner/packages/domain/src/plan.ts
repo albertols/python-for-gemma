@@ -1,5 +1,5 @@
 // Types only, as in the plan index contract. Task 2.2 adds `sequence` beside them.
-import type { DraftingInputs } from "./assessment-rule.ts";
+import type { DraftingInputs, ReportKey } from "./assessment-rule.ts";
 import type { TeachingBlock } from "./calendar.ts";
 import type { IsoDate } from "./dates.ts";
 import type { ExternalExam } from "./exams.ts";
@@ -106,6 +106,31 @@ export interface AssessmentPlacement {
   slotKey: SlotKey;
   slotUse: "whole" | "in-lesson";
 }
+/** A draft's state, as a lesson's: taught is "Sat as planned", skipped is "Not sat". */
+export type DraftState = "planned" | "assumed" | "taught" | "skipped";
+/**
+ * An assessment drafted from her rule for one report and one group (M2b), in
+ * that group's own lesson. Engine output: it lives only in plan snapshots.
+ */
+export interface DraftPlacement {
+  /** `draft:${courseId}:${reportKey}`: the same for every group. */
+  draftId: string;
+  reportKey: ReportKey;
+  reportName: string;
+  deadline: IsoDate;
+  groupId: GroupId;
+  slotKey: SlotKey;
+  slotUse: "whole" | "in-lesson";
+  marks: number;
+  durationMinutes: number | null;
+  /** Teaching item ids; filled by the sequencer (Task 2b.3). */
+  covers: string[];
+  /** deadline - maxDaysBefore to deadline - minDaysBefore, both ends included. */
+  window: { from: IsoDate; to: IsoDate };
+  /** The window had no free lesson, so it is in the latest one before it, inside the report's period. */
+  fallback: boolean;
+  state: DraftState;
+}
 export interface Checkpoint {
   id: string;
   kind: "assessment" | "block-end" | "revision" | "exam";
@@ -196,6 +221,24 @@ export type Conflict =
       lessonId: LessonId;
       prerequisiteItemId: string;
       finishesOn: IsoDate | null;
+    }
+  | {
+      /**
+       * Her rule wants an assessment for the report, but the group has no free
+       * lesson in the report's period. `itemId` is the draft id, or her item
+       * linked to the report.
+       */
+      kind: "draft-no-lesson";
+      groupId: GroupId;
+      reportKey: ReportKey;
+      itemId: string;
+    }
+  | {
+      /** Her undated item is linked to a report the calendar no longer has: it is not placed. */
+      kind: "report-gone";
+      groupId: GroupId;
+      itemId: string;
+      reportKey: ReportKey;
     };
 export interface PlanSnapshot {
   courseId: CourseId;

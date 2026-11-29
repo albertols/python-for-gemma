@@ -54,6 +54,7 @@ derived: "Derived by the engine" {
   lesson: "Lesson\nitem#n, per group;\nassessments are not lessons" {class: concept}
   placement: "Placement\nlesson, slot, state (history: assumed,\ntaught, skipped); spare and revision lessons" {class: concept}
   anchors: "AssessmentPlacement, Conflict,\nCheckpoint: assessment, block end,\nrevision, exam; Overflow, absorbed" {class: concept}
+  draft: "DraftPlacement (M2b)\nreport, group, slot, window,\nfallback; ages like a lesson" {class: concept}
 }
 
 proposal: "Proposal\ncandidate, diff, PlanMetrics\nbefore and after; not stored" {class: concept}
@@ -84,7 +85,8 @@ decisions.position -> derived.placement: "the log settles history" {class: flow}
 decisions.assessment -> derived.anchors: "anchored to a slot" {class: flow}
 derived.placement -> derived.anchors: "unplaced or refused" {class: flow}
 setup.report -> decisions.rule: "report key and period" {class: flow}
-decisions.rule -> derived.anchors: "drafts an assessment 7 to 14 days\nbefore each report it marks (M2b)" {class: flow}
+decisions.rule -> derived.draft: "drafts an assessment 7 to 14 days\nbefore each report it marks (M2b)" {class: flow}
+derived.draft -> derived.anchors: "an anchor for its group;\nno lesson: a conflict" {class: flow}
 decisions.assessment -> decisions.rule: "one of hers counts for a report,\nso nothing is drafted" {class: flow}
 decisions.exam -> derived.anchors: "a checkpoint by its code,\nthe plan's last" {class: flow}
 derived.lesson -> derived.placement: {class: flow}
