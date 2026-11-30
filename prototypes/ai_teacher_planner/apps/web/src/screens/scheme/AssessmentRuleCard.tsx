@@ -83,6 +83,53 @@ function ReportItem({
   );
 }
 
+/** Reports she has choices for that the calendar no longer has. "Remove" drops one from the form. */
+export function GoneList({
+  gone,
+  onRemove,
+}: {
+  gone: readonly { reportKey: string; choice: ReportChoice }[];
+  onRemove: (reportKey: string) => void;
+}) {
+  if (gone.length === 0) return null;
+  return (
+    <div>
+      <h3 className="font-medium">No longer in the calendar</h3>
+      <ul className="mt-1 space-y-1">
+        {gone.map((g) => {
+          const name = g.reportKey.split("/").slice(2).join("/");
+          return (
+            <li key={g.reportKey} className="flex items-center gap-3">
+              <span>{name}</span>
+              <Button type="button" onClick={() => onRemove(g.reportKey)}>
+                Remove
+                <span className="sr-only"> {name}</span>
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** Why a save was refused: the API's sentence, and one line for each fault it lists. */
+export function SaveFailure({ error }: { error: unknown }) {
+  return (
+    <div role="alert" className="text-danger">
+      <p className="font-medium">{messageOf(error)}</p>
+      {error instanceof ApiError && error.issues.length > 0 ? (
+        <ul className="list-disc pl-5">
+          {error.issues.map((issue, n) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the same sentence can be listed twice
+            <li key={`${n}-${issue}`}>{issue}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 const asNumber = (text: string): number | null =>
   text.trim() !== "" && Number.isInteger(Number(text)) ? Number(text) : null;
 
@@ -241,28 +288,7 @@ function RuleForm({
         </label>
       </fieldset>
 
-      {gone.length > 0 ? (
-        <div>
-          <h3 className="font-medium">No longer in the calendar</h3>
-          <ul className="mt-1 space-y-1">
-            {gone.map((g) => (
-              <li key={g.reportKey} className="flex items-center gap-3">
-                <span>{g.reportKey.split("/").slice(2).join("/")}</span>
-                <Button
-                  type="button"
-                  onClick={() => setRemoved([...removed, g.reportKey])}
-                >
-                  Remove
-                  <span className="sr-only">
-                    {" "}
-                    {g.reportKey.split("/").slice(2).join("/")}
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <GoneList gone={gone} onRemove={(key) => setRemoved([...removed, key])} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary" disabled={save.isPending}>
@@ -270,19 +296,7 @@ function RuleForm({
         </Button>
         <p role="status">{saved && !save.error ? "The rule is saved." : ""}</p>
       </div>
-      {save.error ? (
-        <div role="alert" className="text-danger">
-          <p className="font-medium">{messageOf(save.error)}</p>
-          {save.error instanceof ApiError && save.error.issues.length > 0 ? (
-            <ul className="list-disc pl-5">
-              {save.error.issues.map((issue, n) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the same sentence can be listed twice
-                <li key={`${n}-${issue}`}>{issue}</li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      {save.error ? <SaveFailure error={save.error} /> : null}
     </form>
   );
 }

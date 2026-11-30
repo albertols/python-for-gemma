@@ -122,13 +122,13 @@ export function saveAssessmentRule(
   const course = courseOrThrow(repos, courseId);
   const issues: string[] = [];
   if (input.minDaysBefore < 0)
-    issues.push("The earliest day before a report cannot be below 0.");
+    issues.push("The latest days before a report cannot be below 0.");
   if (input.maxDaysBefore < input.minDaysBefore)
     issues.push(
-      "The latest day before a report cannot be earlier than the earliest.",
+      "The earliest days before a report cannot be fewer than the latest days before.",
     );
   if (input.maxDaysBefore > 60)
-    issues.push("The latest day before a report cannot be over 60.");
+    issues.push("The earliest days before a report cannot be over 60.");
   if (input.usualMarks < 1 || input.usualMarks > 200)
     issues.push("The usual marks must be from 1 to 200.");
   if (input.enabled && course.board !== "IAL")

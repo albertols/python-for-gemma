@@ -164,15 +164,15 @@ test("every 422 of PUT assessment-rule, including switching it on for ib-busines
     return res.body.error.issues as string[];
   };
   expect(await refused(COURSE, { minDaysBefore: -1 })).toEqual([
-    "The earliest day before a report cannot be below 0.",
+    "The latest days before a report cannot be below 0.",
   ]);
   expect(
     await refused(COURSE, { minDaysBefore: 10, maxDaysBefore: 9 }),
   ).toEqual([
-    "The latest day before a report cannot be earlier than the earliest.",
+    "The earliest days before a report cannot be fewer than the latest days before.",
   ]);
   expect(await refused(COURSE, { maxDaysBefore: 61 })).toEqual([
-    "The latest day before a report cannot be over 60.",
+    "The earliest days before a report cannot be over 60.",
   ]);
   expect(await refused(COURSE, { usualMarks: 0 })).toEqual([
     "The usual marks must be from 1 to 200.",
