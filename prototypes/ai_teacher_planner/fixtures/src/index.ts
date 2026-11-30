@@ -30,4 +30,6 @@ export {
   specPages,
   syntheticScannedPdf,
   syntheticSpecPdf,
+  syntheticUnitPdf,
+  unitPages,
 } from "./synthetic-spec-pdf.ts";

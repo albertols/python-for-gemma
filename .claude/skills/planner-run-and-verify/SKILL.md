@@ -26,6 +26,8 @@ cd prototypes/ai_teacher_planner
 T=$(mktemp -d)
 ~/.local/bin/mise exec -- pnpm seed:synthetic --data-dir "$T/data"
 mkdir "$T/nores"
+# the synthetic specification "Draft the list" reads (invented pages, at the allowlist's IAL path)
+~/.local/bin/mise exec -- node --input-type=module -e 'import fs from "node:fs"; import { syntheticUnitPdf } from "@planner/fixtures"; const d = process.argv[1] + "/ial/ial Specification & Textbook"; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(d + "/IAL BUSINESS SPECIFICATION.pdf", syntheticUnitPdf());' "$T/nores"
 PLANNER_DATA_DIR="$T/data" PLANNER_RESOURCES_DIR="$T/nores" PLANNER_PORT=4321 \
 PLANNER_AI=off PLANNER_FIXED_TODAY=2026-11-20 PLANNER_NO_OPEN=1 \
   ~/.local/bin/mise exec -- pnpm start            # run it in the background
@@ -35,7 +37,7 @@ until curl -s http://127.0.0.1:4321/api/health | grep -q ok; do sleep 1; done   
 | Setting | Why |
 |---|---|
 | `PLANNER_DATA_DIR` in a temp dir | `./data` is Gemma's real database. Never create or touch it |
-| `PLANNER_RESOURCES_DIR` empty temp dir | The app can then never read `prototypes/resources/` |
+| `PLANNER_RESOURCES_DIR` temp dir holding only the synthetic specification | The app can then never read `prototypes/resources/`. "Draft the list" (extra time) reads the synthetic specification there; it needs `PLANNER_AI=fake` |
 | Port 4321 (or any free one) | 4319 may be Gemma's own running planner; 4320 is e2e's |
 | `PLANNER_FIXED_TODAY` | The synthetic year is built around it. It sets what Today shows and which fortnight the board opens on. To see other weeks on the board, open `/board?w1=<any date>` instead: `2026-12-21` (two-day week), `2027-01-04` (lone Friday), `2026-12-08` (labelled holiday) |
 | `PLANNER_NO_OPEN=1` | No browser window on Gemma's screen |

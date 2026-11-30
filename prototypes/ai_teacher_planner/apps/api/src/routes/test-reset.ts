@@ -16,7 +16,7 @@ const reset = createRoute({
   method: "post",
   path: "/api/test/reset",
   description:
-    'Body, optional: { state }, one of "m1b" (the default: no M2 data), "m2-draft-pack", "m2-no-positions", "m2-planned", "m2b-reports" (m2-planned, then the calendar gains her four Year 13 reports), "m2c-extra-time" (m2-planned; her extra-time settings are stored and there is no list).',
+    'Body, optional: { state }, one of "m1b" (the default: no M2 data), "m2-draft-pack", "m2-no-positions", "m2-planned", "m2b-reports" (m2-planned, then the calendar gains her four Year 13 reports), "m2c-extra-time" (m2-planned; her extra-time settings are stored and there is no list), "m2c-list-locked" (m2c-extra-time, then the fake AI drafts the list, Markets and Prices, and it is locked as it came).',
   responses: {
     403: {
       description: "The x-planner-test header is missing",

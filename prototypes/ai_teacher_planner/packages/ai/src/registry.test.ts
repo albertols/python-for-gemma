@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -34,6 +35,7 @@ const input = {
 const OTHER_SKILLS: SkillId[] = [
   "planner-build-curriculum-pack",
   "planner-import-timetable",
+  "planner-rank-extra-time",
 ];
 const registered = Object.values(skills).filter((s) => s !== undefined);
 const withText = registered.filter((s) => !PENDING_SKILL_TEXT.includes(s.id));
@@ -466,5 +468,110 @@ describe("registry", () => {
     const e = new AiError("timeout");
     expect(e.reason).toBe("timeout");
     expect(e).toBeInstanceOf(Error);
+  });
+});
+
+describe("planner-rank-extra-time", () => {
+  const rank = () => getSkill("planner-rank-extra-time");
+  const row = (over: Record<string, unknown> = {}) => ({
+    itemId: "ch3",
+    priority: 1,
+    cap: 2,
+    reasons: [
+      { kind: "applies-models", text: "applies a model", sourceIds: [] },
+    ],
+    ...over,
+  });
+
+  test("the skill is registered with WebSearch and WebFetch only, and its SKILL.md and schema.json are current", () => {
+    expect(rank().tools).toEqual(["WebSearch", "WebFetch"]);
+    expect(rank().model).toBe("opus");
+    expect(rank().promptPath).toBe(
+      ".claude/skills/planner-rank-extra-time/SKILL.md",
+    );
+    expect(PENDING_SKILL_TEXT).not.toContain("planner-rank-extra-time");
+    expect(skillFileProblems(repoRoot(), PENDING_SKILL_TEXT)).toEqual([]);
+  });
+
+  test("every other registered skill still has no tools", () => {
+    for (const s of registered)
+      if (s.id !== "planner-rank-extra-time") expect(s.tools, s.id).toEqual([]);
+  });
+
+  test("its SKILL.md says what the plan asks: the ranking, the reasons, the sources and what never to write", () => {
+    const text = readSkillText(rank());
+    expect(descriptionOf(text)).toMatch(
+      /^Used by the AI Teacher Planner app \(headless\)\. Not for interactive use\./,
+    );
+    for (const words of [
+      "at most 15",
+      "priority 1",
+      "cap of 2",
+      "applies-models",
+      "often-examined",
+      "broad-content",
+      "WebFetch",
+      "checked: false",
+      "25 words",
+      "applies Porter's five forces",
+      "student's name",
+    ])
+      expect(text, words).toContain(words);
+  });
+
+  test("the input for `pnpm ai:try` matches the skill's input", () => {
+    const file = resolve(
+      repoRoot(),
+      "prototypes/ai_teacher_planner/fixtures/ai/rank-extra-time.input.json",
+    );
+    expect(
+      rank().input.safeParse(JSON.parse(readFileSync(file, "utf8"))).success,
+    ).toBe(true);
+  });
+
+  test("the output keeps to the limits: 15 rows, 20 sources, a reason from 1 to 200 characters, priority 1 to 3, cap 1 or 2", () => {
+    const ok = (data: unknown) => rank().output.safeParse(data).success;
+    const source = (n: number) => ({
+      id: `s${n}`,
+      url: `https://example.org/${n}`,
+      title: null,
+      checked: false,
+    });
+    expect(ok({ items: [row()], sources: [] })).toBe(true);
+    expect(
+      ok({ items: Array.from({ length: 15 }, () => row()), sources: [] }),
+    ).toBe(true);
+    expect(
+      ok({ items: Array.from({ length: 16 }, () => row()), sources: [] }),
+    ).toBe(false);
+    expect(
+      ok({
+        items: [],
+        sources: Array.from({ length: 20 }, (_, i) => source(i)),
+      }),
+    ).toBe(true);
+    expect(
+      ok({
+        items: [],
+        sources: Array.from({ length: 21 }, (_, i) => source(i)),
+      }),
+    ).toBe(false);
+    expect(ok({ items: [row({ reasons: [] })], sources: [] })).toBe(false);
+    const text = (t: string) =>
+      row({ reasons: [{ kind: "broad-content", text: t, sourceIds: [] }] });
+    expect(ok({ items: [text("")], sources: [] })).toBe(false);
+    expect(ok({ items: [text("x".repeat(200))], sources: [] })).toBe(true);
+    expect(ok({ items: [text("x".repeat(201))], sources: [] })).toBe(false);
+    expect(ok({ items: [row({ priority: 0 })], sources: [] })).toBe(false);
+    expect(ok({ items: [row({ priority: 4 })], sources: [] })).toBe(false);
+    expect(ok({ items: [row({ cap: 3 })], sources: [] })).toBe(false);
+    expect(
+      ok({
+        items: [
+          row({ reasons: [{ kind: "tricky", text: "t", sourceIds: [] }] }),
+        ],
+        sources: [],
+      }),
+    ).toBe(false);
   });
 });

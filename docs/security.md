@@ -48,6 +48,8 @@ So that folder gets its own four safety nets, on top of the three above:
 
 **4. The AI gets text, never the folder.** When the planner asks Claude for help, it first pulls the words out of the one file involved (say, the slide text of a chapter PowerPoint) and sends only those words. Claude is given no way to browse your files. The one exception is a picture you choose to upload of your own timetable: it is saved in `data/uploads`, checked (PNG or JPG, up to 5 MB) and read only from there, shown to Claude as an image, and deleted as soon as the job ends. See the ADR-007 amendment.
 
+**One skill may look things up on the web, and only that.** When the planner drafts your "Needs more time" list, Claude gets your unit's specification pages and your chapter titles, plus two tools: web search and opening a web page (`WebSearch` and `WebFetch`). It uses them to find examiners' reports. It still has no way to read, write or list your files, and it never gets your groups, dates, notes or names. The planner itself fetches nothing from the internet. A source shows as checked only when Claude says it opened it *and* the run's own record shows it really did; anything else says "source not checked". Every other skill has no tools at all. See the ADR-007 amendment of 30 Nov 2026.
+
 ```mermaid
 flowchart LR
     A["📁 Your resources folder"]:::win

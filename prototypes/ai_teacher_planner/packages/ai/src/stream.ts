@@ -31,12 +31,76 @@ function notesForAssistant(event: Json): string[] {
   return notes;
 }
 
+/** The text of a tool_result block: a string, or the text parts of a list. */
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) =>
+      isObject(part) && typeof part.text === "string" ? part.text : "",
+    )
+    .join("\n");
+}
+
+/**
+ * Did this WebFetch result bring the page back? Not when the stream marks it an error, not
+ * when Claude Code answered with its notice that the page redirects to another host (a notice,
+ * not the page), and not when the event's own result says a status outside 2xx. A soft 404
+ * (a "Page not found" page served with 200, as recorded) still counts here: that is why a
+ * source is opened only when the model also reports it checked.
+ */
+function fetchWorked(block: Json, event: Json): boolean {
+  if (block.is_error === true) return false;
+  if (resultText(block.content).trimStart().startsWith("REDIRECT DETECTED"))
+    return false;
+  const meta = event.tool_use_result;
+  if (isObject(meta) && typeof meta.code === "number")
+    return meta.code >= 200 && meta.code < 300;
+  return true;
+}
+
+/** The pages fetched: each WebFetch `tool_use` (assistant) matched by id to its `tool_result` (user). */
+function fetchTracker() {
+  const asked = new Map<string, string>();
+  const fetched = new Set<string>();
+  return {
+    fetched: () => [...fetched],
+    assistant(event: Json) {
+      const content = isObject(event.message) ? event.message.content : null;
+      if (!Array.isArray(content)) return;
+      for (const block of content)
+        if (
+          isObject(block) &&
+          block.type === "tool_use" &&
+          block.name === "WebFetch" &&
+          typeof block.id === "string" &&
+          isObject(block.input) &&
+          typeof block.input.url === "string"
+        )
+          asked.set(block.id, block.input.url);
+    },
+    user(event: Json) {
+      const content = isObject(event.message) ? event.message.content : null;
+      if (!Array.isArray(content)) return;
+      for (const block of content) {
+        if (!isObject(block) || block.type !== "tool_result") continue;
+        const url =
+          typeof block.tool_use_id === "string"
+            ? asked.get(block.tool_use_id)
+            : undefined;
+        if (url !== undefined && fetchWorked(block, event)) fetched.add(url);
+      }
+    },
+  };
+}
+
 /**
  * Reads Claude Code's `--output-format stream-json` lines (as recorded in
- * __fixtures__/claude-stream-ok.ndjson): `system` (subtype `init`, carries the model),
- * `assistant`, `user`, `rate_limit_event`, then one `result`. Lines that are blank or not
- * JSON are skipped. Only the first `result` decides the outcome, and the stream is read to
- * its end first, so the child's pipe is never closed on it mid-write.
+ * __fixtures__/claude-stream-ok.ndjson and claude-stream-web-ok.ndjson): `system` (subtype
+ * `init`, carries the model), `assistant`, `user`, `rate_limit_event`, then one `result`.
+ * Lines that are blank or not JSON are skipped. Only the first `result` decides the outcome,
+ * and the stream is read to its end first, so the child's pipe is never closed on it mid-write.
+ * `fetched` lists, once each, the url of every WebFetch whose result came back (`fetchWorked`).
  */
 export async function parseStream(
   lines: AsyncIterable<string>,
@@ -46,8 +110,9 @@ export async function parseStream(
    * when the text is not fit to show (for example, when it repeats the prompt).
    */
   screen: (text: string) => string = (t) => t,
-): Promise<{ output: unknown; model: string }> {
+): Promise<{ output: unknown; model: string; fetched: string[] }> {
   let model: string | null = null;
+  const fetches = fetchTracker();
   let final:
     | { error: AiError }
     | { value: { output: unknown; model: string } }
@@ -66,8 +131,11 @@ export async function parseStream(
       if (typeof event.model === "string") model = event.model;
       onProgress({ kind: "working", note: "Connected to Claude" });
     } else if (event.type === "assistant") {
+      fetches.assistant(event);
       for (const note of notesForAssistant(event))
         onProgress({ kind: "working", note });
+    } else if (event.type === "user") {
+      fetches.user(event);
     } else if (event.type === "result" && final === null) {
       if (event.is_error === true || event.subtype !== "success") {
         const said = typeof event.result === "string" ? event.result : "";
@@ -106,7 +174,7 @@ export async function parseStream(
   }
   if (final !== null) {
     if ("error" in final) throw final.error;
-    return final.value;
+    return { ...final.value, fetched: fetches.fetched() };
   }
   throw new AiError("failed", "Claude stopped without an answer");
 }

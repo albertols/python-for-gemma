@@ -70,6 +70,59 @@ export function syntheticSpecPdf(): Uint8Array {
   return pdfWithPages(specPages);
 }
 
+/**
+ * The pages of the synthetic specification as the pack names them: spec point n of the
+ * synthetic pack is on page 10 + n, so Unit 1 (in scope) is pages 11 to 16 and Unit 2 (out of
+ * scope) pages 17 and 18. Page 1 is a title; pages 2 to 10 have no text. Every word is invented.
+ * Page 13 asks students to apply a model (for the `applies-models` reason); page 14 lists four
+ * things (for `broad-content`).
+ */
+export const unitPages: readonly (readonly string[])[] = [
+  ["Invented Board Economics Specification", "Contents"],
+  ...Array.from({ length: 9 }, () => []),
+  [
+    "Unit 1 Markets",
+    "1.1 Invented point 1",
+    "Students should be able to describe how an invented demand schedule is drawn.",
+  ],
+  [
+    "1.2 Invented point 2",
+    "Students should be able to explain shifts of an invented supply schedule.",
+  ],
+  [
+    "1.3 Invented point 3",
+    "Students should be able to apply the invented pricing model to a business case",
+    "and analyse the outcome using the invented equilibrium matrix.",
+  ],
+  [
+    "1.4 Invented point 4",
+    "Students should be able to explain invented price controls, invented taxes,",
+    "invented subsidies and invented price floors.",
+  ],
+  [
+    "1.5 Invented point 5",
+    "Students should be able to describe invented market structures.",
+  ],
+  [
+    "1.6 Invented point 6 (higher level only)",
+    "Students should be able to calculate an invented elasticity.",
+  ],
+  [
+    "Unit 2 Firms",
+    "2.7 Invented point 7",
+    "Students should be able to describe invented short run costs.",
+  ],
+  [
+    "2.8 Invented point 8",
+    "Students should be able to describe invented long run costs.",
+  ],
+];
+
+/** Eighteen pages, with the synthetic pack's spec points on the pages it names (see `unitPages`). */
+export function syntheticUnitPdf(): Uint8Array {
+  return pdfWithPages(unitPages);
+}
+
 /** One page with no text layer, like a scan. */
 export function syntheticScannedPdf(): Uint8Array {
   return pdfWithPages([[]]);

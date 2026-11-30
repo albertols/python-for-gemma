@@ -61,3 +61,21 @@ The run ended with a success result and a structured answer (`{"colour":"red"}`)
 - Retention: the picture is deleted from `data/uploads` when its job ends, whether done, failed or cancelled; the suggestion keeps the grid, not the picture. At start-up, pictures older than 24 hours (left by a crash) are deleted.
 - The request line is built in memory and is never written to disk. An error message or a line of the model's own text that holds a run of 40 or more base64 characters (also when the whitespace in it is removed, so wrapped base64 is caught) (or any 40 characters of the prompt) is replaced by a fixed sentence, and every message is cut to 300 characters.
 - The model still has no file tool and still cannot read school folders. The picture of her timetable is the only attachment in v1, and it is never stored in git.
+
+## Amendment: a skill with web tools (30 Nov 2026, M2c Task 2c.6)
+
+Under `--permission-mode dontAsk` a tool that is only listed may still be refused, so the plan (M2c contract correction 7) gave the web tools an allow rule too. Two live runs by the controller on 30 Nov 2026 (Claude Code, `--model sonnet`, synthetic prompts) proved that form works: **a skill that declares tools gets them twice, `--tools "WebSearch,WebFetch"` and `--allowedTools "WebSearch WebFetch"`; every other flag is unchanged.** Both runs searched and fetched with no permission denials and ended with a structured answer.
+
+```bash
+claude -p "<skill prompt + input>" --model <model> \
+  --tools "WebSearch,WebFetch" --allowedTools "WebSearch WebFetch" \
+  --setting-sources "" --strict-mcp-config --disallowedTools "mcp__*" \
+  --permission-mode dontAsk --output-format stream-json --verbose \
+  --json-schema '<schema>' --no-session-persistence < /dev/null
+```
+
+- A skill **without** tools is unchanged: `--tools ""` and no `--allowedTools`. In v1 only `planner-rank-extra-time` declares tools.
+- The model may search and read public web pages; it still has no file tool and cannot read, write or list anything on her Mac. The app itself does no outbound fetching (a test stubs `fetch` to throw and checks that nothing in `apps/api` or `packages/domain` calls it).
+- **"Checked" is proven, not claimed.** The stream shows each WebFetch as a `tool_use` (with its `url`) in an `assistant` event and its `tool_result`, matched by id, in a `user` event. A source is opened only when the model reports it checked **and** the stream holds a WebFetch of that url whose result is not an error, not a redirect notice, and not a non-2xx status. A page that does not exist comes back as an ordinary result (no `is_error`) whose text says "404 Page not found", so the model's own "not checked" is the other half of the check. Anything else is shown as "source not checked".
+- The two recorded, sanitized streams are the fixtures `packages/ai/src/__fixtures__/claude-stream-web-ok.ndjson` (a search, then a fetch that worked) and `claude-stream-web-fail.ndjson` (a fetch of a missing page).
+- A web run takes longer (about 17 seconds for one search and one fetch with Sonnet); the timeout with tools stays 300 seconds.

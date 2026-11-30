@@ -172,3 +172,67 @@ test("a task with a picture is answered like any other, and the fake records the
   expect(res.data).toEqual(good);
   expect(fake.calls[0]?.attachments).toEqual(attachments);
 });
+
+test("the fake opens the sources its fixture marks checked", async () => {
+  const { rankExtraTime } = await import("./skills/planner-rank-extra-time.ts");
+  const fixture = {
+    items: [
+      {
+        itemId: "ch4",
+        priority: 2,
+        cap: 1,
+        reasons: [
+          {
+            kind: "often-examined",
+            text: "set in most invented past papers",
+            sourceIds: ["s1", "s2"],
+          },
+        ],
+      },
+    ],
+    sources: [
+      {
+        id: "s1",
+        url: "https://example.org/invented-examiners-report",
+        title: "Invented examiners' report",
+        checked: true,
+      },
+      {
+        id: "s2",
+        url: "https://example.org/invented-topic-list",
+        title: "Invented topic list",
+        checked: false,
+      },
+      { id: "s3", url: "http://example.org/plain", title: null, checked: true },
+    ],
+  };
+  const fake = new FakeAiProvider({ "planner-rank-extra-time": fixture });
+  const r = await fake.run(
+    {
+      skillId: "planner-rank-extra-time",
+      input: {
+        board: "Invented Board",
+        unit: { code: "U1", title: "Markets" },
+        items: [],
+        pages: [],
+      },
+      text: null,
+      attachments: [],
+      schema: rankExtraTime.output,
+      tools: ["WebSearch", "WebFetch"],
+    },
+    opts().opts,
+  );
+  expect(r.meta.sources).toEqual([
+    {
+      url: "https://example.org/invented-examiners-report",
+      title: "Invented examiners' report",
+      opened: true,
+    },
+    {
+      url: "https://example.org/invented-topic-list",
+      title: "Invented topic list",
+      opened: false,
+    },
+  ]);
+});

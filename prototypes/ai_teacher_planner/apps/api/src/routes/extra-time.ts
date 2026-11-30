@@ -1,18 +1,23 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { AiState } from "../ai-state.ts";
 import type { Config } from "../config.ts";
+import { ApiError } from "../errors.ts";
+import type { ResourceGateway } from "../gateway/resource-gateway.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
 import {
   type ExtraTimeView,
   extraTimeView,
+  IAL_ONLY,
   lockExtraTime,
   saveExtraDraft,
   saveExtraSettings,
 } from "../usecases/extra-time.ts";
+import { courseOrThrow, requireLockedPack } from "../usecases/plan-inputs.ts";
+import { draftExtraTime } from "../usecases/rank-extra-time.ts";
 import { guard, type Principal } from "./require-access.ts";
 import { createRouter } from "./router.ts";
-import { errorResponse } from "./schemas.ts";
+import { aiRun, errorResponse } from "./schemas.ts";
 
 const json = <T extends z.ZodType>(schema: T) => ({
   "application/json": { schema },
@@ -101,14 +106,36 @@ const lock = createRoute({
   },
 });
 
+const draftAi = createRoute({
+  method: "post",
+  path: "/api/courses/{courseId}/extra-time/draft-ai",
+  ...guard("scheme-of-work", "edit"),
+  request: { params },
+  responses: {
+    202: {
+      description:
+        "Claude's draft of the list is queued (skill planner-rank-extra-time, with WebSearch and WebFetch). Its rows become one AI item she reviews; the locked list is untouched until she locks the new one",
+      content: json(aiRun),
+    },
+    404: errorResponse("There is no such course"),
+    409: errorResponse(
+      "The course is not IAL, its pack is not locked yet, or the AI is switched off or not available, with why",
+    ),
+    422: errorResponse(
+      "The locked pack names no specification page for the unit (spec-pages), or the specification PDF cannot be read (spec-unreadable)",
+    ),
+  },
+});
+
 export function extraTimeRoutes(deps: {
   ai: AiState;
   config: Config;
+  gateway: ResourceGateway;
   repos: Repos;
   packs: PackStore;
   now: () => Date;
 }) {
-  const { ai, config, repos, packs, now } = deps;
+  const { ai, config, gateway, repos, packs, now } = deps;
   return createRouter()
     .openapi(get, (c) =>
       c.json(
@@ -141,6 +168,19 @@ export function extraTimeRoutes(deps: {
         packs,
       );
       return c.json(saved as NonNullable<typeof saved>, 200);
+    })
+    .openapi(draftAi, async (c) => {
+      const { courseId } = c.req.valid("param");
+      // the course, its board and its locked pack are checked before the AI is
+      const course = courseOrThrow(repos, courseId);
+      if (course.board !== "IAL") throw new ApiError(409, "not-ial", IAL_ONLY);
+      requireLockedPack(packs, courseId);
+      const gate = await ai.check();
+      if (!gate.ok) throw new ApiError(409, gate.code, gate.reason);
+      return c.json(
+        await draftExtraTime(ai.ctx, packs, gateway, courseId),
+        202,
+      );
     })
     .openapi(lock, async (c) => {
       const principal = c.get("principal" as never) as Principal;

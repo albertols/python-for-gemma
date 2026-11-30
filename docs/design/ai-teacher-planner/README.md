@@ -30,7 +30,7 @@ Look for the dashed box: everything v1 uses sits on Gemma's Mac, and a single pu
 
 Look for the two things that import the engine (the web app and the API), the one route to a model, through the AiProvider port, and the exporters package, which turns the head plan into an Excel fortnight or Teams text and leaves out AI items she has not reviewed.
 
-![Containers: web app, local API, engine, SQLite file, ResourceGateway, packages/exporters (Excel fortnight and Teams text), the packages/ai AiProvider port with skill registry and stream parser, the Claude Code CLI adapter, and the fake](02-containers.svg)
+![Containers: web app, local API, engine, SQLite file, ResourceGateway, packages/exporters (Excel fortnight and Teams text), the packages/ai AiProvider port with skill registry, stream parser and source check, skill prompts (one with web tools), the Claude Code CLI adapter, and the fake](02-containers.svg)
 
 ## 3. Backend components
 
@@ -58,15 +58,15 @@ Look for the amber gates: a candidate revision becomes the head revision only wh
 
 ## 7. AI flow
 
-Look for what crosses to the model (extracted text, or one timetable picture from data/uploads) and what comes back (JSON), the Claude Code adapter that starts `claude -p` and checks the answer against the schema, then the review step at the end. The job queue runs one job at a time, asks the provider whether it is available before each one, and tells the browser only plain-word progress; a suggestion is applied once, with its provenance, only after Gemma accepts or edits it.
+Look for what crosses to the model (extracted text, or one timetable picture from data/uploads) and what comes back (JSON), the Claude Code adapter that starts `claude -p` and checks the answer against the schema, then the review step at the end. One skill, `planner-rank-extra-time`, may search and open public web pages; a source it cites counts as checked only when it says so and the stream shows the fetch, and locking her list is its review. The job queue runs one job at a time, asks the provider whether it is available before each one, and tells the browser only plain-word progress; a suggestion is applied once, with its provenance, only after Gemma accepts or edits it.
 
-![AI flow sequence: ask (refused when AI is off; a timetable picture is kept in data/uploads), run (one at a time, availability check, provider, Claude Code adapter, claude -p, schema check), store, review (once, with provenance; a suggested timetable sits beside hers)](07-ai-flow.svg)
+![AI flow sequence: ask (refused when AI is off; a timetable picture is kept in data/uploads), run (one at a time, availability check, provider, Claude Code adapter, claude -p, web tools for one skill, schema and source check), store, review (once, with provenance; a suggested timetable sits beside hers; locking the extra-time list)](07-ai-flow.svg)
 
 ## 8. Data and privacy
 
-Look for the red dashed arrows: each one ends at a guard. Files she attaches to a lesson are checked on the way in, kept in their own folder and never read by a model. Her timetable picture goes to its own folder and is deleted when its job ends.
+Look for the red dashed arrows: each one ends at a guard. Files she attaches to a lesson are checked on the way in, kept in their own folder and never read by a model. Her timetable picture goes to its own folder and is deleted when its job ends. The app itself never calls the internet.
 
-![Data and privacy: what stays on the Mac (resources, database with her plans, decisions, assessment rule and extra-time list, lesson materials, timetable pictures, packs), the upload checks, and what is denied](08-data-and-privacy.svg)
+![Data and privacy: what stays on the Mac (resources, database with her plans, decisions, assessment rule and extra-time list, lesson materials, timetable pictures, packs), the upload checks, no outbound fetching by the app, and what is denied](08-data-and-privacy.svg)
 
 ## 9. Tech stack
 
@@ -82,9 +82,9 @@ Look for the order inside v1: one course end to end at a time, before any logins
 
 ## 11. What reaches the model
 
-Look for the three purple boxes: extracted text of allowlisted files, what she types, and one timetable picture read only from `data/uploads/`. The red dashed arrow is the lesson materials, which no model reads.
+Look for the three purple boxes: extracted text of allowlisted files, what she types, and one timetable picture read only from `data/uploads/`. The red dashed arrow is the lesson materials, which no model reads. The blue box is the public web, which only `planner-rank-extra-time` may search and read; the source check decides which of its pages show as checked.
 
-![What reaches the model: extracted text through the ResourceGateway, what she types, and a timetable picture checked by the Claude adapter, all to the Claude model; lesson materials never](11-what-reaches-the-model.svg)
+![What reaches the model: extracted text through the ResourceGateway, what she types, and a timetable picture checked by the Claude adapter, all to the Claude model; lesson materials never; one skill reads public web pages, behind a source check](11-what-reaches-the-model.svg)
 
 ## 12. Frontend shared pieces
 

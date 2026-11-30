@@ -1,3 +1,4 @@
+import { sourcesOf } from "./claude-cli.ts";
 import {
   AiError,
   type AiProgress,
@@ -85,10 +86,20 @@ export class FakeAiProvider implements AiProvider {
         skillId: task.skillId,
         startedAt: startedAt.toISOString(),
         durationMs: Date.now() - startedAt.getTime(),
-        sources: [],
+        sources: sourcesOf(parsed.data, checkedUrls(parsed.data)),
       },
     };
   }
+}
+
+/** The fake has no stream: it trusts its fixture, so a source it marks `checked` counts as fetched. */
+function checkedUrls(data: unknown): string[] {
+  const list = (data as { sources?: unknown } | null)?.sources;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((s) => {
+    const { url, checked } = (s ?? {}) as { url?: unknown; checked?: unknown };
+    return checked === true && typeof url === "string" ? [url] : [];
+  });
 }
 
 function wait(

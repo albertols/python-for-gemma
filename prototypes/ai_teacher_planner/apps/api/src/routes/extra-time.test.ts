@@ -1,8 +1,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { SkillId } from "@planner/ai";
+import { FakeAiProvider } from "@planner/ai/fake";
+import { FAKE_AI_OUTPUTS, syntheticUnitPdf } from "@planner/fixtures";
 import { afterAll, expect, test } from "vitest";
-import { buildTestApp } from "../test-support.ts";
+import type { Config } from "../config.ts";
+import {
+  buildTestApp,
+  SYNTHETIC_SPEC_PATH,
+  syntheticGateway,
+} from "../test-support.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the tests read loose JSON
 type Json = any;
@@ -25,14 +33,28 @@ const send = async (app: App, method: string, url: string, body?: unknown) => {
 const url = (tail = "", course = COURSE) =>
   `/api/courses/${course}/extra-time${tail}`;
 
-async function planner(state: string, today = "2026-11-20") {
+async function planner(
+  state: string,
+  today = "2026-11-20",
+  opts: { ai?: "fake" | "none"; mode?: Config["ai"] } = {},
+) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-extra-"));
   dirs.push(dataDir);
-  const app = await buildTestApp({
-    fixedToday: today,
-    dataDir,
-    testRoutes: true,
-  });
+  const app = await buildTestApp(
+    {
+      fixedToday: today,
+      dataDir,
+      testRoutes: true,
+      ...(opts.mode ? { ai: opts.mode } : {}),
+    },
+    // the specification with the synthetic pack's pages, where the allowlist expects it
+    await syntheticGateway({ [SYNTHETIC_SPEC_PATH]: syntheticUnitPdf() }),
+    "2026-11-20T09:00:00Z",
+    undefined,
+    opts.ai === "fake"
+      ? new FakeAiProvider(FAKE_AI_OUTPUTS as Partial<Record<SkillId, unknown>>)
+      : null,
+  );
   const res = await app.request("/api/test/reset", {
     method: "POST",
     headers: { "x-planner-test": "1", "content-type": "application/json" },
@@ -155,6 +177,143 @@ test("the OpenAPI document lists the extra-time routes", async () => {
       "PUT /api/courses/{courseId}/extra-time/settings",
       "PUT /api/courses/{courseId}/extra-time/draft",
       "POST /api/courses/{courseId}/extra-time/lock",
+      "POST /api/courses/{courseId}/extra-time/draft-ai",
     ]),
   );
+});
+
+/** Starts Claude's draft and waits for its run to end. */
+async function draftWithClaude(app: App) {
+  const started = await send(app, "POST", url("/draft-ai"));
+  expect(started.status).toBe(202);
+  expect(started.body).toMatchObject({
+    skillId: "planner-rank-extra-time",
+    status: "queued",
+  });
+  for (let i = 0; i < 200; i++) {
+    const run = (await send(app, "GET", `/api/ai/jobs/${started.body.id}`))
+      .body;
+    if (run.status !== "queued" && run.status !== "running") return run;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  throw new Error("the draft never finished");
+}
+
+test("Claude drafts the list, she edits it and locks it through the routes", async () => {
+  const app = await planner("m2c-extra-time", "2026-11-20", { ai: "fake" });
+  const run = await draftWithClaude(app);
+  expect(run).toMatchObject({ status: "done", note: null });
+  const view = (await send(app, "GET", url())).body;
+  expect(view.draft).toMatchObject({
+    runId: run.id,
+    edited: false,
+    rows: [
+      { itemId: "ch3", priority: 1, cap: 2 },
+      { itemId: "ch4", priority: 2, cap: 1 },
+    ],
+  });
+  expect(view.locked).toBeNull();
+  const saved = await send(app, "PUT", url("/draft"), {
+    rows: [
+      row({ itemId: "ch3", priority: 1, cap: 1, note: null }),
+      row({ itemId: "ch4", priority: 2, cap: 1, note: null }),
+    ],
+  });
+  expect(saved.status).toBe(200);
+  const locked = await send(app, "POST", url("/lock"));
+  expect(locked.status).toBe(200);
+  expect(locked.body).toMatchObject({
+    draft: null,
+    locked: {
+      rows: [
+        {
+          itemId: "ch3",
+          provenance: { origin: "ai", ai: { review: "edited" } },
+        },
+        {
+          itemId: "ch4",
+          provenance: { origin: "ai", ai: { review: "accepted" } },
+          reasons: [
+            {
+              kind: "often-examined",
+              sources: [{ opened: true }, { opened: false }],
+            },
+            { kind: "broad-content" },
+          ],
+        },
+      ],
+    },
+    spread: { given: [{ itemId: "ch4", extras: 1 }], heldBack: [] },
+  });
+  const items = (await send(app, "GET", "/api/ai/items")).body;
+  expect(JSON.stringify(items)).toContain('"review":"edited"');
+});
+
+test("the draft is refused with a reason: not IAL, no locked pack, the AI off (409)", async () => {
+  const app = await planner("m2c-extra-time", "2026-11-20", { ai: "fake" });
+  const ib = await send(app, "POST", url("/draft-ai", "ib-business"));
+  expect(ib).toMatchObject({
+    status: 409,
+    body: {
+      error: {
+        code: "not-ial",
+        message: "In this version extra time is spread for IAL courses only.",
+      },
+    },
+  });
+  expect((await send(app, "POST", url("/draft-ai", "nope"))).status).toBe(404);
+  const noPack = await planner("m1b", "2026-11-20", { ai: "fake" });
+  expect((await send(noPack, "POST", url("/draft-ai"))).body.error.code).toBe(
+    "pack-not-locked",
+  );
+  const off = await planner("m2c-extra-time", "2026-11-20", { mode: "off" });
+  expect(await send(off, "POST", url("/draft-ai"))).toMatchObject({
+    status: 409,
+    body: { error: { code: "ai-off", message: "AI is switched off." } },
+  });
+});
+
+test("a specification that cannot be read is a 422", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-extra-"));
+  dirs.push(dataDir);
+  const app = await buildTestApp(
+    { fixedToday: "2026-11-20", dataDir, testRoutes: true },
+    await syntheticGateway({ [SYNTHETIC_SPEC_PATH]: new Uint8Array([1, 2]) }),
+    "2026-11-20T09:00:00Z",
+    undefined,
+    new FakeAiProvider(FAKE_AI_OUTPUTS as Partial<Record<SkillId, unknown>>),
+  );
+  await app.request("/api/test/reset", {
+    method: "POST",
+    headers: { "x-planner-test": "1", "content-type": "application/json" },
+    body: JSON.stringify({ state: "m2c-extra-time" }),
+  });
+  const r = await send(app, "POST", url("/draft-ai"));
+  expect(r).toMatchObject({
+    status: 422,
+    body: { error: { code: "spec-unreadable" } },
+  });
+});
+
+test("on m2c-list-locked the list is Claude's, accepted, and Prices gets one extra lesson", async () => {
+  const app = await planner("m2c-list-locked");
+  const view = (await send(app, "GET", url())).body;
+  expect(view).toMatchObject({
+    draft: null,
+    locked: {
+      rows: [
+        {
+          itemId: "ch3",
+          label: "C3",
+          provenance: { ai: { review: "accepted" } },
+        },
+        {
+          itemId: "ch4",
+          label: "C4",
+          provenance: { ai: { review: "accepted" } },
+        },
+      ],
+    },
+    spread: { given: [{ itemId: "ch4", extras: 1 }], heldBack: [] },
+  });
 });

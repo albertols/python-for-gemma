@@ -43,4 +43,53 @@ export const FAKE_AI_OUTPUTS: Record<string, unknown> = {
       },
     ],
   },
+  // The "needs more time" list for the seeded scheme: Markets (applies a model) and Prices
+  // (examined often, one source opened and one not; and broad). Invented pages on example.org.
+  "planner-rank-extra-time": {
+    items: [
+      {
+        itemId: "ch3",
+        priority: 1,
+        cap: 2,
+        reasons: [
+          {
+            kind: "applies-models",
+            text: "applies an invented pricing model to a case",
+            sourceIds: [],
+          },
+        ],
+      },
+      {
+        itemId: "ch4",
+        priority: 2,
+        cap: 1,
+        reasons: [
+          {
+            kind: "often-examined",
+            text: "set in most invented past papers",
+            sourceIds: ["s1", "s2"],
+          },
+          {
+            kind: "broad-content",
+            text: "covers four invented points",
+            sourceIds: [],
+          },
+        ],
+      },
+    ],
+    sources: [
+      {
+        id: "s1",
+        url: "https://example.org/invented-examiners-report",
+        title: "Invented examiners' report",
+        checked: true,
+      },
+      {
+        id: "s2",
+        url: "https://example.org/invented-topic-list",
+        title: "Invented topic list",
+        checked: false,
+      },
+    ],
+  },
 };

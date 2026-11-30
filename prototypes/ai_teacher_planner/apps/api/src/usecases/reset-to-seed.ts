@@ -1,30 +1,43 @@
 import fs from "node:fs";
 import path from "node:path";
-import { buildSyntheticWorkbook } from "@planner/fixtures";
+import type { SkillId } from "@planner/ai";
+import { FakeAiProvider } from "@planner/ai/fake";
+import { TEACHER_PRINCIPAL } from "@planner/domain";
+import {
+  buildSyntheticWorkbook,
+  FAKE_AI_OUTPUTS,
+  syntheticUnitPdf,
+} from "@planner/fixtures";
+import { loadConfig } from "../config.ts";
 import type { Database } from "../db/connection.ts";
+import { SPEC_PDF } from "../gateway/allowlist.ts";
 import {
   ResourceDenied,
   type ResourceGateway,
 } from "../gateway/resource-gateway.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
+import { type JobContext, whenIdle } from "./ai-jobs.ts";
+import { lockExtraTime } from "./extra-time.ts";
 import { firstRun } from "./first-run.ts";
 import { importCalendar } from "./import-calendar.ts";
+import { draftExtraTime, registerExtraTimeHandler } from "./rank-extra-time.ts";
 import { type SeedState, seedM2 } from "./seed-m2.ts";
 
 const FILE = "Synthetic Secondary Calendar 2026-27.xlsx";
+const COURSE = "ial-business-u4";
 
-/** A gateway over one synthetic workbook held in memory. It never touches the disk. */
-function syntheticGateway(bytes: Uint8Array): ResourceGateway {
+/** A gateway over one synthetic file held in memory. It never touches the disk. */
+function syntheticGateway(file: string, bytes: Uint8Array): ResourceGateway {
   return {
-    isAllowed: (p) => p === FILE,
+    isAllowed: (p) => p === file,
     async read(p) {
-      if (p !== FILE) throw new ResourceDenied(p);
+      if (p !== file) throw new ResourceDenied(p);
       return bytes;
     },
     async list() {
       return [
         {
-          name: FILE,
+          name: file,
           kind: "file",
           modifiedAt: "2026-11-20T00:00:00.000Z",
           size: bytes.length,
@@ -32,9 +45,47 @@ function syntheticGateway(bytes: Uint8Array): ResourceGateway {
       ];
     },
     async find(pattern) {
-      return pattern === "calendar-workbook" ? [FILE] : [];
+      return pattern === "calendar-workbook" && file === FILE ? [FILE] : [];
     },
   };
+}
+
+/**
+ * "m2c-list-locked": the fake AI drafts the "needs more time" list from the synthetic
+ * specification, through the same use cases the routes call, and she locks it as it came.
+ * The seed never builds the app, so it registers the lock's handler itself.
+ */
+async function lockFakeList(
+  repos: Repos,
+  packs: PackStore,
+  dataDir: string,
+  now: () => Date,
+): Promise<void> {
+  registerExtraTimeHandler();
+  const ctx: JobContext = {
+    repos,
+    ai: new FakeAiProvider(
+      FAKE_AI_OUTPUTS as Partial<Record<SkillId, unknown>>,
+    ),
+    now,
+    config: loadConfig({
+      PLANNER_DATA_DIR: dataDir,
+      PLANNER_AI: "fake",
+      PLANNER_FIXED_TODAY: "2026-11-20",
+      PLANNER_TIME_ZONE: "Europe/Madrid",
+    }),
+  };
+  const spec = SPEC_PDF.IAL as string;
+  const run = await draftExtraTime(
+    ctx,
+    packs,
+    syntheticGateway(spec, syntheticUnitPdf()),
+    COURSE,
+  );
+  await whenIdle(ctx);
+  if (repos.ai.getRun(run.id)?.status !== "done")
+    throw new Error("The fake draft of the list did not finish");
+  await lockExtraTime(ctx, TEACHER_PRINCIPAL, packs, COURSE);
 }
 
 /** Removes everything inside a folder of the data folder, keeping the folder. */
@@ -74,7 +125,7 @@ export async function resetToSeed(
   emptyFolder(path.join(stores.dataDir, "materials"));
   firstRun(repos);
   await importCalendar({
-    gateway: syntheticGateway(await buildSyntheticWorkbook()),
+    gateway: syntheticGateway(FILE, await buildSyntheticWorkbook()),
     repos,
     now,
   });
@@ -83,9 +134,12 @@ export async function resetToSeed(
   if (state === "m2b-reports")
     await importCalendar({
       gateway: syntheticGateway(
+        FILE,
         await buildSyntheticWorkbook({ year13Reports: true }),
       ),
       repos,
       now,
     });
+  if (state === "m2c-list-locked")
+    await lockFakeList(repos, stores.packs, stores.dataDir, now);
 }

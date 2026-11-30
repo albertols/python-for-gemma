@@ -93,8 +93,9 @@ export function getItemHandler(skillId: SkillId): ItemHandler | undefined {
   return handlers.get(skillId);
 }
 
-// Each skill's handler registers itself in its own use case file (suggest-counts.ts, ...);
-// routes/ai.ts imports them, so every handler exists before a review can come in.
+// Each skill's handler lives in its own use case file (suggest-counts.ts, ...) with a register
+// function; app.ts calls every one where the app is built, so each handler exists before a
+// review can come in. The browser-test seed registers the ones it uses itself (reset-to-seed.ts).
 
 // ---- jobs ----
 

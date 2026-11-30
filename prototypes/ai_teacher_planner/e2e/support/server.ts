@@ -1,6 +1,6 @@
 // Starts the planner for the browser tests: a fresh temporary data folder filled
-// with the synthetic school year, a resources folder holding only the synthetic
-// calendar workbook (never the real one),
+// with the synthetic school year, a resources folder holding only synthetic files
+// (the calendar workbook, two planning files and the specification; never the real ones),
 // and the API on its own port. Playwright's webServer runs this file.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,6 +10,7 @@ import {
   buildSyntheticPlanningSheet,
   buildSyntheticSchedule,
   buildSyntheticWorkbook,
+  syntheticUnitPdf,
 } from "@planner/fixtures";
 
 const APP_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -37,6 +38,14 @@ fs.writeFileSync(
 fs.writeFileSync(
   path.join(planningDir, "Synthetic Assessment Schedule.docx"),
   await buildSyntheticSchedule(),
+);
+// The specification "Draft the list" reads, where the allowlist expects her IAL one: invented
+// text on the pages the synthetic pack names (11 to 18).
+const specDir = path.join(resourcesDir, "ial", "ial Specification & Textbook");
+fs.mkdirSync(specDir, { recursive: true });
+fs.writeFileSync(
+  path.join(specDir, "IAL BUSINESS SPECIFICATION.pdf"),
+  syntheticUnitPdf(),
 );
 // A file that is not a workbook at all, to see what she is told.
 fs.writeFileSync(

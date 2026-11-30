@@ -431,6 +431,7 @@ export const SKILL_IDS = [
   "planner-build-curriculum-pack",
   "planner-classify-calendar-events",
   "planner-suggest-lesson-counts",
+  "planner-rank-extra-time",
   "planner-hl-prerequisites",
   "content-refresh-resource",
   "content-cover-lesson",

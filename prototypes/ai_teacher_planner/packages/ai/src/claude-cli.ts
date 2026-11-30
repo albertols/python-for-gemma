@@ -103,7 +103,9 @@ export function defaultTimeoutMs(tools: readonly string[]): number {
 
 /**
  * The proven flag set (ADR-007). Never `--bare`: it ignores the subscription sign-in.
- * Web skills get `--tools "WebSearch,WebFetch"`; there is no `--allowedTools` (unproven).
+ * A skill without tools gets `--tools ""` and nothing more. A web skill gets exactly its own
+ * tools twice: `--tools "WebSearch,WebFetch"` (what exists) and `--allowedTools "WebSearch WebFetch"`
+ * (what `--permission-mode dontAsk` may run), the form proven live on 30 Nov 2026 (ADR-007 amendment).
  */
 export function buildArgs(
   prompt: string,
@@ -124,6 +126,7 @@ export function buildArgs(
     model,
     "--tools",
     tools.join(","),
+    ...(tools.length === 0 ? [] : ["--allowedTools", tools.join(" ")]),
     "--setting-sources",
     "",
     "--strict-mcp-config",
@@ -198,22 +201,37 @@ interface Execution<T> {
   stderr: string;
 }
 
+/** A url as compared for "was this page fetched": without its fragment or a trailing slash. */
+function samePage(url: string): string | null {
+  try {
+    const u = new URL(url);
+    u.hash = "";
+    return u.href.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Sources from schema-validated data only: a skill whose schema declares a `sources` array
- * gets them. Only https URLs are kept, and none is marked as opened.
+ * gets them, https urls only. A source is opened only when the model reports it `checked`
+ * AND the run's own stream fetched that page (`fetched`, from parseStream; a fragment or a
+ * trailing slash is ignored). Anything else is shown to her as "source not checked".
  */
-function sourcesOf(data: unknown): Source[] {
+export function sourcesOf(data: unknown, fetched: readonly string[]): Source[] {
   const list = (data as { sources?: unknown } | null)?.sources;
   if (!Array.isArray(list)) return [];
+  const pages = new Set(fetched.map(samePage).filter((p) => p !== null));
   const sources: Source[] = [];
   for (const s of list) {
     const url = (s as { url?: unknown } | null)?.url;
     if (typeof url !== "string" || !isWebUrl(url)) continue;
-    const title = (s as { title?: unknown }).title;
+    const { title, checked } = s as { title?: unknown; checked?: unknown };
+    const page = samePage(url);
     sources.push({
       url,
       title: typeof title === "string" ? title : null,
-      opened: false,
+      opened: checked === true && page !== null && pages.has(page),
     });
   }
   return sources;
@@ -478,7 +496,7 @@ export class ClaudeCodeCliProvider implements AiProvider {
     }
     if (!run.outcome.ok) throw run.outcome.error;
 
-    const { output, model } = run.outcome.value;
+    const { output, model, fetched } = run.outcome.value;
     const parsed = task.schema.safeParse(output);
     if (!parsed.success)
       throw new AiError(
@@ -493,7 +511,7 @@ export class ClaudeCodeCliProvider implements AiProvider {
         skillId: task.skillId,
         startedAt: startedAt.toISOString(),
         durationMs: Date.now() - startedAt.getTime(),
-        sources: sourcesOf(parsed.data),
+        sources: sourcesOf(parsed.data, fetched),
       },
     };
   }

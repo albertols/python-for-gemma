@@ -13,7 +13,7 @@ vars: {
 
 title: |md
   # Data and privacy: what stays on the Mac and what is denied
-  Everything she owns stays here. Student work, textbooks and credentials are refused at a guard. v1 stores no student data.
+  Everything she owns stays here. Student work, textbooks and credentials are refused at a guard. v1 stores no student data, and the app fetches nothing from the internet.
 | {near: top-center}
 
 direction: right
@@ -57,6 +57,8 @@ she: "Gemma attaches a file" {class: concept}
 denyrules: "Claude deny rules" {class: warn}
 gitignore: ".gitignore" {class: warn}
 github: "GitHub repo" {class: later}
+nofetch: "No outbound fetching\napps/api, packages/domain" {class: warn}
+internet: "The internet\n(only the model's own\nweb tools reach it)" {class: denied}
 
 stays.resources -> gateway: "planning sheets,\nspecs, chapter slides" {class: flow}
 she -> upload: "multipart, x-planner-upload" {class: flow}
@@ -67,3 +69,5 @@ denied.textbooks -> gateway: "refused" {class: blocked}
 denied.creds -> denyrules: "never read" {class: blocked}
 stays -> gitignore: {class: flow}
 gitignore -> github: "never committed" {class: blocked}
+stays.db -> nofetch: {class: flow}
+nofetch -> internet: "never called by the app" {class: blocked}

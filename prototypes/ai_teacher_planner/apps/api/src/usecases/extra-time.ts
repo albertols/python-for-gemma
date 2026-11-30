@@ -24,10 +24,14 @@ import {
 } from "./plan-inputs.ts";
 import { provenanceOf, reviewItem } from "./review-item.ts";
 
-/** The AI item kind of Claude's draft of the list (the skill arrives in Task 2c.6). */
+/** The AI item kind of Claude's draft of the list (skill `planner-rank-extra-time`, handler in rank-extra-time.ts). */
 export const EXTRA_TIME_KIND = "extra-time-list";
 
-const MAX_NOTE_CHARACTERS = 200;
+export const MAX_NOTE_CHARACTERS = 200;
+
+/** Why the spread, and Claude's draft of the list, are refused for any board but IAL. */
+export const IAL_ONLY =
+  "In this version extra time is spread for IAL courses only.";
 
 /** A row of the list with the words the screen needs. */
 export interface ExtraTimeRowView extends ExtraTimeRow {
@@ -61,7 +65,7 @@ export interface DraftRowInput {
 }
 
 /**
- * What an `extra-time-list` item holds (Task 2c.6's `toItems` makes it, and its
+ * What an `extra-time-list` item holds (`extraTimeHandler.toItems` makes it, and its
  * `apply` reads the reviewed copy): rows whose reasons point at pages by url, which
  * the item's own `sources` say were opened or not.
  */
@@ -230,8 +234,7 @@ export function saveExtraSettings(
     input.buffer > MAX_BUFFER
   )
     issues.push(`The buffer is 0 to ${MAX_BUFFER} spare lessons per group.`);
-  if (input.enabled && course.board !== "IAL")
-    issues.push("In this version extra time is spread for IAL courses only.");
+  if (input.enabled && course.board !== "IAL") issues.push(IAL_ONLY);
   if (issues.length > 0)
     throw new ApiError(
       422,
@@ -291,9 +294,9 @@ export function saveExtraDraft(
 
 /**
  * Locks the draft. With Claude's draft behind it, she reviews that item (accepted, or
- * edited with her rows) and its handler writes the locked list (Task 2c.6). With no
- * AI item, the locked list is written here. Either way the draft row goes.
- * 409 when there is no draft; 422 with the list's faults.
+ * edited with her rows) and its handler (`extraTimeHandler.apply`) writes the locked list,
+ * rejects older drafts and drops the draft row. With no AI item, the locked list is written
+ * here and the draft row goes here. 409 when there is no draft; 422 with the list's faults.
  */
 export async function lockExtraTime(
   ctx: JobContext,
@@ -319,13 +322,15 @@ export async function lockExtraTime(
         : { state: "accepted" },
     );
   else
-    repos.extraTime.saveList({
-      courseId,
-      state: "locked",
-      itemId: null,
-      rows: draft.rows,
-      savedAt: ctx.now().toISOString(),
+    repos.transaction(() => {
+      repos.extraTime.saveList({
+        courseId,
+        state: "locked",
+        itemId: null,
+        rows: draft.rows,
+        savedAt: ctx.now().toISOString(),
+      });
+      repos.extraTime.dropList(courseId, "draft");
     });
-  repos.extraTime.dropList(courseId, "draft");
   return extraTimeView(repos, packs, courseId, todayOf(ctx.config, ctx.now()));
 }

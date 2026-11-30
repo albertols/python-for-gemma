@@ -13,13 +13,22 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { recordedLines, withResult } from "./__fixtures__/recorded.ts";
+import {
+  changeResult,
+  recordedLines,
+  WEB_FAIL_ASKED,
+  WEB_OK_FETCHED,
+  webFailLines,
+  webOkLines,
+  withResult,
+} from "./__fixtures__/recorded.ts";
 import {
   buildArgs,
   type ChildLike,
   ClaudeCodeCliProvider,
   defaultTimeoutMs,
   type SpawnLike,
+  sourcesOf,
 } from "./claude-cli.ts";
 import { AiError, type AiProgress, type AiTask } from "./port.ts";
 import { getSkill, jsonSchemaFor, skills } from "./registry.ts";
@@ -253,14 +262,50 @@ describe("buildArgs", () => {
       "--no-session-persistence",
     ]));
 
-  test("web skills get only the two web tools, in the form ADR-007 records", () => {
-    const a = buildArgs("P", "sonnet", {}, ["WebSearch", "WebFetch"]);
-    expect(a[a.indexOf("--tools") + 1]).toBe("WebSearch,WebFetch");
-    // no --allowedTools: it is unproven. No M2 skill uses web tools; M7 records a live web run and adds it only if the run needs it,
-    // updating the index, ADR-007 and the planner CLAUDE.md together.
-    expect(a).not.toContain("--allowedTools");
-    expect(a.filter((x) => x === "--tools")).toHaveLength(1);
+  test("a web skill may use exactly its own tools; a skill without tools gets none", () => {
+    // proven live on 30 Nov 2026 (ADR-007 amendment): under dontAsk the web tools need an allow rule,
+    // and `--allowedTools "WebSearch WebFetch"` is the form that ran with no permission denials
+    const args = buildArgs("p", "opus", {}, ["WebSearch", "WebFetch"]);
+    expect(
+      args.slice(args.indexOf("--tools"), args.indexOf("--tools") + 2),
+    ).toEqual(["--tools", "WebSearch,WebFetch"]);
+    expect(
+      args.slice(
+        args.indexOf("--allowedTools"),
+        args.indexOf("--allowedTools") + 2,
+      ),
+    ).toEqual(["--allowedTools", "WebSearch WebFetch"]);
+    expect(args.filter((x) => x === "--tools")).toHaveLength(1);
+    expect(args.filter((x) => x === "--allowedTools")).toHaveLength(1);
+    expect(buildArgs("p", "sonnet", {}, [])).not.toContain("--allowedTools");
   });
+
+  test("a web skill's arguments are the proven flag set plus its two tools, and nothing else", () =>
+    expect(
+      buildArgs("P", "opus", { type: "object" }, ["WebSearch", "WebFetch"]),
+    ).toEqual([
+      "-p",
+      "P",
+      "--model",
+      "opus",
+      "--tools",
+      "WebSearch,WebFetch",
+      "--allowedTools",
+      "WebSearch WebFetch",
+      "--setting-sources",
+      "",
+      "--strict-mcp-config",
+      "--disallowedTools",
+      "mcp__*",
+      "--permission-mode",
+      "dontAsk",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--json-schema",
+      '{"type":"object"}',
+      "--no-session-persistence",
+    ]));
 
   test("a prompt that starts with a dash is refused before anything is spawned", () => {
     for (const prompt of ["---\nname: x", "-p", "--bare", "-"])
@@ -390,7 +435,7 @@ describe("run: sources come from validated data only", () => {
     schema: getSkill("content-refresh-resource").output,
   });
 
-  test("a skill whose schema declares sources gets them, https only, never opened", () =>
+  test("a skill whose schema declares sources gets them, https only, and none is opened without a checked fetch", () =>
     withSourcesSkill(
       {
         ok: true,
@@ -432,6 +477,173 @@ describe("run: sources come from validated data only", () => {
     );
     const res = await t.provider.run(task, t.opts());
     expect(res.meta.sources).toEqual([]);
+  });
+});
+
+describe("sourcesOf: a source is opened only when the model checked it and the stream fetched it", () => {
+  const src = (id: string, url: string, checked: boolean) => ({
+    id,
+    url,
+    title: null,
+    checked,
+  });
+
+  test("a source the model says it checked but never fetched is not opened", () =>
+    expect(
+      sourcesOf(
+        {
+          sources: [
+            src("s1", "https://example.org/a", true),
+            src("s2", "https://example.org/b", true),
+            src("s3", "http://example.org/c", true),
+          ],
+        },
+        ["https://example.org/a/"],
+      ),
+    ).toEqual([
+      { url: "https://example.org/a", title: null, opened: true },
+      { url: "https://example.org/b", title: null, opened: false },
+    ]));
+
+  test("a page fetched but reported not checked (a 404 page) is not opened either", () =>
+    expect(
+      sourcesOf({ sources: [src("s1", WEB_FAIL_ASKED, false)] }, [
+        WEB_FAIL_ASKED,
+      ]),
+    ).toEqual([{ url: WEB_FAIL_ASKED, title: null, opened: false }]));
+
+  test("only a fragment and a trailing slash are ignored: another path, query or host is another page", () => {
+    const fetched = ["https://example.org/a?x=1", "https://example.org/b#top"];
+    expect(
+      sourcesOf(
+        {
+          sources: [
+            src("s1", "https://example.org/a", true),
+            src("s2", "https://example.org/a?x=1", true),
+            src("s3", "https://example.org/b/", true),
+            src("s4", "https://example.net/b", true),
+            src("s5", "https://example.org/b/c", true),
+          ],
+        },
+        fetched,
+      ).map((s) => s.opened),
+    ).toEqual([false, true, true, false, false]);
+  });
+
+  test("a title is kept when it is a string, and data without sources gives none", () => {
+    expect(
+      sourcesOf(
+        {
+          sources: [
+            { url: "https://example.org/a", title: "A", checked: true },
+          ],
+        },
+        ["https://example.org/a"],
+      ),
+    ).toEqual([{ url: "https://example.org/a", title: "A", opened: true }]);
+    expect(sourcesOf({ ok: true }, [])).toEqual([]);
+    expect(sourcesOf(null, [])).toEqual([]);
+  });
+});
+
+describe("run: a web skill, against the two streams recorded on 30 Nov 2026", () => {
+  const rank = getSkill("planner-rank-extra-time");
+  const rankTask: AiTask<unknown> = {
+    skillId: "planner-rank-extra-time",
+    input: {
+      board: "Invented Board",
+      unit: { code: "U1", title: "Markets" },
+      items: [
+        {
+          id: "ch4",
+          title: "Prices",
+          lessons: 2,
+          chapters: [{ number: "4", title: "Invented chapter 4" }],
+          specPoints: [{ code: "1.4", title: "Invented point 4" }],
+        },
+      ],
+      pages: [{ page: 14, text: "1.4 Invented point 4" }],
+    },
+    text: null,
+    attachments: [],
+    schema: rank.output,
+    tools: ["WebSearch", "WebFetch"],
+  };
+  const answer = (sources: { url: string; checked: boolean }[]) => ({
+    items: [
+      {
+        itemId: "ch4",
+        priority: 1,
+        cap: 1,
+        reasons: [
+          {
+            kind: "often-examined",
+            text: "set in most recent papers",
+            sourceIds: sources.map((_, i) => `s${i + 1}`),
+          },
+        ],
+      },
+    ],
+    sources: sources.map((s, i) => ({
+      id: `s${i + 1}`,
+      url: s.url,
+      title: null,
+      checked: s.checked,
+    })),
+  });
+  const playing = (lines: string[], data: unknown) =>
+    setup(() =>
+      scripted(
+        changeResult(lines, (r) => {
+          r.structured_output = data;
+          r.result = JSON.stringify(data);
+        }),
+      ),
+    );
+
+  test("the page it fetched is opened; a page it only claims to have checked is not", async () => {
+    const t = playing(
+      webOkLines,
+      answer([
+        { url: WEB_OK_FETCHED, checked: true },
+        { url: "https://example.org/never-fetched", checked: true },
+      ]),
+    );
+    const res = await t.provider.run(rankTask, t.opts());
+    expect(res.meta.sources).toEqual([
+      { url: WEB_OK_FETCHED, title: null, opened: true },
+      {
+        url: "https://example.org/never-fetched",
+        title: null,
+        opened: false,
+      },
+    ]);
+    expect(t.calls[0]?.args).toContain("--allowedTools");
+    expect(t.progress).toContainEqual({
+      kind: "working",
+      note: "Reading a web page",
+    });
+  });
+
+  test("a 404 page the model reports as not checked stays not opened", async () => {
+    const t = playing(
+      webFailLines,
+      answer([{ url: WEB_FAIL_ASKED, checked: false }]),
+    );
+    const res = await t.provider.run(rankTask, t.opts());
+    expect(res.meta.sources).toEqual([
+      { url: WEB_FAIL_ASKED, title: null, opened: false },
+    ]);
+  });
+
+  test("a page claimed checked and fetched in the stream is opened, even a soft 404: the model's own word guards that case", async () => {
+    // the stream cannot tell a soft 404 from a page: the model's opened=false is what protects her here
+    const t = playing(
+      webFailLines,
+      answer([{ url: WEB_FAIL_ASKED, checked: true }]),
+    );
+    const res = await t.provider.run(rankTask, t.opts());
+    expect(res.meta.sources[0]?.opened).toBe(true);
   });
 });
 

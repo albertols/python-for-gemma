@@ -14,6 +14,7 @@ export const SEED_STATES = [
   "m2-planned",
   "m2b-reports",
   "m2c-extra-time",
+  "m2c-list-locked",
 ] as const;
 export type SeedState = (typeof SEED_STATES)[number];
 
@@ -31,6 +32,8 @@ const GROUPS = ["13 1", "13 3", "13 5"];
  *   plan accepted as computed on that day;
  * - "m2c-extra-time": the same as "m2-planned". First run has stored her extra-time settings
  *   (on, buffer 2) and there is no list: a list exists only once she has drafted and locked one.
+ * - "m2c-list-locked": the same here. The caller (`resetToSeed`) then has the fake draft the list
+ *   (Markets and Prices) and locks it as it came.
  * - "m2b-reports": the same. The caller (`resetToSeed`) then imports the calendar with her Year 13
  *   reports, so the head was accepted before they existed and holds no drafts (the first proposal brings them).
  * The database must hold the seed (firstRun) and the synthetic calendar already.

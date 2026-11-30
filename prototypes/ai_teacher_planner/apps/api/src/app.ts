@@ -37,6 +37,7 @@ import { todayOf } from "./today.ts";
 import { failInterrupted } from "./usecases/ai-jobs.ts";
 import { firstRun } from "./usecases/first-run.ts";
 import { registerTimetableGridHandler } from "./usecases/import-timetable-image.ts";
+import { registerExtraTimeHandler } from "./usecases/rank-extra-time.ts";
 import { registerLessonCountHandler } from "./usecases/suggest-counts.ts";
 
 export interface AppDeps {
@@ -113,6 +114,7 @@ export function createApp(deps: AppDeps) {
   uploads.removeOlderThan(now(), 24 * 60 * 60 * 1000);
   registerLessonCountHandler();
   registerTimetableGridHandler();
+  registerExtraTimeHandler();
   // a job that was running when the planner closed can never finish
   failInterrupted(repos);
   const ai = createAiState({ config, ai: deps.ai, repos, now });
@@ -171,7 +173,7 @@ export function createApp(deps: AppDeps) {
     .route("/", packRoutes({ repos, packs, now }))
     .route("/", schemeRoutes({ ai, config, gateway, repos, packs, now }))
     .route("/", assessmentRuleRoutes({ config, repos, packs, now }))
-    .route("/", extraTimeRoutes({ ai, config, repos, packs, now }))
+    .route("/", extraTimeRoutes({ ai, config, gateway, repos, packs, now }))
     .route("/", planRoutes({ config, repos, packs, now }))
     .route("/", checkInRoutes({ config, repos, packs, now }))
     .route("/", exportRoutes({ config, repos, now }));

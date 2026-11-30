@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { recordedLines, withResult } from "./__fixtures__/recorded.ts";
+import {
+  recordedLines,
+  WEB_FAIL_ASKED,
+  WEB_OK_FETCHED,
+  webFailLines,
+  webOkLines,
+  withResult,
+} from "./__fixtures__/recorded.ts";
 import { AiError, type AiProgress } from "./port.ts";
 import { linesOf, parseStream } from "./stream.ts";
 
@@ -31,7 +38,11 @@ describe("parseStream, against the recorded run", () => {
 
   test("gives the structured output and the model name", async () => {
     const out = await parseStream(from(recordedLines), () => {});
-    expect(out).toEqual({ output: { ok: true }, model: "claude-sonnet-5-5" });
+    expect(out).toEqual({
+      output: { ok: true },
+      model: "claude-sonnet-5-5",
+      fetched: [],
+    });
   });
 
   test("reports plain progress notes, never the raw stream", async () => {
@@ -73,6 +84,93 @@ describe("parseStream, against the recorded run", () => {
   test("without an init line, the model comes from the result's usage", async () => {
     const out = await parseStream(from(recordedLines.slice(1)), () => {});
     expect(out.model).toBe("claude-sonnet-5-5");
+  });
+});
+
+describe("parseStream, the pages Claude fetched (recorded 30 Nov 2026)", () => {
+  type Event = Record<string, unknown> & {
+    message?: { content?: Record<string, unknown>[] };
+  };
+  /** The web-ok recording with the WebFetch's result event changed. */
+  const changeFetchResult = (change: (e: Event) => void) =>
+    webOkLines.map((line) => {
+      const e = JSON.parse(line) as Event;
+      const block = e.message?.content?.[0];
+      if (
+        e.type !== "user" ||
+        block?.tool_use_id !== "toolu_01DALPCGXXqmNx4hxKqbjCsS"
+      )
+        return line;
+      change(e);
+      return JSON.stringify(e);
+    });
+  const fetchedOf = async (lines: string[]) =>
+    (await parseStream(from(lines), () => {})).fetched;
+
+  test("parseStream lists the pages Claude fetched, leaving out a fetch that failed", async () => {
+    expect(await fetchedOf(webOkLines)).toEqual([WEB_OK_FETCHED]);
+    const failed = changeFetchResult((e) => {
+      const block = e.message?.content?.[0] as Record<string, unknown>;
+      block.is_error = true;
+      block.content = "Request failed with status code 500";
+    });
+    expect(await fetchedOf(failed)).toEqual([]);
+  });
+
+  test("a web search is not a fetch: only WebFetch calls are listed", async () => {
+    const fetched = await fetchedOf(webOkLines);
+    expect(fetched).toHaveLength(1);
+    expect(fetched).not.toContain(
+      "https://qualifications.pearson.com/content/dam/pdf/International-Advanced-Level/Business/2018/Exam-materials/wbs14-01-rms-20250116.pdf",
+    );
+  });
+
+  test("a 404 page comes back as an ordinary result, so the stream alone lists it: the model's own word is the other half of the check", async () =>
+    expect(await fetchedOf(webFailLines)).toEqual([WEB_FAIL_ASKED]));
+
+  test("a redirect to another host, or a result whose status is not 2xx, is not a fetch", async () => {
+    const redirected = changeFetchResult((e) => {
+      const block = e.message?.content?.[0] as Record<string, unknown>;
+      block.content =
+        "REDIRECT DETECTED: The URL redirects to a different host.\n\nOriginal URL: https://example.org/a\nRedirect URL: https://example.net/a";
+      e.tool_use_result = { code: 301, codeText: "Moved Permanently" };
+    });
+    expect(await fetchedOf(redirected)).toEqual([]);
+    const asText = changeFetchResult((e) => {
+      const block = e.message?.content?.[0] as Record<string, unknown>;
+      block.content = [{ type: "text", text: "REDIRECT DETECTED: elsewhere" }];
+      delete e.tool_use_result;
+    });
+    expect(await fetchedOf(asText)).toEqual([]);
+    const notFound = changeFetchResult((e) => {
+      e.tool_use_result = { code: 404, codeText: "Not Found" };
+    });
+    expect(await fetchedOf(notFound)).toEqual([]);
+  });
+
+  test("a fetch with no result, or a result for an id nobody asked for, is not listed", async () => {
+    const noResult = webOkLines.filter(
+      (l) => !l.includes('"tool_use_id":"toolu_01DALPCGXXqmNx4hxKqbjCsS"'),
+    );
+    expect(noResult.length).toBe(webOkLines.length - 1);
+    expect(await fetchedOf(noResult)).toEqual([]);
+    const otherId = changeFetchResult((e) => {
+      const block = e.message?.content?.[0] as Record<string, unknown>;
+      block.tool_use_id = "toolu_someone_else";
+    });
+    expect(await fetchedOf(otherId)).toEqual([]);
+  });
+
+  test("the same page fetched twice is listed once", async () => {
+    const at = webOkLines.findIndex((l) =>
+      l.includes('"tool_use_id":"toolu_01DALPCGXXqmNx4hxKqbjCsS"'),
+    );
+    const again = [
+      ...webOkLines.slice(0, at + 1),
+      ...webOkLines.slice(at - 1, at + 1),
+      ...webOkLines.slice(at + 1),
+    ];
+    expect(await fetchedOf(again)).toEqual([WEB_OK_FETCHED]);
   });
 });
 

@@ -54,3 +54,19 @@ test('the string literal "import" is not an import, and a real side-effect impor
   expect(importSpecifiers('type O = "import"; const a = "x";')).toEqual([]);
   expect(importSpecifiers('import "./a.ts";')).toEqual(["./a.ts"]);
 });
+
+test("no outbound fetching: nothing in apps/api or packages/domain calls fetch, http or https", () => {
+  const network =
+    /\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|["'](?:node:)?https?["']|["']undici["']/;
+  const files = workspaceSourceFiles().filter((f) => {
+    const rel = relative(workspaceRoot, f).split("\\").join("/");
+    return (
+      rel.startsWith("apps/api/src/") || rel.startsWith("packages/domain/src/")
+    );
+  });
+  expect(files.length).toBeGreaterThan(10);
+  const calling = files
+    .filter((f) => network.test(read(f)))
+    .map((f) => relative(workspaceRoot, f));
+  expect(calling).toEqual([]);
+});

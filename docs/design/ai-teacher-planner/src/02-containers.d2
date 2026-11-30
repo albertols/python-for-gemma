@@ -23,10 +23,10 @@ mac: "Gemma's Mac (localhost only)" {
     shape: cylinder
   }
   exporters: "packages/exporters\nExcel fortnight, Teams text\nunreviewed AI items left out" {class: concept}
-  provider: "packages/ai\nAiProvider port, skill registry,\nstream parser" {class: ai}
+  provider: "packages/ai\nAiProvider port, skill registry,\nstream parser, source check" {class: ai}
   cli: "ClaudeCodeCliProvider (built)\nspawns claude -p, her own sign-in" {class: ai}
   fake: "FakeAiProvider\ntests and CI (built)" {class: ai}
-  skills: "Skill prompts\n.claude/skills/" {
+  skills: "Skill prompts\n.claude/skills/\none with web tools" {
     class: ai
     shape: page
   }

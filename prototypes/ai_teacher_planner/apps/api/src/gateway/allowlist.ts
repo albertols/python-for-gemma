@@ -6,6 +6,11 @@
  * `**` (any number of whole segments) and `{a,b,c}` (alternatives).
  */
 
+import type { Course } from "@planner/domain";
+
+const IAL_SPECIFICATION =
+  "ial/ial Specification & Textbook/IAL BUSINESS SPECIFICATION.pdf";
+
 export const ALLOWLIST: readonly string[] = [
   "*Secondary Calendar*.xlsx",
   "timetable.png",
@@ -13,11 +18,19 @@ export const ALLOWLIST: readonly string[] = [
   "{ial,ibdp,igcse}/1. Content/**/Planning/**",
   "{ial,ibdp,igcse}/1. Content/**/PP/**",
   "{ial,ibdp,igcse}/1. Content/**/Exam Practice/**",
-  "ial/ial Specification & Textbook/IAL BUSINESS SPECIFICATION.pdf",
+  IAL_SPECIFICATION,
   "ibdp/ibdp Textbook & Guide/Business Management Guide.pdf",
   "ibdp/ibdp Textbook & Guide/Business Management Syllabus.pdf",
   "igcse/igcse Textbook and Specification/IGCSE spec.pdf",
 ];
+
+/**
+ * Each board's specification, as its fixed entry of ALLOWLIST (contract correction 11).
+ * Only IAL in this version: extra time is spread for IAL courses only.
+ */
+export const SPEC_PDF: Partial<Record<Course["board"], string>> = {
+  IAL: IAL_SPECIFICATION,
+};
 
 /**
  * Folder names that are never allowed, whatever the patterns say. The

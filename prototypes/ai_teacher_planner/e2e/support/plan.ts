@@ -15,7 +15,12 @@ export const SEED_HEAD = "r:seed-first-plan";
 
 export async function resetTo(
   request: APIRequestContext,
-  state: "m2-no-positions" | "m2-planned" | "m2b-reports" | "m2c-extra-time",
+  state:
+    | "m2-no-positions"
+    | "m2-planned"
+    | "m2b-reports"
+    | "m2c-extra-time"
+    | "m2c-list-locked",
 ): Promise<void> {
   const res = await request.post("/api/test/reset", {
     headers: TEST,
