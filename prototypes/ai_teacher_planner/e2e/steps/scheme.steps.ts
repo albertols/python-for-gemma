@@ -427,3 +427,17 @@ Then(
     await expect(page.getByRole("row", { name: b, exact: true })).toBeVisible();
   },
 );
+
+When("I delete {string}", async ({ page }, title: string) => {
+  await page
+    .getByRole("button", { name: `Delete ${title}`, exact: true })
+    .click();
+});
+
+Then(
+  "{string} is not in the scheme and {string} is",
+  async ({ page }, gone: string, kept: string) => {
+    await expect(rowOf(page, kept)).toBeVisible();
+    await expect(rowOf(page, gone)).toHaveCount(0);
+  },
+);

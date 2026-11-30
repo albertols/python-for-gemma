@@ -268,8 +268,14 @@ function SchemeEditor({
   const items = draft?.items ?? (scheme.items as SowItem[]);
   const overrides = draft?.overrides ?? (scheme.overrides as GroupOverride[]);
   const dirty = draft !== null;
+  // Functional update: two edits in one handler (delete sets items, then
+  // overrides) must each build on the other's result, not on this render's.
   const edit = (patch: { items?: SowItem[]; overrides?: GroupOverride[] }) =>
-    setDraft({ items, overrides, ...patch });
+    setDraft((prev) => ({
+      items: prev?.items ?? (scheme.items as SowItem[]),
+      overrides: prev?.overrides ?? (scheme.overrides as GroupOverride[]),
+      ...patch,
+    }));
 
   const totals = useMemo(
     () => totalsPerGroup(withEdits(inputs, items, overrides), perFortnight),

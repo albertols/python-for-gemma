@@ -31,6 +31,13 @@ Feature: My assessment rule on screen
     And I press "Make it mine" for Report 4
     Then the scheme lists "Assessment for Report 4" as my assessment, and "Drafted from your rule" lists nothing for Report 4
 
+  Scenario: Deleting the assessment I made mine brings the drafts back
+    Given the course has an accepted plan and Year 13 report deadlines
+    When I open the scheme of work
+    And I press "Make it mine" for Report 4
+    And I delete "Assessment for Report 4" on the scheme and save
+    Then "Assessment for Report 4" is gone from the scheme, and "Drafted from your rule" lists it for 13 1, 13 3 and 13 5
+
   Scenario: A group with no position says what is missing
     Given Year 13 report deadlines, and only 13 1 has a position
     When I open the scheme of work

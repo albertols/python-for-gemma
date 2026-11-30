@@ -55,6 +55,15 @@ Feature: Scheme of work
     And I reload the scheme page
     Then "Prices" comes before the 12 mark assessment
 
+  Scenario: Deleting a chapter I just added removes it
+    Given the planner holds a planned scheme of work
+    When I add a chapter and a project
+    And I delete "New chapter"
+    Then "New chapter" is not in the scheme and "New project" is
+    When I save the scheme
+    And I reload the scheme page
+    Then "New chapter" is not in the scheme and "New project" is
+
   Scenario: A new chapter is marked as not linked to the specification
     Given the planner holds a planned scheme of work
     When I add a chapter and a project

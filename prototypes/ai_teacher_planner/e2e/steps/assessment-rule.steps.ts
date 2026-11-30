@@ -393,3 +393,31 @@ Then(
     ).toHaveCount(0);
   },
 );
+
+When(
+  "I delete {string} on the scheme and save",
+  async ({ page }, title: string) => {
+    await page
+      .getByRole("button", { name: `Delete ${title}`, exact: true })
+      .click();
+    await page.getByRole("button", { name: "Save scheme" }).click();
+    await expect(
+      page.getByRole("button", { name: "Save scheme" }),
+    ).toBeDisabled();
+  },
+);
+
+Then(
+  "{string} is gone from the scheme, and {string} lists it for 13 1, 13 3 and 13 5",
+  async ({ page }, title: string, _name: string) => {
+    await expect(
+      page
+        .getByRole("table", { name: "Scheme of work" })
+        .getByRole("row", { name: new RegExp(`^${title}\\b`) }),
+    ).toHaveCount(0);
+    const lines = draftBox(page, title).last().getByRole("listitem");
+    await expect(lines).toHaveCount(3);
+    for (const [n, group] of ["13 1", "13 3", "13 5"].entries())
+      await expect(lines.nth(n)).toContainText(new RegExp(`^${group} · `));
+  },
+);

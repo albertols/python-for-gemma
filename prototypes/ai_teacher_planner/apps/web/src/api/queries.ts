@@ -749,6 +749,8 @@ export function usePlanInputs(courseId: string, enabled: boolean) {
 export function invalidateScheme(qc: QueryClient, courseId: string) {
   void qc.invalidateQueries({ queryKey: ["scheme", courseId] });
   void qc.invalidateQueries({ queryKey: ["plan-inputs", courseId] });
+  // her own assessments decide which drafts the rule still makes
+  void qc.invalidateQueries({ queryKey: ["assessment-rule", courseId] });
   void qc.invalidateQueries({ queryKey: ["courses"] });
   void qc.invalidateQueries({ queryKey: ["audit"] });
   invalidateBoard(qc);
