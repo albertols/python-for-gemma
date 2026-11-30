@@ -573,6 +573,30 @@ describe("history and declared lessons", () => {
     expect(onDates(s, dates)).toEqual(onDates(prev, dates));
     expect(onDates(s, dates).length).toBeGreaterThan(0);
   });
+
+  test("with her position unknown, a frozen lesson on a slot that is now cover is taught under cover", () => {
+    // the shrunk counterexample of the history property (seed 1746771759): every
+    // chapter emptied, so her position c1#1 is unknown, and today's slot is cover
+    const key = "13 5|2026-11-10|2";
+    const w = later("2026-11-10");
+    w.items = w.items.map((i) =>
+      ["c1", "c2", "c3", "c4"].includes(i.id) ? { ...i, lessons: 0 } : i,
+    );
+    w.slots = w.slots.map((s) =>
+      s.key === key ? { ...s, status: "cover" } : s,
+    );
+    const s = sequence(w);
+    expect(s.conflicts).toContainEqual({
+      kind: "position-unknown",
+      groupId: "13 5",
+      lessonId: "c1#1",
+    });
+    const was = first.placements.find((p) => p.slotKey === key);
+    expect(was).toMatchObject({ lessonId: "c1#1", viaCover: false });
+    expect(s.placements.filter((p) => p.slotKey === key)).toEqual([
+      { ...was, viaCover: true },
+    ]);
+  });
 });
 
 describe("assessments in the freeze horizon", () => {

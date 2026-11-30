@@ -250,13 +250,20 @@ function prepareGroup(
     log: inputs.log,
     editedSlots: new Set(inputs.flexEdits.map((e) => e.slotKey)),
   });
+  const usableByKey = new Map(usable.map((s) => [s.key, s]));
+  // A frozen lesson on a slot that is now a cover slot is taught under cover.
+  const underCover = (f: Placement): Placement => {
+    const slot = f.slotKey === null ? undefined : usableByKey.get(f.slotKey);
+    return slot ? { ...f, viaCover: slot.status === "cover" } : f;
+  };
   if (declared === null) {
     // Nothing new is planned, but nothing is lost either: her history, the
-    // declared lessons and everything frozen stay exactly as in the previous plan.
+    // declared lessons and everything frozen stay as in the previous plan
+    // (a frozen lesson whose slot is now cover is taught under cover).
     out.placements.push(
       ...carried.history,
       ...carried.declaredKept,
-      ...carried.frozen,
+      ...carried.frozen.map(underCover),
     );
     out.assessments.push(...carried.frozenAssessments);
     out.conflicts.push({
@@ -267,7 +274,6 @@ function prepareGroup(
     return out;
   }
   const doneItems = new Set(position?.doneItemIds ?? []);
-  const usableByKey = new Map(usable.map((s) => [s.key, s]));
   const reserved = new Set<SlotKey>();
   const wholeReserved = new Set<SlotKey>();
 
@@ -380,8 +386,7 @@ function prepareGroup(
   const frozenAt = new Map<LessonId, SlotKey>();
   for (const f of carried.frozen) {
     if (f.slotKey !== null && released.has(f.slotKey)) continue;
-    const slot = f.slotKey === null ? undefined : usableByKey.get(f.slotKey);
-    out.placements.push(slot ? { ...f, viaCover: slot.status === "cover" } : f);
+    out.placements.push(underCover(f));
     if (f.slotKey !== null) {
       reserved.add(f.slotKey);
       frozenAt.set(f.lessonId, f.slotKey);
