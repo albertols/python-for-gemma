@@ -9,12 +9,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { CatchUpOptionData } from "../../api/queries.ts";
-import {
-  catchUpOutcome,
-  levelSentence,
-  OptionCard,
-  shortSentence,
-} from "./CatchUpOptions.tsx";
+import { levelSentence, OptionCard, shortSentence } from "./CatchUpOptions.tsx";
 
 /** 13 3's options before a1 in shortWorld after it loses 17 November, period 5, as the options route sends them. */
 function options(): CatchUpOptionData[] {
@@ -92,13 +87,4 @@ test("an option with nothing to change says Nothing to do and why, and has no Pr
   expect(html).toContain("Nothing to do.");
   expect(html).toContain(wait.detail);
   expect(html).not.toContain("Preview");
-});
-
-test("after a store: applied says the plan is updated; deciding later says the choice is stored and no plan changed", () => {
-  expect(catchUpOutcome("apply", { accepted: [{} as never] })).toBe(
-    "The plan is updated.",
-  );
-  expect(catchUpOutcome("record-only", { accepted: [] })).toBe(
-    "Your choice is stored. No plan is changed yet: the plan shows as out of date until you accept a new one.",
-  );
 });

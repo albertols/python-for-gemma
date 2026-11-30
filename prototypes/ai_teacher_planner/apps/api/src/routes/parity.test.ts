@@ -132,7 +132,12 @@ test("no plan yet: no reports", async () => {
   const app = await planner("m2-no-positions");
   const res = await get(app, `/api/parity/${COURSE}`);
   expect(res.status).toBe(200);
-  expect(res.body).toEqual({ revisionId: null, upToDate: false, reports: [] });
+  expect(res.body).toEqual({
+    revisionId: null,
+    upToDate: false,
+    reports: [],
+    positions: [],
+  });
 });
 
 test("an unknown course is 404", async () => {
@@ -334,4 +339,66 @@ test("m3-short: 13 3's lesson on 26 November, period 3, lost and applied, takes 
   const res = await get(app, `/api/parity/${COURSE}`);
   for (const c of res.body.reports[0].checkpoints)
     expect(Object.values(c.lessonsShort).flat()).toEqual([]);
+});
+
+// ---- Task 3.9 fix round 1: where each group is, on the up-to-date plan ----
+
+test("each group's place today: its next lesson on the plan made today, with its title, and the lessons delivered", async () => {
+  const app = await planner("m2-planned");
+  const res = await get(app, `/api/parity/${COURSE}`);
+  expect(res.body.positions).toEqual([
+    {
+      groupId: "13 1",
+      nextLessonId: "ch3#2",
+      itemTitle: "Markets",
+      lessonName: "Markets 2 of 4",
+      slotKey: "13 1|2026-11-20|6",
+      delivered: 8,
+    },
+    {
+      groupId: "13 3",
+      nextLessonId: "ch3#3",
+      itemTitle: "Markets",
+      lessonName: "Markets 3 of 4",
+      slotKey: "13 3|2026-11-24|5",
+      delivered: 9,
+    },
+    {
+      groupId: "13 5",
+      nextLessonId: "ch3#3",
+      itemTitle: "Markets",
+      lessonName: "Markets 3 of 4",
+      slotKey: "13 5|2026-11-24|2",
+      delivered: 9,
+    },
+  ]);
+});
+
+test("a lesson cancelled and not yet re-planned is never named as next: the place comes from the plan made today", async () => {
+  const app = await planner("m2-planned");
+  const saved = await send(app, "POST", "/api/disruptions", {
+    scope: "groups",
+    groupIds: ["13 3"],
+    from: "2026-11-24",
+    to: "2026-11-24",
+    periods: [5],
+    reason: "Trip",
+  });
+  expect(saved.status).toBe(201);
+  // the head still holds 13 3's lesson on that slot
+  const status = (await get(app, `/api/plans/${COURSE}`)).body;
+  expect(status.stranded.map((p: Json) => p.slotKey)).toContain(
+    "13 3|2026-11-24|5",
+  );
+  const res = await get(app, `/api/parity/${COURSE}`);
+  expect(res.body.upToDate).toBe(false);
+  const p13_3 = res.body.positions.find((p: Json) => p.groupId === "13 3");
+  expect(p13_3.nextLessonId).toBe("ch3#3");
+  expect(p13_3.slotKey).not.toBe("13 3|2026-11-24|5");
+  expect(p13_3.slotKey > "13 3|2026-11-24|5").toBe(true);
+});
+
+test("no plan: no positions", async () => {
+  const app = await planner("m2-no-positions");
+  expect((await get(app, `/api/parity/${COURSE}`)).body.positions).toEqual([]);
 });

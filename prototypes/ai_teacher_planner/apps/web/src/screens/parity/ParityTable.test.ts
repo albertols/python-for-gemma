@@ -9,7 +9,7 @@ import { SEED_TIMETABLE, shortWorld, withDisruptions } from "@planner/fixtures";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { COVER_WORK, nextLessons, TeacherLedMissed } from "./ParityScreen.tsx";
+import { COVER_WORK, TeacherLedMissed, WhereToday } from "./ParityScreen.tsx";
 import {
   gapSentence,
   jitterSentence,
@@ -45,6 +45,7 @@ function shortReport(): ParityReport {
 const text = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -70,8 +71,9 @@ test("the jitter line, verbatim for one lesson", () => {
   );
 });
 
-test("the gap today, and when it is more than the timetable explains", () => {
-  expect(gapSentence(null)).toBe("Every group has taught as many lessons.");
+test("the gap today is named only when it is more than the timetable explains (spec 10.7)", () => {
+  const within = "The groups are within the timetable's normal difference.";
+  expect(gapSentence(null)).toBe(within);
   expect(
     gapSentence({
       ahead: "13 3",
@@ -79,7 +81,7 @@ test("the gap today, and when it is more than the timetable explains", () => {
       lessons: 1,
       beyondJitter: false,
     }),
-  ).toBe("13 3 is 1 lesson ahead of 13 1.");
+  ).toBe(within);
   expect(
     gapSentence({
       ahead: "13 5",
@@ -140,51 +142,41 @@ test("teacher-led lessons missed, per group and unit, with the cover-work senten
   expect(none).not.toContain(COVER_WORK);
 });
 
-test("each group's next lesson from today on, never a spare lesson or a past one", () => {
-  const next = nextLessons(
-    [
-      {
-        groupId: "13 1",
-        lessonId: "ch1#1",
-        slotKey: "13 1|2026-11-19|2",
-        state: "planned",
-        mergedInto: null,
-      },
-      {
-        groupId: "13 1",
-        lessonId: "flex:13 1:cp:a1#1",
-        slotKey: "13 1|2026-11-20|1",
-        state: "planned",
-        mergedInto: null,
-      },
-      {
-        groupId: "13 1",
-        lessonId: "ch1#3",
-        slotKey: "13 1|2026-11-23|5",
-        state: "planned",
-        mergedInto: null,
-      },
-      {
-        groupId: "13 1",
-        lessonId: "ch1#2",
-        slotKey: "13 1|2026-11-23|2",
-        state: "planned",
-        mergedInto: null,
-      },
-      {
-        groupId: "13 3",
-        lessonId: "ch1#2",
-        slotKey: null,
-        state: "planned",
-        mergedInto: null,
-      },
-    ],
-    ["13 1", "13 3"],
-    "2026-11-20",
+test("where each group is today: its next lesson on the up-to-date plan and the lessons delivered, or that none is left", () => {
+  const html = renderToStaticMarkup(
+    createElement(WhereToday, {
+      positions: [
+        {
+          groupId: "13 1",
+          nextLessonId: "ch3#2",
+          itemTitle: "Markets",
+          lessonName: "Markets 2 of 4",
+          slotKey: "13 1|2026-11-20|6",
+          delivered: 8,
+        },
+        {
+          groupId: "13 3",
+          nextLessonId: null,
+          itemTitle: null,
+          lessonName: null,
+          slotKey: null,
+          delivered: 17,
+        },
+      ],
+      gap: null,
+      jitter: 1,
+    }),
   );
-  expect(next.get("13 1")).toEqual({
-    lessonId: "ch1#2",
-    slotKey: "13 1|2026-11-23|2",
-  });
-  expect(next.has("13 3")).toBe(false);
+  expect(text(html)).toContain(
+    "13 1: 8 lessons delivered; next is Markets 2 of 4, Friday 20 November, period 6",
+  );
+  expect(text(html)).toContain(
+    "13 3: 17 lessons delivered; no lesson left to teach in the plan",
+  );
+  expect(text(html)).toContain(
+    "The groups are within the timetable's normal difference.",
+  );
+  expect(text(html)).toContain(
+    "These groups are normally up to 1 lesson apart during a fortnight, because of the timetable",
+  );
 });

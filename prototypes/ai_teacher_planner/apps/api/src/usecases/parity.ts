@@ -3,11 +3,20 @@ import {
   type CourseId,
   type CurriculumPack,
   catchUpOptions,
+  delivered,
+  expandLessons,
   freshOnHead,
   type IsoDate,
+  type LessonId,
+  lessonsFor,
   type ParityReport,
+  type PlanInputs,
+  type PlanSnapshot,
   parity,
+  parseLessonId,
+  type SlotKey,
   type SowItem,
+  slotDate,
   type TimetableVersion,
   versionOn,
 } from "@planner/domain";
@@ -32,6 +41,97 @@ export interface ParityView {
   upToDate: boolean;
   /** One per pace set of two or more groups. */
   reports: ParityReport[];
+  /** Where each group of those reports is today, on the same plan, in group order. */
+  positions: GroupPosition[];
+}
+
+/** Where a group is today on the plan parity counts on (made today on top of the head). */
+export interface GroupPosition {
+  groupId: string;
+  /** Its next lesson from today on (a lesson or an extra, never a spare lesson); null when none is left. */
+  nextLessonId: LessonId | null;
+  /** That lesson's item, as her scheme names it. */
+  itemTitle: string | null;
+  /** "Markets 3 of 4", or "Markets — extra lesson 1". */
+  lessonName: string | null;
+  slotKey: SlotKey | null;
+  /** The course's lessons it has delivered (taught, assumed, cover, homework, declared), as the gap counts them. */
+  delivered: number;
+}
+
+const periodOf = (key: SlotKey) => Number(key.split("|")[2] ?? 0);
+
+/**
+ * Each group's next lesson and delivered count on `fresh`, the plan made
+ * today: a lesson cancelled and not yet re-planned is never named, because
+ * the fresh plan has already moved it.
+ */
+export function positionsOn(
+  fresh: PlanSnapshot,
+  inputs: PlanInputs,
+  groupIds: readonly string[],
+  today: IsoDate,
+): GroupPosition[] {
+  const items = new Map(inputs.items.map((i) => [i.id, i]));
+  // the course's lessons for a group's track, counted as `parity`'s gap counts them
+  const courseOf = (groupId: string) =>
+    new Set(
+      expandLessons(
+        inputs.items,
+        [],
+        "",
+        inputs.groups.find((g) => g.id === groupId)?.track ?? "core",
+      ).map((l) => l.id),
+    );
+  const ahead = fresh.placements
+    .filter(
+      (p): p is typeof p & { slotKey: SlotKey } =>
+        p.slotKey !== null &&
+        p.state === "planned" &&
+        p.mergedInto === null &&
+        slotDate(p.slotKey) >= today &&
+        ["lesson", "extra"].includes(parseLessonId(p.lessonId).kind),
+    )
+    .sort(
+      (a, b) =>
+        slotDate(a.slotKey).localeCompare(slotDate(b.slotKey)) ||
+        periodOf(a.slotKey) - periodOf(b.slotKey),
+    );
+  return [...groupIds].sort().map((groupId) => {
+    const course = courseOf(groupId);
+    const done = [...delivered(fresh, groupId)].filter((id) =>
+      course.has(id),
+    ).length;
+    const next = ahead.find((p) => p.groupId === groupId);
+    if (!next)
+      return {
+        groupId,
+        nextLessonId: null,
+        itemTitle: null,
+        lessonName: null,
+        slotKey: null,
+        delivered: done,
+      };
+    const id = parseLessonId(next.lessonId);
+    const item =
+      id.kind === "lesson" || id.kind === "extra"
+        ? items.get(id.itemId)
+        : undefined;
+    const lessonName =
+      item === undefined || (id.kind !== "lesson" && id.kind !== "extra")
+        ? null
+        : id.kind === "extra"
+          ? `${item.title} — extra lesson ${id.n}`
+          : `${item.title} ${id.n} of ${lessonsFor(item, inputs.overrides, groupId)}`;
+    return {
+      groupId,
+      nextLessonId: next.lessonId,
+      itemTitle: item?.title ?? null,
+      lessonName,
+      slotKey: next.slotKey,
+      delivered: done,
+    };
+  });
 }
 
 /** Said for a scheme item that links no chapter of the locked pack. */
@@ -84,19 +184,31 @@ export function parityFor(
   const head = repos.plans.head(courseId);
   const pack = packs.locked(courseId);
   if (!head || pack === null)
-    return { revisionId: head?.id ?? null, upToDate: false, reports: [] };
+    return {
+      revisionId: head?.id ?? null,
+      upToDate: false,
+      reports: [],
+      positions: [],
+    };
   const inputs = loadPlanInputs(repos, packs, courseId, today);
   const fresh = freshOnHead(inputs, head.snapshot);
   const timetable = timetableOn(repos, today);
+  const reports = parity({
+    snapshot: fresh,
+    inputs,
+    timetable,
+    unitOf: unitsOf(pack, inputs.items),
+  });
   return {
     revisionId: head.id,
     upToDate: upToDateWith(inputs, head.snapshot, fresh),
-    reports: parity({
-      snapshot: fresh,
+    reports,
+    positions: positionsOn(
+      fresh,
       inputs,
-      timetable,
-      unitOf: unitsOf(pack, inputs.items),
-    }),
+      reports.flatMap((r) => r.groupIds),
+      today,
+    ),
   };
 }
 

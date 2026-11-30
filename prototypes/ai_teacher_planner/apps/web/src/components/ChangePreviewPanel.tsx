@@ -148,6 +148,7 @@ export function ChangeFlowView({
   titleOf,
   disabled = false,
   idle,
+  decideLater = true,
 }: {
   flow: ChangeFlow;
   onCancel: () => void;
@@ -155,6 +156,8 @@ export function ChangeFlowView({
   disabled?: boolean;
   /** Said while there is no change yet. */
   idle: string;
+  /** False where the change is itself the decision (a catch-up option): no "Record, decide later". */
+  decideLater?: boolean;
 }) {
   const shown = flow.shown;
   return (
@@ -173,6 +176,7 @@ export function ChangeFlowView({
           onRecompute={flow.recompute}
           onApply={() => flow.store("apply")}
           onRecordOnly={() => flow.store("record-only")}
+          decideLater={decideLater}
           onCancel={onCancel}
         />
       ) : flow.error ? (
@@ -220,7 +224,8 @@ function correctionSentence(c: CorrectionEntry): string {
 }
 
 /**
- * What a change would do, before anything is stored, and the three ways out:
+ * What a change would do, before anything is stored, and the three ways out
+ * (two where the change is itself the decision, `decideLater` false):
  * "Record and apply" (the fact or decision, and every proposal shown here),
  * "Record, decide later" (the fact or decision only: the lessons it hits wait,
  * marked "Needs a decision") and "Cancel" (nothing). It shows, in this order,
@@ -241,6 +246,7 @@ export function ChangePreviewPanel({
   stale = false,
   error = null,
   onRecompute,
+  decideLater = true,
 }: {
   preview: ChangePreviewData;
   onApply: () => void;
@@ -259,6 +265,8 @@ export function ChangePreviewPanel({
   /** Why the store was refused, other than staleness. */
   error?: string | null;
   onRecompute?: () => void;
+  /** False where the change is itself the decision (a catch-up option): only "Record and apply" and "Cancel". */
+  decideLater?: boolean;
 }) {
   const ids = useId();
   const planIds = preview.proposals.map((p) => p.planId);
@@ -375,13 +383,15 @@ export function ChangePreviewPanel({
         >
           Record and apply
         </Button>
-        <Button
-          type="button"
-          disabled={off || disabled || stale}
-          onClick={onRecordOnly}
-        >
-          Record, decide later
-        </Button>
+        {decideLater ? (
+          <Button
+            type="button"
+            disabled={off || disabled || stale}
+            onClick={onRecordOnly}
+          >
+            Record, decide later
+          </Button>
+        ) : null}
         <Button type="button" disabled={saving} onClick={onCancel}>
           Cancel
         </Button>

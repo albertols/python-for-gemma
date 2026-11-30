@@ -8,22 +8,28 @@ export function slackWords(slack: number): string {
   return slack > 0 ? `${slack} spare` : `${-slack} short`;
 }
 
-const lessons = (n: number) => (n === 1 ? "1 lesson" : `${n} lessons`);
+/** "1 lesson", "3 lessons". */
+export const lessonsWord = (n: number) =>
+  n === 1 ? "1 lesson" : `${n} lessons`;
+
+/** Said when no group is further apart than the timetable alone puts them. */
+export const WITHIN_JITTER =
+  "The groups are within the timetable's normal difference.";
 
 /** The line that explains jitter: how far apart the timetable alone puts these groups. */
 export function jitterSentence(jitter: number): string {
   return jitter === 0
     ? "These groups normally stay level during a fortnight, because of the timetable"
-    : `These groups are normally up to ${lessons(jitter)} apart during a fortnight, because of the timetable`;
+    : `These groups are normally up to ${lessonsWord(jitter)} apart during a fortnight, because of the timetable`;
 }
 
-/** The gap today in lessons, and whether it is more than the timetable explains. */
+/**
+ * The gap today, named only when it is more than the timetable explains
+ * (spec 10.7: a day-to-day gap inside the jitter is noise).
+ */
 export function gapSentence(gap: ParityReport["gapToday"]): string {
-  if (gap === null) return "Every group has taught as many lessons.";
-  const said = `${gap.ahead} is ${lessons(gap.lessons)} ahead of ${gap.behind}.`;
-  return gap.beyondJitter
-    ? `${said} That is more than the timetable explains.`
-    : said;
+  if (gap === null || !gap.beyondJitter) return WITHIN_JITTER;
+  return `${gap.ahead} is ${lessonsWord(gap.lessons)} ahead of ${gap.behind}. That is more than the timetable explains.`;
 }
 
 /** "12 mark" and "Friday 11 December 2026". */

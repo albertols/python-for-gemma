@@ -18,6 +18,8 @@ const CH3_TEST = "12 mark";
 const CH2_TEST = "20 mark";
 const JITTER =
   "These groups are normally up to 1 lesson apart during a fortnight, because of the timetable";
+const WITHIN_JITTER =
+  "The groups are within the timetable's normal difference.";
 /** The words a slack cell starts with. */
 const IN_WORDS = /^(level|\d+ spare|\d+ short)/;
 
@@ -139,7 +141,15 @@ Then(
       await expect(
         today.getByRole("listitem").filter({ hasText: groupId }),
       ).toHaveCount(1);
-    await expect(today).toContainText("13 3 is 1 lesson ahead of 13 1.");
+    // measured on m2-planned: each group's next lesson on the plan made today
+    await expect(today.getByRole("listitem")).toHaveText([
+      "13 1: 8 lessons delivered; next is Markets 2 of 4, Friday 20 November, period 6",
+      "13 3: 9 lessons delivered; next is Markets 3 of 4, Tuesday 24 November, period 5",
+      "13 5: 9 lessons delivered; next is Markets 3 of 4, Tuesday 24 November, period 2",
+    ]);
+    // 13 3 is one lesson on: within the jitter, so the gap is not named (spec 10.7)
+    await expect(today).toContainText(WITHIN_JITTER);
+    await expect(today).not.toContainText("ahead of");
     await expect(today).toContainText(JITTER);
     await expect(
       page.getByRole("region", { name: "Teacher-led lessons missed" }),
@@ -193,6 +203,14 @@ Then("I see the change for 13 3 only", async ({ page }) => {
   await expect(
     options.getByRole("region", { name: "Lessons hit" }),
   ).toContainText("No lesson in your plans is hit.");
+  // choosing the option is the decision: record and apply, or cancel
+  await expect(
+    options.getByRole("button", { name: "Record and apply" }),
+  ).toBeVisible();
+  await expect(options.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect(
+    options.getByRole("button", { name: "Record, decide later" }),
+  ).toHaveCount(0);
   // nothing is stored yet
   await expect(cell(page, CH3_TEST, "13 3")).toHaveText(/^1 short/);
 });
@@ -211,6 +229,39 @@ Then("13 3 is level at that checkpoint", async ({ page }) => {
   await expect(optionsOf(page, "13 3", CH3_TEST)).toHaveCount(0);
   await expect(table(page).getByRole("button")).toHaveCount(0);
 });
+
+Given(
+  "13 3's lesson on Tuesday 24 November, period 5 was cancelled and I decided later",
+  async ({ request }) => {
+    await resetTo(request, "m2-planned");
+    const res = await request.post("/api/disruptions", {
+      data: {
+        scope: "groups",
+        groupIds: ["13 3"],
+        from: "2026-11-24",
+        to: "2026-11-24",
+        periods: [5],
+        reason: "Trip",
+      },
+    });
+    expect(res.ok()).toBe(true);
+  },
+);
+
+Then(
+  "13 3's next lesson is the one the plan made today gives, not the cancelled one",
+  async ({ page }) => {
+    await expect(
+      page.getByText("This counts the lessons you have not yet re-planned"),
+    ).toBeVisible();
+    const line = page
+      .getByRole("region", { name: "Where each group is today" })
+      .getByRole("listitem")
+      .filter({ hasText: /^13 3:/ });
+    await expect(line).toContainText("next is Markets 3 of 4");
+    await expect(line).not.toContainText("Tuesday 24 November, period 5");
+  },
+);
 
 Then("I am told there is no plan to compare yet", async ({ page }) => {
   await expect(

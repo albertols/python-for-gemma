@@ -25,6 +25,12 @@ Feature: Parity
     Then 13 3 is level at that checkpoint
     And the page has no serious accessibility violations
 
+  Scenario: A lesson waiting for a decision is never named as next
+    Given 13 3's lesson on Tuesday 24 November, period 5 was cancelled and I decided later
+    When I open parity for the Year 13 course
+    Then 13 3's next lesson is the one the plan made today gives, not the cancelled one
+    And the page has no serious accessibility violations
+
   Scenario: No plan yet
     Given the course has a locked pack and a scheme but no positions
     When I open parity for the Year 13 course from its address

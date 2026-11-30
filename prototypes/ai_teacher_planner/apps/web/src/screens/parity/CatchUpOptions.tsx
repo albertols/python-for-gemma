@@ -13,14 +13,13 @@ import {
 import { Button } from "../../components/ui/button.tsx";
 import { Loading } from "../../components/ui/states.tsx";
 import { fullDayWithYear } from "../../lib/dates.ts";
-
-const lessons = (n: number) => (n === 1 ? "1 lesson" : `${n} lessons`);
+import { lessonsWord } from "./ParityTable.tsx";
 
 /** "1 lesson short now, 0 with this option"; for an option that changes nothing, only the first half. */
 export function shortSentence(
   o: Pick<CatchUpOptionData, "change" | "shortBefore" | "shortAfter">,
 ): string {
-  const now = `${lessons(o.shortBefore)} short now`;
+  const now = `${lessonsWord(o.shortBefore)} short now`;
   return o.change === null ? now : `${now}, ${o.shortAfter} with this option`;
 }
 
@@ -31,19 +30,6 @@ export function levelSentence(
   return o.levelAgainOn === null
     ? null
     : `Level again on ${fullDayWithYear(o.levelAgainOn)}`;
-}
-
-/**
- * What storing an option did. Deciding later stores her choice without a new
- * plan: no lesson waits for a decision, so the lost-lesson sentence does not fit.
- */
-export function catchUpOutcome(
-  mode: "apply" | "record-only",
-  result: Parameters<typeof outcomeSentence>[1],
-): string {
-  return mode === "record-only"
-    ? "Your choice is stored. No plan is changed yet: the plan shows as out of date until you accept a new one."
-    : outcomeSentence(mode, result);
 }
 
 /** One option: what it changes, the lessons short before and after, and its Preview (or why there is nothing to do). */
@@ -96,8 +82,9 @@ export function OptionCard({
 /**
  * The catch-up options for one group before one checkpoint, in the planner's
  * order (condense, homework, hold the others, use a buffer, wait). Preview
- * opens the change preview, where she records and applies it, decides later
- * or cancels; nothing is stored before. A refusal because the plan changed
+ * opens the change preview, where she records and applies it or cancels:
+ * choosing an option is the decision, so there is no "decide later". Nothing
+ * is stored before. A refusal because the plan changed
  * meanwhile offers the new preview.
  */
 export function CatchUpOptions({
@@ -129,7 +116,7 @@ export function CatchUpOptions({
   const flow = useChangeFlow(
     (option?.change ?? null) as ChangeBody | null,
     (mode, result) =>
-      onStored(`${option?.title ?? "Done"}: ${catchUpOutcome(mode, result)}`),
+      onStored(`${option?.title ?? "Done"}: ${outcomeSentence(mode, result)}`),
   );
   // opened for another cell: start again at the top of its options
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the cell changes
@@ -188,6 +175,7 @@ export function CatchUpOptions({
                 <div className="mt-3 border-t border-border pt-3">
                   <ChangeFlowView
                     flow={flow}
+                    decideLater={false}
                     idle="Choose an option to preview."
                     titleOf={() => courseTitle}
                     onCancel={closePreview}

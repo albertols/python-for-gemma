@@ -1432,6 +1432,19 @@ export interface ParityData {
   upToDate: boolean;
   /** One per set of groups that share a plan; empty with a plan when only one group follows it. */
   reports: ParityReport[];
+  /** Where each group of the reports is today, on the same up-to-date plan. */
+  positions: GroupPositionData[];
+}
+
+/** One group's place today: its next lesson (never one waiting to be re-planned) and the lessons delivered. */
+export interface GroupPositionData {
+  groupId: string;
+  nextLessonId: string | null;
+  itemTitle: string | null;
+  /** "Markets 3 of 4". */
+  lessonName: string | null;
+  slotKey: string | null;
+  delivered: number;
 }
 
 /** A catch-up option with its proposal and the key the apply sends back. */

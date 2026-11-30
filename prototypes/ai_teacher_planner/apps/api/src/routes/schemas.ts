@@ -297,6 +297,21 @@ export const parityView = z.object({
       "A ParityReport (packages/domain parity.ts): slack and lessons short before each checkpoint, jitter, the gap today and teacher-led lessons missed per unit",
     ),
   ),
+  positions: z
+    .array(
+      z.object({
+        groupId: z.string(),
+        nextLessonId: z.string().nullable(),
+        itemTitle: z.string().nullable(),
+        lessonName: z.string().nullable(),
+        slotKey: z.string().nullable(),
+        delivered: z.number().int().nonnegative(),
+      }),
+    )
+    .openapi({
+      description:
+        "Where each group of the reports is today, on the same plan: its next lesson from today on (never a spare lesson, never one on a slot that is gone) and the course's lessons it has delivered",
+    }),
 });
 
 /** GET /api/parity/{courseId}/options: one group's catch-up options at one checkpoint. */

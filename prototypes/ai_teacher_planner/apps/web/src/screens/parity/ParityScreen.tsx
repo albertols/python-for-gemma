@@ -1,21 +1,12 @@
-import {
-  type LessonId,
-  type ParityReport,
-  type Placement,
-  parseLessonId,
-  type SlotKey,
-} from "@planner/domain";
+import type { ParityReport } from "@planner/domain";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
+  type GroupPositionData,
   type ParityData,
-  useConfig,
   useCourses,
   useParity,
-  usePlanStatuses,
-  useScheme,
 } from "../../api/queries.ts";
-import { type LessonNames, namesFrom } from "../../components/ProposalDiff.tsx";
 import {
   EmptyState,
   ErrorState,
@@ -26,6 +17,7 @@ import { CatchUpOptions } from "./CatchUpOptions.tsx";
 import {
   gapSentence,
   jitterSentence,
+  lessonsWord,
   type OpenCell,
   ParityTable,
 } from "./ParityTable.tsx";
@@ -34,41 +26,13 @@ export const NOT_REPLANNED =
   "This counts the lessons you have not yet re-planned";
 export const COVER_WORK = "The class covered these with cover work.";
 
-/** What a placement needs to say which lesson comes next (the API's placements, or the engine's). */
-type PlannedLesson = Pick<
-  Placement,
-  "groupId" | "lessonId" | "slotKey" | "state" | "mergedInto"
->;
-
-const slotDate = (key: SlotKey) => key.split("|")[1] ?? "";
-const slotPeriod = (key: SlotKey) => Number(key.split("|")[2] ?? 0);
-
-/** Each group's next lesson in the plan, from today on: a lesson or an extra, never a spare lesson. */
-export function nextLessons(
-  placements: readonly PlannedLesson[],
-  groupIds: readonly string[],
-  today: string,
-): Map<string, { lessonId: LessonId; slotKey: SlotKey }> {
-  const out = new Map<string, { lessonId: LessonId; slotKey: SlotKey }>();
-  const ahead = placements
-    .filter(
-      (p): p is PlannedLesson & { slotKey: SlotKey } =>
-        p.slotKey !== null &&
-        p.state === "planned" &&
-        p.mergedInto === null &&
-        slotDate(p.slotKey) >= today &&
-        ["lesson", "extra"].includes(parseLessonId(p.lessonId).kind),
-    )
-    .sort(
-      (a, b) =>
-        slotDate(a.slotKey).localeCompare(slotDate(b.slotKey)) ||
-        slotPeriod(a.slotKey) - slotPeriod(b.slotKey),
-    );
-  for (const g of groupIds) {
-    const next = ahead.find((p) => p.groupId === g);
-    if (next) out.set(g, { lessonId: next.lessonId, slotKey: next.slotKey });
-  }
-  return out;
+/** "13 1: 8 lessons delivered; next is Markets 2 of 4, Friday 20 November, period 6". */
+function positionSentence(p: GroupPositionData): string {
+  const done = `${p.groupId}: ${lessonsWord(p.delivered)} delivered`;
+  if (p.slotKey === null || p.nextLessonId === null)
+    return `${done}; no lesson left to teach in the plan`;
+  const [, date = "", period = ""] = p.slotKey.split("|");
+  return `${done}; next is ${p.lessonName ?? p.itemTitle ?? p.nextLessonId}, ${fullDay(date)}, period ${period}`;
 }
 
 /** "13 1, 13 3 and 13 5". */
@@ -77,36 +41,31 @@ const listed = (ids: readonly string[]) =>
     ? (ids[0] ?? "")
     : `${ids.slice(0, -1).join(", ")} and ${ids[ids.length - 1]}`;
 
-/** Where each group is today, the gap in lessons, and the line that explains jitter. */
-function Today({
-  report,
-  placements,
-  names,
-  today,
+/**
+ * Where each group is today on the plan parity counts on (made today on top
+ * of the head, so a lesson waiting to be re-planned is never named), the gap
+ * only when it is more than the timetable explains, and the jitter line. It
+ * comes in the same answer as the table, so it is never shown half-loaded.
+ */
+export function WhereToday({
+  positions,
+  gap,
+  jitter,
 }: {
-  report: ParityReport;
-  placements: readonly PlannedLesson[];
-  names: LessonNames;
-  today: string;
+  positions: readonly GroupPositionData[];
+  gap: ParityReport["gapToday"];
+  jitter: number;
 }) {
-  const next = nextLessons(placements, report.groupIds, today);
   return (
     <section aria-label="Where each group is today" className="space-y-2">
       <h3 className="text-lg font-semibold">Where each group is today</h3>
       <ul className="list-disc pl-5">
-        {report.groupIds.map((g) => {
-          const n = next.get(g);
-          return (
-            <li key={g}>
-              {n
-                ? `${g}: next is ${names.lesson(g, n.lessonId)}, ${fullDay(slotDate(n.slotKey))}, period ${slotPeriod(n.slotKey)}`
-                : `${g}: no lesson left to teach in the plan`}
-            </li>
-          );
-        })}
+        {positions.map((p) => (
+          <li key={p.groupId}>{positionSentence(p)}</li>
+        ))}
       </ul>
-      <p className="font-medium">{gapSentence(report.gapToday)}</p>
-      <p className="text-muted-foreground">{jitterSentence(report.jitter)}.</p>
+      <p className="font-medium">{gapSentence(gap)}</p>
+      <p className="text-muted-foreground">{jitterSentence(jitter)}.</p>
     </section>
   );
 }
@@ -127,7 +86,7 @@ export function TeacherLedMissed({
           <ul className="list-disc pl-5">
             {missed.map((m) => (
               <li key={`${m.groupId}|${m.unit}`}>
-                {`${m.groupId}, ${m.unit}: ${m.lessons === 1 ? "1 lesson" : `${m.lessons} lessons`}`}
+                {`${m.groupId}, ${m.unit}: ${lessonsWord(m.lessons)}`}
               </li>
             ))}
           </ul>
@@ -147,15 +106,6 @@ function Reports({
   courseTitle: string;
   data: ParityData;
 }) {
-  const config = useConfig();
-  const [status] = usePlanStatuses([courseId]);
-  const scheme = useScheme(courseId, true);
-  const names = namesFrom(
-    scheme.data?.items ?? [],
-    scheme.data?.overrides ?? [],
-  );
-  const placements = status?.data?.head?.snapshot.placements ?? [];
-  const today = config.data?.today ?? "";
   const [open, setOpen] = useState<OpenCell | null>(null);
   const [done, setDone] = useState("");
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -201,11 +151,12 @@ function Reports({
             className="space-y-6"
           >
             <h2 className="text-xl font-semibold">{listed(report.groupIds)}</h2>
-            <Today
-              report={report}
-              placements={placements}
-              names={names}
-              today={today}
+            <WhereToday
+              positions={data.positions.filter((p) =>
+                report.groupIds.includes(p.groupId),
+              )}
+              gap={report.gapToday}
+              jitter={report.jitter}
             />
             <ParityTable
               report={report}

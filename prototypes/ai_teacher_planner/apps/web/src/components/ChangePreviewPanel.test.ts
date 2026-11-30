@@ -171,7 +171,7 @@ const flowOf = (over: Partial<ChangeFlow>): ChangeFlow => ({
   store: () => {},
   ...over,
 });
-const flowHtml = (flow: ChangeFlow) => {
+const flowHtml = (flow: ChangeFlow, decideLater?: boolean) => {
   const client = new QueryClient();
   client.setQueryData(["scheme", IAL], {
     items: paceWorld().items,
@@ -185,6 +185,7 @@ const flowHtml = (flow: ChangeFlow) => {
         flow,
         idle: "Fill in what happened to see what it would change.",
         onCancel: () => {},
+        ...(decideLater === undefined ? {} : { decideLater }),
       }),
     ),
   );
@@ -204,6 +205,15 @@ test("the flow view says what it waits for, with a way out, until the preview is
   const shown = flowHtml(flowOf({ shown: absencePreview() }));
   expect(shown).toContain("Record and apply");
   expect(shown.match(/>Cancel<\/button>/g)).toHaveLength(1);
+});
+
+test("a flow whose change is itself the decision hides Record, decide later; the others keep it", () => {
+  const kept = flowHtml(flowOf({ shown: absencePreview() }));
+  expect(kept).toContain("Record, decide later");
+  const hidden = flowHtml(flowOf({ shown: absencePreview() }), false);
+  expect(hidden).not.toContain("Record, decide later");
+  expect(hidden).toContain("Record and apply");
+  expect(hidden.match(/>Cancel<\/button>/g)).toHaveLength(1);
 });
 
 test("the sentence after a store says whether a plan changed", () => {
