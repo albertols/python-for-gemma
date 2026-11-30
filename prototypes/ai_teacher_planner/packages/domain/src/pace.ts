@@ -15,9 +15,14 @@ export interface StreamAssessment {
 
 /**
  * One slot's worth of a group's stream, in scheme order: a lesson (a merged pair
- * travels as its first lesson) or an undated whole-slot assessment.
+ * travels as its first lesson, with `second` naming the lesson merged into it)
+ * or an undated whole-slot assessment.
  */
-export type StreamEntry = Lesson | StreamAssessment;
+export type StreamEntry = (Lesson & { second?: LessonId }) | StreamAssessment;
+
+/** Every lesson a stream entry carries: its own id, and a merged pair's second lesson. */
+const carries = (e: StreamEntry): LessonId[] =>
+  e.kind !== "assessment" && e.second !== undefined ? [e.id, e.second] : [e.id];
 
 /**
  * What one window, the slots before one checkpoint, holds for each group. Ids
@@ -134,7 +139,8 @@ export function planWindows(args: {
   windowSlots: (groupId: GroupId, checkpoint: Checkpoint) => SlotKey[];
   /**
    * What is due before the checkpoint: a stream entry is due when its item is
-   * in `items` and its id is not in `deferred` (her pace hold, M3). No group
+   * in `items` and no lesson it carries is in `deferred` (her pace hold, M3; a
+   * merged pair is deferred when either of its lessons is). No group
    * brings forward anything from its first deferred entry on into this window:
    * the hold beats the "never slowed" need. Entries short at an earlier
    * checkpoint stay first in line and due. Not asked for the final content
@@ -188,11 +194,13 @@ export function planWindows(args: {
       // Her hold: nothing from the first deferred entry on (after what is carried) is placed here.
       let held = rest.length;
       if (due !== null)
-        for (let i = dueLength; i < rest.length; i++)
-          if (due.deferred.has(rest[i]?.id ?? "")) {
+        for (let i = dueLength; i < rest.length; i++) {
+          const e = rest[i];
+          if (e && carries(e).some((id) => due.deferred.has(id))) {
             held = i;
             break;
           }
+        }
       if (due === null) dueLength = rest.length;
       else
         for (let i = held - 1; i >= dueLength; i--)

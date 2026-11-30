@@ -97,7 +97,7 @@ const byDateAndPeriod = (a: SlotKey, b: SlotKey) =>
  * on or before a block's last day, before the group's first revision lesson,
  * or before an exam's day. The same boundaries the sequencer's windows use.
  */
-function beforeCheckpoint(
+export function beforeCheckpoint(
   slotKey: SlotKey,
   cp: Checkpoint,
   groupId: GroupId,

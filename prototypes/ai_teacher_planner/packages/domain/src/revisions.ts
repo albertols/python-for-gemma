@@ -570,6 +570,19 @@ export function propose(args: {
   };
 }
 
+/**
+ * The plan sequenced from today's inputs on top of the head: what a re-plan
+ * would give now. `isUpToDate` compares it with the head; parity and the
+ * catch-up options read it, so a disruption she recorded but has not yet
+ * re-planned is counted (M3 pre-flight finding 13).
+ */
+export function freshOnHead(
+  inputs: PlanInputs,
+  head: PlanSnapshot,
+): PlanSnapshot {
+  return sequence({ ...inputs, previous: head });
+}
+
 /** The plan she is on now; null before the first accepted plan. */
 export function headSnapshot(chain: PlanChain): PlanSnapshot | null {
   return chain.headId === null

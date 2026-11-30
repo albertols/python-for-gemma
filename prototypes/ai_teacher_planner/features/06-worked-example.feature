@@ -4,9 +4,9 @@ Feature: The worked example
   # Spec section 17, scenario 6. The engine steps run in packages/domain
   # (worked-example.steps.test.ts): shortWorld, where a1 is on 26 November 2026
   # and 13 3 has no spare lesson before it, and paceWorld, where 13 3 has one.
-  # 13 3 loses its lesson on 17 November, period 5. The catch-up option step is
-  # pending until Task 3.5 builds catchUpOptions. Task 3.9 writes the browser
-  # steps (seed m3-short) and removes @e2e-later.
+  # 13 3 loses its lesson on 17 November, period 5; the catch-up options come
+  # from catchUpOptions. Task 3.9 writes the browser steps (seed m3-short) and
+  # removes @e2e-later.
   Scenario: A group with no spare lesson loses a lesson and is one short
     Given the three groups are planned to finish a topic before a dated assessment
     And 13 3 has no spare lesson in that window

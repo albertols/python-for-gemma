@@ -9,6 +9,7 @@ import {
   type Proposal,
 } from "@planner/domain";
 import { draftNotesSchema } from "../repos/draft-notes.ts";
+import type { CatchUpOptionView } from "../usecases/parity.ts";
 
 export const isoDate = z
   .string()
@@ -259,6 +260,16 @@ export const parityView = z.object({
   reports: z.array(
     passThrough<ParityReport>(
       "A ParityReport (packages/domain parity.ts): slack and lessons short before each checkpoint, jitter, the gap today and teacher-led lessons missed per unit",
+    ),
+  ),
+});
+
+/** GET /api/parity/{courseId}/options: one group's catch-up options at one checkpoint. */
+export const catchUpView = z.object({
+  revisionId: z.string().nullable(),
+  options: z.array(
+    passThrough<CatchUpOptionView>(
+      "A CatchUpOption (packages/domain catchup.ts): kind, title, detail, the change to apply (or null), its proposal with candidateKey (or null), lessons short before and after, and the date the group is level again",
     ),
   ),
 });

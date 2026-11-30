@@ -14,7 +14,7 @@ vars: {
 
 title: |md
   # The head and its readers: after Gemma accepts a plan
-  Every screen reads the head revision, parity reads the fresh plan on top of it; the check-in alone writes, and only to the lesson log, never to the head.
+  Every screen reads the head revision, parity and the catch-up options read the fresh plan on top of it; the check-in alone writes, and only to the lesson log, never to the head.
 | {near: top-center}
 
 direction: right
@@ -26,6 +26,7 @@ head: "Head revision\nplacements, drafts, the spread;\nundo = parent" {
 }
 parity: "Parity (M3)\nslack before each checkpoint, jitter,\ngap today, teacher-led lessons\nmissed per unit" {class: concept}
 log: "Lesson log\nappend-only; the latest\nanswer for a lesson wins" {class: win}
+catchup: "Catch-up options (M3)\ncondense, homework, hold the others,\nuse a buffer, wait; each decision\nproposed on the head" {class: concept}
 fresh: "Fresh plan made today\nthe pipeline of diagram 06,\non top of the head" {class: concept}
 
 reads: "Read from the head revision" {
@@ -47,3 +48,5 @@ log -> fresh: {class: flow}
 head -> fresh: "previous plan" {class: flow}
 fresh -> reads.uptodate: "compared: history states\nand the spread's budget aside" {class: flow}
 fresh -> parity: "counted on it: lessons\nnot yet re-planned included" {class: flow}
+fresh -> catchup: "for a group short\nbefore a checkpoint" {class: flow}
+catchup -> accept: "chosen: the change\napply route (diagram 14)" {class: flow}

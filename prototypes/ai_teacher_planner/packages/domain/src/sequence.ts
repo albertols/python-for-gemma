@@ -815,7 +815,14 @@ function planPaceSet(
         : null;
   const streams: Record<GroupId, StreamEntry[]> = {};
   for (const p of set)
-    streams[p.group.id] = p.entries.flatMap((e) => toStream(e) ?? []);
+    streams[p.group.id] = p.entries.flatMap((e): StreamEntry[] => {
+      const s = toStream(e);
+      if (s === null) return [];
+      if (s.kind === "assessment") return [s];
+      // a merged pair names its second lesson, so her hold from it holds the pair
+      const second = p.secondOf.get(s.id);
+      return [second === undefined ? s : { ...s, second }];
+    });
 
   // Her pace holds (M3): at a hold's checkpoint, every lesson from its first
   // deferred lesson on, in the course's own order (item, then lesson number),

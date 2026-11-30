@@ -238,6 +238,28 @@ describe("homework and holds", () => {
     expect(GROUPS.map((g) => sparesBefore(s, g, "cp:a1"))).toEqual([2, 0, 1]);
   });
 
+  test("a hold from the second lesson of a merged pair holds the pair back", () => {
+    // 13 3 merged c2#2 and c2#3; the hold starts from c2#3, so the pair
+    // (taught as one lesson) waits until after the assessment too
+    const s = sequence({
+      ...short(),
+      merges: [{ id: "m1", groupId: "13 3", first: "c2#2", second: "c2#3" }],
+      holds: [
+        { id: "h1", checkpointId: "cp:a1", firstDeferredLessonId: "c2#3" },
+      ],
+    });
+    expect(s.overflow).toEqual([]);
+    const a1 = s.assessments.find(
+      (a) => a.groupId === "13 3" && a.itemId === "a1",
+    );
+    const pair = placementOf(s, "13 3", "c2#2");
+    expect(when(pair?.slotKey) > when(a1?.slotKey)).toBe(true);
+    expect(placementOf(s, "13 3", "c2#3")).toMatchObject({
+      slotKey: pair?.slotKey,
+      mergedInto: "c2#2",
+    });
+  });
+
   test("a hold on a checkpoint the plan does not have changes nothing", () => {
     const w = short();
     expect(

@@ -146,3 +146,107 @@ test("parity is the teacher's: a head of department may not see it", async () =>
   expect(res.status).toBe(403);
   expect(res.body.error.code).toBe("forbidden");
 });
+
+// ---- Task 3.5: catch-up options ----
+
+/** Cancels 13 3's lessons through the decide-later route until it is one short before the ch3 assessment. */
+async function shortBeforeCh3(app: App) {
+  for (const [date, periods] of [
+    ["2026-11-24", [5]],
+    ["2026-11-26", [3, 4]],
+    ["2026-12-03", [3, 4]],
+    ["2026-12-10", [3]],
+  ] as const) {
+    const saved = await send(app, "POST", "/api/disruptions", {
+      scope: "groups",
+      groupIds: ["13 3"],
+      from: date,
+      to: date,
+      periods,
+      reason: "Trip",
+    });
+    expect(saved.status).toBe(201);
+  }
+}
+const optionsUrl = (groupId: string, checkpointId: string) =>
+  `/api/parity/${COURSE}/options?groupId=${encodeURIComponent(groupId)}&checkpointId=${encodeURIComponent(checkpointId)}`;
+
+test("catch-up options for a group short before an assessment, each proposal with its candidate key", async () => {
+  const app = await planner("m2-planned");
+  const head = (await get(app, `/api/plans/${COURSE}`)).body.head;
+  await shortBeforeCh3(app);
+  const parityNow = await get(app, `/api/parity/${COURSE}`);
+  expect(slackAt(parityNow.body, "cp:a-ch3")["13 3"]).toBe(-1);
+
+  const res = await get(app, optionsUrl("13 3", "cp:a-ch3"));
+  expect(res.status).toBe(200);
+  expect(res.body.revisionId).toBe(head.id);
+  const kinds = res.body.options.map((o: Json) => o.kind);
+  expect(kinds).toEqual(["condense", "homework", "hold-others", "wait"]);
+  for (const o of res.body.options) {
+    expect(o.shortBefore).toBe(1);
+    if (o.change === null) expect(o.proposal).toBeNull();
+    else {
+      expect(o.proposal.baseRevisionId).toBe(head.id);
+      expect(o.proposal.candidateKey).toMatch(/^[0-9a-f]{64}$/);
+      expect(o.shortAfter).toBe(0);
+    }
+  }
+  // nothing was stored
+  expect((await get(app, `/api/plans/${COURSE}`)).body.head).toEqual(head);
+});
+
+test("choosing an option goes through the change apply route with its change and candidate key", async () => {
+  const app = await planner("m2-planned");
+  await shortBeforeCh3(app);
+  const res = await get(app, optionsUrl("13 3", "cp:a-ch3"));
+  const homework = res.body.options.find((o: Json) => o.kind === "homework");
+  const applied = await send(app, "POST", "/api/changes/apply", {
+    change: homework.change,
+    mode: "apply",
+    accept: [
+      {
+        planId: COURSE,
+        baseRevisionId: homework.proposal.baseRevisionId,
+        candidateKey: homework.proposal.candidateKey,
+      },
+    ],
+  });
+  expect(applied.status).toBe(200);
+  expect(applied.body.accepted).toHaveLength(1);
+  const after = await get(app, `/api/parity/${COURSE}`);
+  expect(after.body.upToDate).toBe(true);
+  expect(after.body.revisionId).toBe(applied.body.accepted[0].revisionId);
+  expect(slackAt(after.body, "cp:a-ch3")["13 3"]).toBe(0);
+});
+
+test("a group that is not short gets only 'wait'; an unknown group or checkpoint is 404", async () => {
+  const app = await planner("m2-planned");
+  const res = await get(app, optionsUrl("13 1", "cp:a-ch3"));
+  expect(res.status).toBe(200);
+  expect(res.body.options).toEqual([
+    expect.objectContaining({ kind: "wait", levelAgainOn: null }),
+  ]);
+  expect((await get(app, optionsUrl("13 9", "cp:a-ch3"))).status).toBe(404);
+  expect((await get(app, optionsUrl("13 3", "cp:nope"))).status).toBe(404);
+  expect(
+    (
+      await get(
+        app,
+        "/api/parity/no-such-course/options?groupId=13%203&checkpointId=cp:a-ch3",
+      )
+    ).status,
+  ).toBe(404);
+});
+
+test("no plan yet: no options", async () => {
+  const app = await planner("m2-no-positions");
+  const res = await get(app, optionsUrl("13 3", "cp:a-ch3"));
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ revisionId: null, options: [] });
+});
+
+test("catch-up options are the teacher's: a head of department may not see them", async () => {
+  const app = await planner("m2-planned", { role: "head-of-department" });
+  expect((await get(app, optionsUrl("13 3", "cp:a-ch3"))).status).toBe(403);
+});

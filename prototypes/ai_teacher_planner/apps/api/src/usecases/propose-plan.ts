@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   type CourseId,
   draftsOf,
+  freshOnHead,
   type IsoDate,
   isUpToDate,
   type Placement,
@@ -11,7 +12,6 @@ import {
   type Proposal,
   propose,
   type Slot,
-  sequence,
   snapshotKey,
   strandedPlacements,
 } from "@planner/domain";
@@ -172,18 +172,6 @@ function withoutSlot(
       cmp(x.slotKey, y.slotKey) ||
       cmp(x.id, y.id),
   );
-}
-
-/**
- * The plan sequenced from today's inputs on top of the head: what a re-plan
- * would give now. `isUpToDate` compares it with the head; parity reads it, so
- * a disruption she recorded but has not yet re-planned is counted.
- */
-export function freshOnHead(
-  inputs: PlanInputs,
-  head: PlanSnapshot,
-): PlanSnapshot {
-  return sequence({ ...inputs, previous: head });
 }
 
 /** Whether the head is still the plan: `isUpToDate` against `fresh`. */

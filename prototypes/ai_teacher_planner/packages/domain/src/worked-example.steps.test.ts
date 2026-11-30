@@ -6,9 +6,11 @@ import {
   shortWorld,
   withDisruptions,
 } from "@planner/fixtures";
-import { expect, type TestContext } from "vitest";
+import { expect } from "vitest";
+import { catchUpOptions } from "./catchup.ts";
 import { type CheckpointParity, parity } from "./parity.ts";
 import type { PlanInputs, PlanSnapshot } from "./plan.ts";
+import { freshOnHead } from "./revisions.ts";
 import { sequence } from "./sequence.ts";
 import type { Disruption } from "./slots.ts";
 
@@ -34,9 +36,8 @@ const sparesBeforeA1 = (s: PlanSnapshot, groupId: string) =>
  * inputs on top of the head she accepted.
  */
 function openTracker(head: PlanSnapshot, inputs: PlanInputs): CheckpointParity {
-  const fresh = sequence({ ...inputs, previous: head });
   const [report] = parity({
-    snapshot: fresh,
+    snapshot: freshOnHead(inputs, head),
     inputs,
     timetable: SEED_TIMETABLE,
     unitOf: () => "u1",
@@ -80,10 +81,21 @@ describeFeature(feature, ({ Scenario }) => {
         expect(a1.slack).toEqual({ "13 1": 1, "13 3": -1, "13 5": 0 });
         expect(a1.lessonsShort["13 3"]).toEqual(["c2#3"]);
       });
-      And("I am offered at least one catch-up option", (ctx: TestContext) => {
-        // Pending: Task 3.5 builds catchUpOptions and completes this step
-        // (at least one option for 13 3 before a1).
-        ctx.skip("pending until Task 3.5 (catchUpOptions)");
+      And("I am offered at least one catch-up option", () => {
+        const options = catchUpOptions({
+          planId: afterClosure.courseId,
+          baseRevisionId: null,
+          head,
+          inputs: afterClosure,
+          timetable: SEED_TIMETABLE,
+          groupId: "13 3",
+          checkpointId: "cp:a1",
+        });
+        // at least one that closes the gap, beside "wait"
+        expect(options.length).toBeGreaterThan(1);
+        expect(
+          options.some((o) => o.change !== null && o.shortAfter === 0),
+        ).toBe(true);
       });
     },
   );
