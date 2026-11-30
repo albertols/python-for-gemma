@@ -1,5 +1,5 @@
 import { type CoverChoice, parseLessonId, type SlotKey } from "@planner/domain";
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useEffect, useId, useRef, useState } from "react";
 import {
   type ChangeBody,
   type DisruptionBody,
@@ -10,7 +10,8 @@ import {
   useTimetable,
 } from "../../api/queries.ts";
 import {
-  ChangePreviewPanel,
+  ChangeFlowView,
+  outcomeSentence,
   useChangeFlow,
 } from "../../components/ChangePreviewPanel.tsx";
 import {
@@ -110,13 +111,9 @@ function PlanPreview({
       : null;
   const flow = useChangeFlow(
     change(""),
-    (mode) =>
+    (mode, result) =>
       onDone(
-        `Recorded: ${lessonsWord(hits)} ${absent ? "with cover" : "cancelled"}. ${
-          mode === "apply"
-            ? "The plan is updated."
-            : "The plan's notice lists the lessons that need a decision."
-        }`,
+        `Recorded: ${lessonsWord(hits)} ${absent ? "with cover" : "cancelled"}. ${outcomeSentence(mode, result)}`,
       ),
     change(reason),
   );
@@ -166,50 +163,42 @@ function PlanPreview({
           }}
         />
       ) : null}
-      {input === null ? (
-        <p className="text-muted-foreground">
-          Fill in what happened to see what it would change.
-        </p>
-      ) : shown ? (
-        <ChangePreviewPanel
-          preview={shown}
-          titleOf={(planId) =>
-            plans.find((p) => p.course.id === planId)?.course.title ?? planId
-          }
-          busy={flow.busy}
-          saving={flow.saving}
-          disabled={disabled}
-          stale={flow.stale}
-          error={flow.error}
-          onRecompute={flow.recompute}
-          onApply={() => flow.store("apply")}
-          onRecordOnly={() => flow.store("record-only")}
-          onCancel={onClose}
-        />
-      ) : flow.error ? (
-        <p role="alert" className="text-danger">
-          {flow.error}
-        </p>
-      ) : (
-        <p className="text-muted-foreground">
-          Working out what it would change...
-        </p>
-      )}
-      {shown ? null : (
-        <Button type="button" onClick={onClose}>
-          Cancel
-        </Button>
-      )}
+      <ChangeFlowView
+        flow={flow}
+        idle="Fill in what happened to see what it would change."
+        titleOf={(planId) =>
+          plans.find((p) => p.course.id === planId)?.course.title ?? planId
+        }
+        disabled={disabled}
+        onCancel={onClose}
+      />
     </div>
   );
 }
 
+/** A lesson on the board the dialog starts from: its group, its day and its periods. */
+export interface LostLessonPrefill {
+  groupId: string;
+  date: string;
+  periods: number[];
+}
+
+/**
+ * How a lesson on the board opens "A lesson was lost" for itself. The board
+ * provides it; without it (Today, a picture, a test) a cell has no menu.
+ */
+export const OpenLostLesson = createContext<
+  ((prefill: LostLessonPrefill) => void) | null
+>(null);
+
 function CancelForm({
   today,
+  prefill,
   onClose,
   onDone,
 }: {
   today: string;
+  prefill: LostLessonPrefill | null;
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
@@ -224,13 +213,16 @@ function CancelForm({
     (a, b) => a - b,
   );
   const [what, setWhat] = useState<What>("cancelled");
-  const [who, setWho] = useState<Who>("school");
+  // from a lesson on the board: that group's lesson, on that day, in its periods
+  const [who, setWho] = useState<Who>(prefill ? "groups" : "school");
   const [year, setYear] = useState<number | null>(null);
-  const [groupIds, setGroupIds] = useState<string[]>([]);
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
-  const [allDay, setAllDay] = useState(true);
-  const [periods, setPeriods] = useState<number[]>([]);
+  const [groupIds, setGroupIds] = useState<string[]>(
+    prefill ? [prefill.groupId] : [],
+  );
+  const [from, setFrom] = useState(prefill?.date ?? today);
+  const [to, setTo] = useState(prefill?.date ?? today);
+  const [allDay, setAllDay] = useState(!prefill);
+  const [periods, setPeriods] = useState<number[]>(prefill?.periods ?? []);
   const [reason, setReason] = useState("");
   const create = useCreateDisruption();
   const ids = useId();
@@ -557,11 +549,14 @@ function CancelForm({
 export function CancelLessonsDialog({
   open,
   today,
+  prefill = null,
   onClose,
   onDone,
 }: {
   open: boolean;
   today: string;
+  /** Opened from a lesson on the board: it starts filled in for that lesson. */
+  prefill?: LostLessonPrefill | null;
   onClose: () => void;
   /** After it is stored, with the sentence that says what happened. */
   onDone: (text: string) => void;
@@ -585,7 +580,12 @@ export function CancelLessonsDialog({
         A lesson was lost
       </h2>
       {open ? (
-        <CancelForm today={today} onClose={onClose} onDone={onDone} />
+        <CancelForm
+          today={today}
+          prefill={prefill}
+          onClose={onClose}
+          onDone={onDone}
+        />
       ) : null}
     </dialog>
   );

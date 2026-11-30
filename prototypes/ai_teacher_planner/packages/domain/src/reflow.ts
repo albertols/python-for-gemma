@@ -5,6 +5,7 @@ import {
   affectedBy,
   type DisruptionInput,
   disruptionsOf,
+  strandedPlacements,
   teacherLedMissed,
 } from "./disruptions.ts";
 import type { EventClassification } from "./events.ts";
@@ -418,6 +419,38 @@ function affectedIn(change: PlanChange, plan: ChangePlan): AffectedLesson[] {
 }
 
 /**
+ * The change names cover choices for lessons of the head that wait for her
+ * (`strandedPlacements`), and the candidate settles at least one of them. After
+ * "Record, decide later" the stored absence already counts as cover work, so
+ * keeping the default changes nothing the plan made from today's inputs would
+ * not do anyway; this is what makes that choice a proposal she can accept.
+ * Only the slots the change names count: a change about something else does
+ * not pick up lessons waiting on an earlier fact.
+ */
+function settlesStranded(
+  change: PlanChange,
+  head: PlanSnapshot | null,
+  candidate: PlanSnapshot,
+  inputs: PlanInputs,
+): boolean {
+  if (head === null) return false;
+  if (change.kind !== "set-cover-choices" && change.kind !== "add-disruption")
+    return false;
+  const named = new Set(change.coverChoices.map((c) => c.slotKey));
+  const key = (p: {
+    groupId: GroupId;
+    lessonId: LessonId;
+    slotKey: SlotKey | null;
+  }) => `${p.groupId}\u0000${p.lessonId}\u0000${p.slotKey}`;
+  const still = new Set(
+    strandedPlacements(candidate, inputs.slots, inputs.today).map(key),
+  );
+  return strandedPlacements(head, inputs.slots, inputs.today).some(
+    (p) => named.has(p.slotKey ?? "") && !still.has(key(p)),
+  );
+}
+
+/**
  * What a change would do to every plan it touches, before anything is
  * stored (spec 10.8). For each plan: the change's log entries for past
  * lessons are added to `inputsAfter`, and a proposal is made on the head. A
@@ -453,7 +486,9 @@ export function previewChange(args: {
       label,
     });
     affected.push(...affectedIn(args.change, plan));
-    const touched = !sameExceptHistoryStates(base, proposal.candidate);
+    const touched =
+      !sameExceptHistoryStates(base, proposal.candidate) ||
+      settlesStranded(args.change, plan.head, proposal.candidate, inputs);
     if (
       !touched ||
       (plan.head !== null &&

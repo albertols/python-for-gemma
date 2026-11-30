@@ -43,6 +43,8 @@ export function useChangeFlow(
     apply.error instanceof ApiError && apply.error.code === "stale-proposal";
   const failure = preview.error ?? (stale ? null : apply.error);
   return {
+    /** There is a change to preview: she has filled in enough. */
+    active: change !== null,
     /** The preview for the change as it stands, once it has come back. */
     preview:
       change !== null && !preview.isPlaceholderData ? preview.data : undefined,
@@ -77,6 +79,76 @@ export function useChangeFlow(
       );
     },
   };
+}
+
+export type ChangeFlow = ReturnType<typeof useChangeFlow>;
+
+/** What a store did to the plans, said after it: never "updated" when nothing was accepted. */
+export function outcomeSentence(
+  mode: "apply" | "record-only",
+  result: Pick<ApplyChangeResult, "accepted">,
+): string {
+  if (mode === "record-only")
+    return "No plan is changed yet: the plan's notice lists the lessons that need a decision.";
+  return result.accepted.length > 0
+    ? "The plan is updated."
+    : "No plan needed to change.";
+}
+
+/**
+ * A change flow on screen: the preview with its three ways out once it is
+ * there; until then what it waits for (`idle` before there is a change, then
+ * "Working out…", or why the preview was refused) and a Cancel button.
+ */
+export function ChangeFlowView({
+  flow,
+  onCancel,
+  titleOf,
+  disabled = false,
+  idle,
+}: {
+  flow: ChangeFlow;
+  onCancel: () => void;
+  titleOf?: (planId: string) => string;
+  disabled?: boolean;
+  /** Said while there is no change yet. */
+  idle: string;
+}) {
+  const shown = flow.shown;
+  return (
+    <div className="space-y-3">
+      {!flow.active ? (
+        <p className="text-muted-foreground">{idle}</p>
+      ) : shown ? (
+        <ChangePreviewPanel
+          preview={shown}
+          {...(titleOf ? { titleOf } : {})}
+          busy={flow.busy}
+          saving={flow.saving}
+          disabled={disabled}
+          stale={flow.stale}
+          error={flow.error}
+          onRecompute={flow.recompute}
+          onApply={() => flow.store("apply")}
+          onRecordOnly={() => flow.store("record-only")}
+          onCancel={onCancel}
+        />
+      ) : flow.error ? (
+        <p role="alert" className="text-danger">
+          {flow.error}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">
+          Working out what it would change...
+        </p>
+      )}
+      {flow.active && shown ? null : (
+        <Button type="button" onClick={onCancel}>
+          Cancel
+        </Button>
+      )}
+    </div>
+  );
 }
 
 /** "Thursday 26 November, period 3". */

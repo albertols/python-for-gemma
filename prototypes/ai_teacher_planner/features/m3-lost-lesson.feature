@@ -6,9 +6,8 @@ Feature: A lesson was lost
   # dates are in the following week. The dialog opens from "Lessons were cancelled"
   # on Today. In m2-planned the absence from 24 to 26 November covers six Year 13
   # lessons: five of them are lessons and one holds a spare lesson, which never
-  # needs a decision. Reopened from the banner, choices that change nothing the
-  # plan is not already waiting for give no proposal ("See what changes" re-plans
-  # with them), so that scenario marks 13 1's lesson lost.
+  # needs a decision. Reopened from the banner, keeping every lesson as cover
+  # work (the default) is itself a proposal: accepting it settles all five.
   Scenario: A closure is previewed before anything changes
     When I record that Year 13 lessons were cancelled on 26 November 2026 for "Trip"
     Then I see which lessons are hit, listed first
@@ -32,10 +31,15 @@ Feature: A lesson was lost
     When I open the choices from the banner on the board
     Then I see the five lessons with their cover choices
     And the page has no serious accessibility violations
-    When I mark 13 1's lesson "Lesson lost" and choose "Record and apply"
+    When I keep every lesson as cover work and choose "Record and apply"
     Then no lesson is marked "Needs a decision"
     When I undo it
     Then five Year 13 lessons are marked "Needs a decision"
+
+  Scenario: A lesson on the board opens the dialog for its own group and day
+    When I open the menu of 13 3's lesson on Thursday 26 November on the board and choose "A lesson was lost…"
+    Then the dialog is filled in for 13 3, period 3, on 26 November 2026
+    And the page has no serious accessibility violations
 
   Scenario: The dialog is usable by keyboard and accessible
     When I open the dialog with the keyboard and enter an absence from 24 to 26 November 2026

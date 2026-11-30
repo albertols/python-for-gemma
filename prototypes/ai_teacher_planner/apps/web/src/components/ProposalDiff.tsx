@@ -314,6 +314,8 @@ function extraSentence(
   const title = names.item(x.kind === "extra" ? x.itemId : e.lessonId);
   const what = `${title} — extra lesson ${extra.n} of ${extra.of}: ${hit}`;
   switch (e.change) {
+    case "cover-work":
+      return `${what}${whenOf(e.from)}, now taught as cover work`;
     case "added":
       return `${what}new, ${whenOf(e.to)}: ${extra.reason}`;
     case "removed":
@@ -329,17 +331,29 @@ function extraSentence(
   }
 }
 
+/** What her absence did to a lesson that lost a cover slot, by her choice for the slot. */
+const COVER_HIT: Record<NonNullable<PlanDiffEntry["cover"]>, string> = {
+  lost: "marked lost while you were away. ",
+  swap: "moved to make room for the lesson swapped in. ",
+  kept: "its lesson had cover, and the plan moves it on. ",
+};
+
+/** Why a lesson lost its slot: the slot is gone, it was cancelled, or she was absent. */
+function hitWords(e: PlanDiffEntry): string {
+  if (e.slotGone) return "its lesson slot no longer exists. ";
+  if (!e.hitByDisruption) return "";
+  return e.cover ? COVER_HIT[e.cover] : "its lesson was cancelled. ";
+}
+
 /** One change with its old and new date: "Markets 3 of 4: Monday 23 November, period 5 → Wednesday 25 November, period 2". */
 export function changeSentence(e: PlanDiffEntry, names: LessonNames): string {
   if (e.draft) return draftSentence({ ...e, draft: e.draft }, names);
-  const hit = e.slotGone
-    ? "its lesson slot no longer exists. "
-    : e.hitByDisruption
-      ? "its lesson was cancelled. "
-      : "";
+  const hit = hitWords(e);
   if (e.extra) return extraSentence(e, e.extra, hit, names);
   const what = `${names.lesson(e.groupId, e.lessonId)}: ${hit}`;
   switch (e.change) {
+    case "cover-work":
+      return `${what}${whenOf(e.from)}, now taught as cover work`;
     case "added":
       return `${what}new, ${whenOf(e.to)}`;
     case "state":

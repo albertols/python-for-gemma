@@ -45,7 +45,15 @@ const DELIVERED_STATES: ReadonlySet<PlacementState> = new Set([
 export interface PlanDiffEntry {
   groupId: GroupId;
   lessonId: LessonId;
-  change: "moved" | "added" | "removed" | "state" | "correction" | "covers";
+  /** `cover-work` (M3): the lesson stays on its slot, which now has cover, and is taught as cover work. */
+  change:
+    | "moved"
+    | "added"
+    | "removed"
+    | "state"
+    | "correction"
+    | "covers"
+    | "cover-work";
   from: SlotKey | null;
   to: SlotKey | null;
   fromState: PlacementState | null;
@@ -70,6 +78,13 @@ export interface PlanDiffEntry {
    * the old plan for a removed extra, the new one otherwise.
    */
   extra?: { n: number; of: number; reason: string };
+  /**
+   * M3: set when the lesson lost a slot that has cover (she was absent), by
+   * her choice for that slot: "lost" (she marked it lost), "swap" (it made
+   * room for the lesson she swapped in) or "kept" (the class kept it as cover
+   * work, but the plan moved it on all the same). Absent for a cancelled slot.
+   */
+  cover?: "lost" | "swap" | "kept";
 }
 export interface PlanDiff {
   entries: PlanDiffEntry[];
@@ -146,6 +161,7 @@ export function diffSnapshots(
   coverChoices: readonly CoverChoice[] = [],
 ): PlanDiff {
   const slotOf = new Map(slots.map((s) => [s.key, s]));
+  const choiceOf = new Map(coverChoices.map((c) => [c.slotKey, c.choice]));
   const givenAway = new Set(
     coverChoices
       .filter((c) => c.choice === "lost" || c.choice === "swap")
@@ -271,6 +287,26 @@ export function diffSnapshots(
         hitByDisruption: false,
         slotGone: false,
       });
+    } else if (
+      prior.slotKey === aLive.slotKey &&
+      prior.state === aLive.state &&
+      !prior.viaCover &&
+      aLive.viaCover &&
+      prior.slotKey !== null &&
+      slotOf.get(prior.slotKey)?.status === "cover"
+    ) {
+      // she was absent and the class did the planned lesson: it stays, as cover work
+      entries.push({
+        groupId,
+        lessonId,
+        change: "cover-work",
+        from: prior.slotKey,
+        to: aLive.slotKey,
+        fromState: prior.state,
+        toState: aLive.state,
+        hitByDisruption: false,
+        slotGone: false,
+      });
     } else if (prior.slotKey !== aLive.slotKey || prior.state !== aLive.state) {
       entries.push({
         groupId,
@@ -291,6 +327,14 @@ export function diffSnapshots(
     if (parsed.kind !== "extra") continue;
     const from = e.change === "removed" ? before : after;
     if (from !== null) e.extra = extraWords(from, e.groupId, parsed);
+  }
+
+  // what her absence did to a lesson that lost a cover slot, by her choice for it
+  for (const e of entries) {
+    if (!e.hitByDisruption || e.slotGone || e.from === null) continue;
+    if (slotOf.get(e.from)?.status !== "cover") continue;
+    const choice = choiceOf.get(e.from);
+    e.cover = choice === "lost" || choice === "swap" ? choice : "kept";
   }
 
   entries.push(...diffDrafts(before, after, hit, gone));

@@ -22,6 +22,9 @@ import { ProposeButton } from "./ProposalDialog.tsx";
 import { Button } from "./ui/button.tsx";
 
 export const ACCEPTED = "Plan accepted.";
+/** Why a plan is out of date, in words that fit an absence or a cancellation as well as the calendar or the scheme. */
+export const OUT_OF_DATE =
+  "something changed after this plan was accepted (the calendar or the timetable, a cancellation or your absence, the scheme or where the groups are). Nothing moves until you accept a new plan.";
 export const STATUS_FAILED = "Could not load the plan status.";
 export const undone = (label: string) =>
   `Undid: ${label}. It stays in the plan's history; cancelled lessons and what you logged are kept.`;
@@ -210,8 +213,7 @@ function OutOfDate({
         The plan is out of date
       </h2>
       <p className="mt-1">
-        {course.title}: the calendar, the scheme or the positions changed after
-        this plan was accepted. Nothing moves until you accept a new plan.
+        {course.title}: {OUT_OF_DATE}
       </p>
       {stranded.length > 0 ? (
         <p className="mt-1 font-medium">{strandedSentence(stranded.length)}</p>

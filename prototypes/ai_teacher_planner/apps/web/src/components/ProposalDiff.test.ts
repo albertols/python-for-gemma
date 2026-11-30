@@ -514,6 +514,40 @@ test("a draft in the proposal: new, moved, no longer drafted, now yours", () => 
   ).toBe("Assessment for Report 4: now yours");
 });
 
+test("a lesson that lost a cover slot says what her absence did, never that it was cancelled", () => {
+  const hit = { hitByDisruption: true };
+  expect(changeSentence(entry({ ...hit, cover: "lost" }), names)).toBe(
+    "Markets 3 of 4: marked lost while you were away. Monday 23 November, period 5 → Wednesday 25 November, period 2",
+  );
+  expect(changeSentence(entry({ ...hit, cover: "swap" }), names)).toBe(
+    "Markets 3 of 4: moved to make room for the lesson swapped in. Monday 23 November, period 5 → Wednesday 25 November, period 2",
+  );
+  expect(changeSentence(entry({ ...hit, cover: "kept" }), names)).toBe(
+    "Markets 3 of 4: its lesson had cover, and the plan moves it on. Monday 23 November, period 5 → Wednesday 25 November, period 2",
+  );
+  // a cancelled slot keeps its own words
+  expect(changeSentence(entry(hit), names)).toContain(
+    "its lesson was cancelled.",
+  );
+});
+
+test("a lesson kept as cover work stays where it is and says so", () => {
+  expect(
+    changeSentence(
+      entry({
+        change: "cover-work",
+        from: "13 3|2026-11-23|5",
+        to: "13 3|2026-11-23|5",
+        fromState: "planned",
+        toState: "planned",
+      }),
+      names,
+    ),
+  ).toBe(
+    "Markets 3 of 4: Monday 23 November, period 5, now taught as cover work",
+  );
+});
+
 test("a draft that was in the lost slot says so, and still names the draft", () => {
   expect(
     changeSentence(

@@ -29,6 +29,7 @@ import {
   STATE_LABEL,
   WHY_HERE,
 } from "../../lib/plan-words.ts";
+import { OpenLostLesson } from "../today/CancelLessonsDialog.tsx";
 import { boardFor } from "./board-model.ts";
 import {
   type CardModel,
@@ -39,7 +40,7 @@ import {
   describeCard,
   withClips,
 } from "./board-plan.ts";
-import { SlotCell } from "./SlotCell.tsx";
+import { prefillOf, SlotCell } from "./SlotCell.tsx";
 
 const days = toCalendarDays(syntheticRows(), SYNTHETIC_TERMS);
 const FORTNIGHT = { w1: "2026-11-16", w2: "2026-11-23", breakBefore: false };
@@ -332,6 +333,49 @@ test("a stranded lesson on a cover slot says the class had cover and needs a dec
   expect(describeCard({ ...lesson, stranded: false }, "cover")).toBe(
     `${lesson.title}, ${lesson.sub}, planned`,
   );
+});
+
+test("on the board a lesson's cell has a menu that opens A lesson was lost; without the board it has none", () => {
+  const cell = cellAt(
+    boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
+      cards: planCards,
+    }),
+    "2026-11-18",
+    2,
+  );
+  if (!cell) throw new Error("no such cell");
+  const onBoard = renderToStaticMarkup(
+    createElement(
+      OpenLostLesson.Provider,
+      { value: () => {} },
+      createElement(SlotCell, { cell, colour: "g1", reason: null }),
+    ),
+  );
+  expect(onBoard).toContain("Lesson menu");
+  expect(onBoard).toContain('aria-expanded="false"');
+  // a picture or a test without the board's dialog draws no menu
+  expect(html(cell)).not.toContain("Lesson menu");
+});
+
+test("the menu fills the dialog with the lesson's group, day and periods (both of a double)", () => {
+  expect(
+    prefillOf({
+      groupId: "13 3",
+      date: "2026-11-26",
+      period: 3,
+      doublePartner: 4,
+      joinsNext: true,
+    }),
+  ).toEqual({ groupId: "13 3", date: "2026-11-26", periods: [3, 4] });
+  expect(
+    prefillOf({
+      groupId: "13 1",
+      date: "2026-11-18",
+      period: 2,
+      doublePartner: null,
+      joinsNext: false,
+    }),
+  ).toEqual({ groupId: "13 1", date: "2026-11-18", periods: [2] });
 });
 
 test("the cell's accessible name is unchanged and the lesson is in aria-describedby", () => {

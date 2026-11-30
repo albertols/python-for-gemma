@@ -1,6 +1,10 @@
 import type { Placement } from "@planner/domain";
 import { expect, test } from "vitest";
-import { strandedSentence, strandedSlotsOf } from "./PlanNotices.tsx";
+import {
+  OUT_OF_DATE,
+  strandedSentence,
+  strandedSlotsOf,
+} from "./PlanNotices.tsx";
 
 const stranded = (groupId: string, slotKey: string | null): Placement => ({
   groupId,
@@ -32,4 +36,12 @@ test("the slots of every plan's stranded lessons, once each", () => {
       ]),
     ].sort(),
   ).toEqual(["13 3|2026-11-24|5", "13 5|2026-11-24|2"]);
+});
+
+test("the banner's reason fits an absence or a cancellation, not only the calendar", () => {
+  expect(OUT_OF_DATE).toContain(
+    "something changed after this plan was accepted",
+  );
+  expect(OUT_OF_DATE).toContain("a cancellation or your absence");
+  expect(OUT_OF_DATE).toContain("Nothing moves until you accept a new plan.");
 });

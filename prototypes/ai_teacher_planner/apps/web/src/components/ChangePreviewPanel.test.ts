@@ -12,8 +12,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { ChangePreviewData } from "../api/queries.ts";
 import {
+  type ChangeFlow,
+  ChangeFlowView,
   ChangePreviewPanel,
   hitSentence,
+  outcomeSentence,
   STALE_CHANGE,
 } from "./ChangePreviewPanel.tsx";
 
@@ -152,4 +155,65 @@ test("past lessons the change corrects in the log are counted", () => {
     logChanges: [],
   });
   expect(out).toContain("It also corrects 2 past lessons in the lesson log.");
+});
+
+/** A flow in one state, as `useChangeFlow` returns it. */
+const flowOf = (over: Partial<ChangeFlow>): ChangeFlow => ({
+  active: true,
+  preview: undefined,
+  shown: undefined,
+  busy: false,
+  saving: false,
+  stale: false,
+  error: null,
+  reset: () => {},
+  recompute: () => {},
+  store: () => {},
+  ...over,
+});
+const flowHtml = (flow: ChangeFlow) => {
+  const client = new QueryClient();
+  client.setQueryData(["scheme", IAL], {
+    items: paceWorld().items,
+    overrides: [],
+  });
+  return renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(ChangeFlowView, {
+        flow,
+        idle: "Fill in what happened to see what it would change.",
+        onCancel: () => {},
+      }),
+    ),
+  );
+};
+
+test("the flow view says what it waits for, with a way out, until the preview is there", () => {
+  const idle = flowHtml(flowOf({ active: false }));
+  expect(idle).toContain("Fill in what happened to see what it would change.");
+  expect(idle).toContain(">Cancel</button>");
+  const waiting = flowHtml(flowOf({}));
+  expect(waiting).toContain("Working out what it would change...");
+  expect(waiting).toContain(">Cancel</button>");
+  const failed = flowHtml(flowOf({ error: "A reason is needed." }));
+  expect(failed).toContain('role="alert"');
+  expect(failed).toContain("A reason is needed.");
+  // once the preview is there, the panel's own three buttons are the way out
+  const shown = flowHtml(flowOf({ shown: absencePreview() }));
+  expect(shown).toContain("Record and apply");
+  expect(shown.match(/>Cancel<\/button>/g)).toHaveLength(1);
+});
+
+test("the sentence after a store says whether a plan changed", () => {
+  expect(
+    outcomeSentence("apply", { accepted: [{ planId: IAL, revisionId: "r2" }] }),
+  ).toBe("The plan is updated.");
+  expect(outcomeSentence("apply", { accepted: [] })).toBe(
+    "No plan needed to change.",
+  );
+  expect(outcomeSentence("record-only", { accepted: [] })).toBe(
+    "No plan is changed yet: the plan's notice lists the lessons that need a decision.",
+  );
 });

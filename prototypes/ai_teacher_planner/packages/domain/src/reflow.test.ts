@@ -10,7 +10,11 @@ import {
 } from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
 import { toCalendarDays } from "./calendar.ts";
-import { type DisruptionInput, disruptionsOf } from "./disruptions.ts";
+import {
+  type DisruptionInput,
+  disruptionsOf,
+  strandedPlacements,
+} from "./disruptions.ts";
 import { isHistory, slotDate } from "./history.ts";
 import type {
   CoverChoice,
@@ -346,6 +350,109 @@ describe("previewChange", () => {
     expect(p.proposals).toEqual([]);
     expect(p.affected).toEqual([]);
     expect(p.teacherLedLost).toEqual({});
+  });
+});
+
+describe("cover choices that settle the lessons waiting for her", () => {
+  // the absence was recorded with "decide later": the head has no cover yet
+  const recorded = after(paceWorld(), absent);
+  const COVER_SLOTS = [
+    "13 5|2026-11-17|1",
+    "13 3|2026-11-17|5",
+    "13 1|2026-11-18|2",
+    "13 3|2026-11-19|3",
+    "13 3|2026-11-19|4",
+    "13 5|2026-11-19|6",
+  ];
+  const keepAll: PlanChange = {
+    kind: "set-cover-choices",
+    coverChoices: COVER_SLOTS.map((slotKey) => ({
+      slotKey,
+      choice: "keep",
+      swapLessonId: null,
+    })),
+  };
+
+  test("keeping every lesson as cover work, the default, is a proposal that settles them all", () => {
+    expect(
+      strandedPlacements(first, recorded.slots, recorded.today),
+    ).toHaveLength(6);
+    const p = previewChange({
+      change: keepAll,
+      plans: [plan(first, recorded, after(recorded, keepAll))],
+    });
+    expect(p.proposals).toHaveLength(1);
+    const proposal = p.proposals[0];
+    // each lesson stays where it is and is now taught as cover work
+    expect(
+      proposal?.diff.entries
+        .filter((e) => e.change === "cover-work")
+        .map((e) => e.from)
+        .sort(),
+    ).toEqual([...COVER_SLOTS].sort());
+    expect(
+      proposal?.diff.entries
+        .filter((e) => e.change === "cover-work")
+        .every((e) => e.to === e.from && !e.hitByDisruption),
+    ).toBe(true);
+    expect(
+      strandedPlacements(
+        proposal?.candidate as PlanSnapshot,
+        recorded.slots,
+        recorded.today,
+      ),
+    ).toEqual([]);
+    expect(p.teacherLedLost).toEqual({ "13 1": 1, "13 3": 3, "13 5": 2 });
+  });
+
+  test("once the plan has them as cover work, the same choices change nothing and give no proposal", () => {
+    const settled = sequence({ ...recorded, previous: first });
+    const p = previewChange({
+      change: keepAll,
+      plans: [plan(settled, recorded, after(recorded, keepAll))],
+    });
+    expect(p.proposals).toEqual([]);
+  });
+});
+
+describe("what the diff says happened to a lesson on a cover slot", () => {
+  test("a lesson marked lost says so; a cancelled one says nothing of cover", () => {
+    const lost = addDisruption(absenceInput(), [
+      { slotKey: "13 1|2026-11-18|2", choice: "lost", swapLessonId: null },
+    ]);
+    const entry = previewChange({
+      change: lost,
+      plans: [planned(paceWorld(), lost)],
+    }).proposals[0]?.diff.entries.find((e) => e.from === "13 1|2026-11-18|2");
+    expect(entry).toMatchObject({
+      lessonId: "c2#2",
+      hitByDisruption: true,
+      cover: "lost",
+    });
+    const closure = addDisruption(year13("2026-11-17"));
+    const hit = previewChange({
+      change: closure,
+      plans: [planned(paceWorld(), closure)],
+    }).proposals[0]?.diff.entries.filter((e) => e.hitByDisruption);
+    expect(hit?.length).toBeGreaterThan(0);
+    expect(hit?.every((e) => e.cover === undefined)).toBe(true);
+  });
+
+  test("the lesson a swap pushes out of the cover lesson says it made room", () => {
+    const swap = addDisruption(absenceInput(), [
+      { slotKey: "13 3|2026-11-17|5", choice: "swap", swapLessonId: "c3#1" },
+    ]);
+    const entries =
+      previewChange({ change: swap, plans: [planned(paceWorld(), swap)] })
+        .proposals[0]?.diff.entries ?? [];
+    expect(entries.find((e) => e.from === "13 3|2026-11-17|5")).toMatchObject({
+      lessonId: "c2#1",
+      cover: "swap",
+    });
+    // the swapped-in lesson came from an ordinary slot
+    expect(
+      entries.find((e) => e.lessonId === "c3#1" && e.groupId === "13 3")?.cover,
+    ).toBeUndefined();
   });
 });
 

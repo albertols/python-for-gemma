@@ -1,5 +1,5 @@
 import { addDays, type Fortnight, isIsoDate, mondayOf } from "@planner/domain";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   useBoardDays,
@@ -21,6 +21,11 @@ import {
 } from "../../components/ui/states.tsx";
 import { longDate } from "../../lib/dates.ts";
 import { possibleOf } from "../../lib/possible.ts";
+import {
+  CancelLessonsDialog,
+  type LostLessonPrefill,
+  OpenLostLesson,
+} from "../today/CancelLessonsDialog.tsx";
 import {
   boardFor,
   fortnightContaining,
@@ -110,6 +115,20 @@ export function BoardScreen() {
   const placements = useBoardPlacements(range?.from ?? null, range?.to ?? null);
   const clips = useLessonNoteSummary();
   const stranded = useStrandedSlots();
+  // "A lesson was lost" from a lesson's menu: which lesson, and where the focus goes back to
+  const [lost, setLost] = useState<LostLessonPrefill | null>(null);
+  const lostFrom = useRef<HTMLElement | null>(null);
+  const openLost = useCallback((prefill: LostLessonPrefill) => {
+    lostFrom.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setLost(prefill);
+  }, []);
+  const closeLost = () => {
+    setLost(null);
+    if (lostFrom.current?.isConnected) lostFrom.current.focus();
+  };
   const plan = useMemo(() => {
     if (!placements.data) return null;
     const counts = new Map(
@@ -347,19 +366,33 @@ export function BoardScreen() {
         <PlanArea withUndo />
       </div>
       <div className="mt-6">
-        {oneWeek ? (
-          <WeekPanel week={oneWeek} colours={colours} />
-        ) : board && current ? (
-          <FortnightGrid
-            w1={board.w1}
-            w2={board.w2}
-            breakBefore={current.breakBefore}
-            colours={colours}
-          />
-        ) : noFortnight ? null : (
-          <Loading what="the fortnight" />
-        )}
+        <OpenLostLesson.Provider value={openLost}>
+          {oneWeek ? (
+            <WeekPanel week={oneWeek} colours={colours} />
+          ) : board && current ? (
+            <FortnightGrid
+              w1={board.w1}
+              w2={board.w2}
+              breakBefore={current.breakBefore}
+              colours={colours}
+            />
+          ) : noFortnight ? null : (
+            <Loading what="the fortnight" />
+          )}
+        </OpenLostLesson.Provider>
       </div>
+      {config.data ? (
+        <CancelLessonsDialog
+          open={lost !== null}
+          today={config.data.today}
+          prefill={lost}
+          onClose={closeLost}
+          onDone={(text) => {
+            closeLost();
+            setNotice(text);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

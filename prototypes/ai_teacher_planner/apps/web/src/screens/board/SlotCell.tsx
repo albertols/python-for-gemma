@@ -1,13 +1,64 @@
 import { weekdayOf } from "@planner/domain";
-import { useId } from "react";
+import { useContext, useId } from "react";
 import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
+import { Button } from "../../components/ui/button.tsx";
+import { Disclosure } from "../../components/ui/disclosure.tsx";
 import { fullDay } from "../../lib/dates.ts";
 import { NEEDS_DECISION } from "../../lib/plan-words.ts";
 import { groupColour } from "../../theme/group-colours.ts";
+import {
+  type LostLessonPrefill,
+  OpenLostLesson,
+} from "../today/CancelLessonsDialog.tsx";
 import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
 
 const PERIODS_PER_DAY = 6;
+
+/** What "A lesson was lost" starts from for a lesson's cell: its group, its day, and its periods (both, when the cell spans a double). */
+export function prefillOf(
+  cell: Pick<BoardCell, "date" | "period" | "doublePartner" | "joinsNext"> & {
+    groupId: string;
+  },
+): LostLessonPrefill {
+  const periods =
+    cell.joinsNext && cell.doublePartner !== null
+      ? [cell.period, cell.doublePartner].sort((a, b) => a - b)
+      : [cell.period];
+  return { groupId: cell.groupId, date: cell.date, periods };
+}
+
+/** The lesson's own menu on the board: "A lesson was lost…" for this lesson. */
+function LessonMenu({
+  name,
+  onLeft,
+  onLost,
+}: {
+  /** "13 3, Thursday 26 November, period 3": the menu's name. */
+  name: string;
+  onLeft: boolean;
+  onLost: () => void;
+}) {
+  return (
+    <span className="float-right">
+      <Disclosure
+        label={`Lesson menu, ${name}`}
+        buttonLabel={
+          <>
+            <span aria-hidden="true">⋯</span>
+            <span className="sr-only">Lesson menu</span>
+          </>
+        }
+        buttonClassName="!px-1 !py-0 !text-xs"
+        panelClassName={`!w-56 font-normal ${onLeft ? "!left-auto right-0" : ""}`}
+      >
+        <Button type="button" className="w-full" onClick={onLost}>
+          A lesson was lost…
+        </Button>
+      </Disclosure>
+    </span>
+  );
+}
 const base = "border border-border overflow-hidden p-1 text-sm";
 
 /**
@@ -28,6 +79,7 @@ export function SlotCell({
 }) {
   const when = `${fullDay(cell.date)}, period ${cell.period}`;
   const descriptionId = useId();
+  const openLost = useContext(OpenLostLesson);
   const common = {
     "data-kind": cell.kind,
     "data-date": cell.date,
@@ -72,9 +124,11 @@ export function SlotCell({
       : declared
         ? `Declared: ${declared.join(", ")}`
         : null;
-    // a spare lesson's, a draft's or an extra lesson's panel must not be cut off by the cell
+    const menu =
+      openLost !== null && card !== null && card.kind !== "assessment";
+    // a panel (a spare lesson's, a draft's, an extra lesson's, the lesson menu) must not be cut off by the cell
     const clip =
-      card?.kind === "flex" || card?.rule || card?.extra
+      menu || card?.kind === "flex" || card?.rule || card?.extra
         ? ""
         : "overflow-hidden";
     return (
@@ -88,6 +142,15 @@ export function SlotCell({
         className={`${base.replace("overflow-hidden", clip)} align-top ${cell.joinsNext ? "border-b-0" : ""}`}
         style={look}
       >
+        {menu ? (
+          <LessonMenu
+            name={`${slot.groupId}, ${when}`}
+            onLeft={weekdayOf(cell.date) >= 4}
+            onLost={() =>
+              openLost(prefillOf({ ...cell, groupId: slot.groupId }))
+            }
+          />
+        ) : null}
         <span aria-hidden="true" className="flex items-baseline gap-1">
           <span className="font-semibold">{slot.groupId}</span>
           {slot.room ? <span className="text-xs">{slot.room}</span> : null}

@@ -297,15 +297,59 @@ Then("I see the five lessons with their cover choices", async ({ page }) => {
 });
 
 When(
-  "I mark 13 1's lesson {string} and choose {string}",
-  async ({ page }, choice: string, button: string) => {
+  "I keep every lesson as cover work and choose {string}",
+  async ({ page }, button: string) => {
     const d = coverDialog(page);
-    await choicesOf(d, LESSON_13_1).getByLabel(choice).check();
-    // the preview follows: 13 1's lesson moves on
     await expect(
-      d.getByRole("region", { name: "Lessons that lost their slot" }),
-    ).toContainText("13 1");
+      d.getByRole("radio", { name: COVER_WORK, checked: true }),
+    ).toHaveCount(5);
+    // keeping the default is a plan change of its own: each lesson stays, as cover work
+    const plan = d.getByRole("region", { name: /^Changes to / });
+    await expect(plan).toBeVisible();
+    await expect(plan.getByText(/now taught as cover work$/)).toHaveCount(5);
     await choose(page, button);
+  },
+);
+
+When(
+  "I open the menu of 13 3's lesson on Thursday 26 November on the board and choose {string}",
+  async ({ page, request }, action: string) => {
+    await resetTo(request, "m2-planned");
+    await page.goto("/board?w1=2026-11-26");
+    const cell = page
+      .locator(
+        'td[data-kind="lesson"][data-date="2026-11-26"][data-period="3"]',
+      )
+      .filter({ hasText: "13 3" });
+    await cell.getByRole("button", { name: "Lesson menu" }).click();
+    await page
+      .getByRole("dialog", { name: /^Lesson menu, 13 3, Thursday 26 November/ })
+      .getByRole("button", { name: action })
+      .click();
+    await expect(dialog(page)).toBeVisible();
+  },
+);
+
+Then(
+  "the dialog is filled in for 13 3, period 3, on 26 November 2026",
+  async ({ page }) => {
+    const d = dialog(page);
+    await expect(d.getByLabel("Lessons were cancelled")).toBeChecked();
+    await expect(d.getByLabel("Chosen groups")).toBeChecked();
+    await expect(d.getByLabel("13 3", { exact: true })).toBeChecked();
+    await expect(d.getByLabel("13 1", { exact: true })).not.toBeChecked();
+    await expect(d.getByLabel("From", { exact: true })).toHaveValue(
+      "2026-11-26",
+    );
+    await expect(d.getByLabel("To", { exact: true })).toHaveValue("2026-11-26");
+    await expect(d.getByLabel("Chosen periods")).toBeChecked();
+    await expect(d.getByLabel("Period 3")).toBeChecked();
+    // period 4 holds a spare lesson, a card of its own: only this lesson's period
+    await expect(d.getByLabel("Period 4")).not.toBeChecked();
+    await expect(d.getByLabel("Period 5")).not.toBeChecked();
+    await expect(
+      d.getByRole("region", { name: "Lessons hit" }).getByRole("listitem"),
+    ).toHaveText(["13 3, Thursday 26 November, period 3: Markets"]);
   },
 );
 
@@ -407,7 +451,7 @@ Then("options to realign", async ({ page }) => {
       .getByRole("listitem")
       .first(),
   ).toHaveText(
-    "13 1, Markets 4 of 4: its lesson was cancelled. Wednesday 25 November, period 2 → Monday 30 November, period 5",
+    "13 1, Markets 4 of 4: marked lost while you were away. Wednesday 25 November, period 2 → Monday 30 November, period 5",
   );
   await expect(
     d.getByRole("button", { name: "Record and apply" }),

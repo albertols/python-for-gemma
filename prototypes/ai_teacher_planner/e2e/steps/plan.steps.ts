@@ -193,11 +193,11 @@ Then(
 Then("the board and Today say {string}", async ({ page }, text: string) => {
   const banner = page.getByRole("region", { name: text });
   await expect(banner).toContainText(
-    "the calendar, the scheme or the positions changed",
+    "something changed after this plan was accepted",
   );
   await page.goto("/");
   await expect(page.getByRole("region", { name: text })).toContainText(
-    "the calendar, the scheme or the positions changed",
+    "something changed after this plan was accepted",
   );
 });
 

@@ -14,9 +14,12 @@ import {
   useScheme,
 } from "../api/queries.ts";
 import { fullDay } from "../lib/dates.ts";
-import { ChangePreviewPanel, useChangeFlow } from "./ChangePreviewPanel.tsx";
+import {
+  ChangeFlowView,
+  outcomeSentence,
+  useChangeFlow,
+} from "./ChangePreviewPanel.tsx";
 import { namesFrom } from "./ProposalDiff.tsx";
-import { Button } from "./ui/button.tsx";
 
 type Choice = CoverChoice["choice"];
 
@@ -269,14 +272,9 @@ export function CoverChoicesDialog({
           coverChoices: coverChoicesOf(cover, choices),
         }
       : null,
-    (mode) =>
-      onDone(
-        mode === "apply"
-          ? "Recorded. The plan is updated."
-          : "Your choices are recorded. The lessons still need a decision.",
-      ),
+    (mode, result) =>
+      onDone(`Your choices are recorded. ${outcomeSentence(mode, result)}`),
   );
-  const shown = flow.shown;
   return (
     <dialog
       ref={ref}
@@ -313,39 +311,12 @@ export function CoverChoicesDialog({
         />
       )}
       <div className="mt-4">
-        {shown ? (
-          <>
-            {shown.proposals.length === 0 ? (
-              <p className="mb-3">
-                These choices change nothing the plan is not already waiting
-                for. "See what changes" on the banner re-plans with them.
-              </p>
-            ) : null}
-            <ChangePreviewPanel
-              preview={shown}
-              titleOf={() => course.title}
-              busy={flow.busy}
-              saving={flow.saving}
-              stale={flow.stale}
-              error={flow.error}
-              onRecompute={flow.recompute}
-              onApply={() => flow.store("apply")}
-              onRecordOnly={() => flow.store("record-only")}
-              onCancel={onClose}
-            />
-          </>
-        ) : flow.error ? (
-          <p role="alert" className="text-danger">
-            {flow.error}
-          </p>
-        ) : ready ? (
-          <p>Working out what it would change...</p>
-        ) : null}
-        {shown ? null : (
-          <Button type="button" className="mt-3" onClick={onClose}>
-            Cancel
-          </Button>
-        )}
+        <ChangeFlowView
+          flow={flow}
+          idle="Once your choices are loaded, this shows what they would change."
+          titleOf={() => course.title}
+          onCancel={onClose}
+        />
       </div>
     </dialog>
   );
