@@ -9,6 +9,8 @@ import type {
   Disruption,
   EventClassification,
   ExternalExam,
+  ExtraTimeRow,
+  ExtraTimeSettings,
   FindingResolution,
   FlexEdit,
   Group,
@@ -247,6 +249,31 @@ export interface AssessmentRuleRepo {
   ): void;
 }
 
+/** One stored "Needs more time" list: her draft (edits, or a list she built) or the locked list a plan uses. */
+export interface StoredExtraTimeList {
+  courseId: CourseId;
+  state: "draft" | "locked";
+  /** The AI draft (`ai_items`) the rows were edited from; null for a list she built herself, and for a locked one. */
+  itemId: string | null;
+  rows: ExtraTimeRow[];
+  savedAt: string;
+}
+
+/** The "Needs more time" settings and lists of a course. At most one draft and one locked list each. */
+export interface ExtraTimeRepo {
+  /** Null when the course has no settings row. */
+  settings(courseId: CourseId): ExtraTimeSettings | null;
+  saveSettings(settings: ExtraTimeSettings): void;
+  list(
+    courseId: CourseId,
+    state: "draft" | "locked",
+  ): StoredExtraTimeList | null;
+  /** Replaces the list of that state. */
+  saveList(list: StoredExtraTimeList): void;
+  /** Does nothing when there is none. */
+  dropList(courseId: CourseId, state: "draft" | "locked"): void;
+}
+
 /** A course's scheme of work: its items and the groups' own lesson counts. */
 export interface SchemeRepo {
   /** Sorted by order, then id. */
@@ -411,6 +438,7 @@ export interface Repos {
   courses: CourseRepo;
   scheme: SchemeRepo;
   rules: AssessmentRuleRepo;
+  extraTime: ExtraTimeRepo;
   decisions: DecisionRepo;
   facts: FactRepo;
   plans: PlanRepo;

@@ -13,6 +13,7 @@ export const SEED_STATES = [
   "m2-no-positions",
   "m2-planned",
   "m2b-reports",
+  "m2c-extra-time",
 ] as const;
 export type SeedState = (typeof SEED_STATES)[number];
 
@@ -28,6 +29,8 @@ const GROUPS = ["13 1", "13 3", "13 5"];
  * - "m2-no-positions": the synthetic pack locked and the synthetic scheme, no positions;
  * - "m2-planned": also every Year 13 group at ch1#1 on 26 Oct 2026, and a first
  *   plan accepted as computed on that day;
+ * - "m2c-extra-time": the same as "m2-planned". First run has stored her extra-time settings
+ *   (on, buffer 2) and there is no list: a list exists only once she has drafted and locked one.
  * - "m2b-reports": the same. The caller (`resetToSeed`) then imports the calendar with her Year 13
  *   reports, so the head was accepted before they existed and holds no drafts (the first proposal brings them).
  * The database must hold the seed (firstRun) and the synthetic calendar already.

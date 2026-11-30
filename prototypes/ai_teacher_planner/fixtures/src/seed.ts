@@ -2,6 +2,7 @@ import type {
   AssessmentRule,
   Course,
   ExamInput,
+  ExtraTimeSettings,
   Group,
   Term,
   TimetableVersion,
@@ -32,3 +33,8 @@ export const SEED_COURSES: Course[] = coursesJson as Course[];
 /** Her IAL rule as she works by it: on, with the defaults, and a choice for each Year 13 report (Report 3 is the mocks). */
 export const SEED_ASSESSMENT_RULES: AssessmentRule[] =
   rulesJson as AssessmentRule[];
+
+/** Her extra-time settings as first run stores them, once: the spread on with a buffer of 2, for IAL Unit 4 only. There is no list: one exists only after she drafts and locks it. */
+export const SEED_EXTRA_TIME_SETTINGS: ExtraTimeSettings[] = [
+  { courseId: "ial-business-u4", enabled: true, buffer: 2 },
+];

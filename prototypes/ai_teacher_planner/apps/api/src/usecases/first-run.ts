@@ -2,6 +2,7 @@ import {
   SEED_ASSESSMENT_RULES,
   SEED_COURSES,
   SEED_EXAMS,
+  SEED_EXTRA_TIME_SETTINGS,
   SEED_GROUPS,
   SEED_TERMS,
   SEED_TIMETABLE,
@@ -15,6 +16,8 @@ const EXAMS_SEEDED = "exams-seeded";
 const COURSES_SEEDED = "courses-seeded";
 /** Its own marker again: the rule arrived in M2b, so planners seeded before it still get it, once. */
 const RULES_SEEDED = "assessment-rules-seeded";
+/** Its own marker once more: the spread arrived in M2c, so planners seeded before it get her settings, once. */
+const EXTRA_TIME_SEEDED = "extra-time-seeded";
 
 /**
  * On an empty database, stores her timetable, groups and terms in one
@@ -51,6 +54,17 @@ export function firstRun(repos: Repos): void {
         )
           repos.rules.save(rule);
       repos.settings.setFlag(RULES_SEEDED);
+    }
+    // The same: only a course with no settings row gets one, and a stored one (on or off) is never touched.
+    // No list is ever seeded: a list exists only after she has drafted one and locked it.
+    if (!repos.settings.getFlag(EXTRA_TIME_SEEDED)) {
+      for (const s of SEED_EXTRA_TIME_SETTINGS)
+        if (
+          repos.courses.get(s.courseId) !== null &&
+          repos.extraTime.settings(s.courseId) === null
+        )
+          repos.extraTime.saveSettings(s);
+      repos.settings.setFlag(EXTRA_TIME_SEEDED);
     }
   });
 }

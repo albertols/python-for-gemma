@@ -2,6 +2,8 @@ import {
   type Course,
   type CourseId,
   type DraftingInputs,
+  EXTRA_TIME_DEFAULTS,
+  type ExtraTimeSettings,
   type Group,
   type IsoDate,
   type PlanInputs,
@@ -62,6 +64,20 @@ export function reportWindows(repos: Repos): ReportWindow[] {
     );
 }
 
+/** Her settings for the course; with no row, the defaults, off for a board that is not IAL. */
+export function extraSettingsOf(
+  repos: Repos,
+  course: Course,
+): ExtraTimeSettings {
+  return (
+    repos.extraTime.settings(course.id) ?? {
+      courseId: course.id,
+      ...EXTRA_TIME_DEFAULTS,
+      enabled: EXTRA_TIME_DEFAULTS.enabled && course.board === "IAL",
+    }
+  );
+}
+
 /** Her rule, the calendar's reports and her skips; null when the course has no rule row. */
 function draftingInputs(
   repos: Repos,
@@ -97,6 +113,9 @@ export function loadPlanInputs(
   const groups = planning.groups.filter((g) => g.courseId === courseId);
   const ids = new Set(groups.map((g) => g.id));
   const decisions = repos.decisions.forCourse(courseId);
+  // Only a locked list is spread, and only while the spread is on: a draft never reaches a plan.
+  const settings = extraSettingsOf(repos, course);
+  const locked = repos.extraTime.list(courseId, "locked");
   return {
     courseId,
     today,
@@ -117,7 +136,9 @@ export function loadPlanInputs(
     exams: repos.exams.list().filter((e) => e.groupIds.some((g) => ids.has(g))),
     revisionWeeks: course.revisionWeeks,
     drafting: draftingInputs(repos, course, courseId),
-    // the locked "Needs more time" list is read from Task 2c.5 on
-    spread: null,
+    spread:
+      settings.enabled && locked !== null
+        ? { rows: locked.rows, buffer: settings.buffer }
+        : null,
   };
 }

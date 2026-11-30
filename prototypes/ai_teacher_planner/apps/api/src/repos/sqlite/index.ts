@@ -9,6 +9,7 @@ import { createDecisionRepo } from "./decision-repo.ts";
 import { createDisruptionRepo } from "./disruption-repo.ts";
 import { createEventRepo } from "./event-repo.ts";
 import { createExamRepo } from "./exam-repo.ts";
+import { createExtraTimeRepo } from "./extra-time-repo.ts";
 import { createFactRepo } from "./fact-repo.ts";
 import { createLessonNoteRepo } from "./lesson-note-repo.ts";
 import { createPlanRepo } from "./plan-repo.ts";
@@ -32,6 +33,7 @@ export function createRepos(db: Database): Repos {
     courses: createCourseRepo(db),
     scheme: createSchemeRepo(db),
     rules: createAssessmentRuleRepo(db),
+    extraTime: createExtraTimeRepo(db),
     decisions: createDecisionRepo(db),
     facts: createFactRepo(db),
     plans: createPlanRepo(db),

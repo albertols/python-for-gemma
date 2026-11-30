@@ -14,12 +14,12 @@ title: |md
 
 direction: down
 
-http: "HTTP routes (Host allowlist: 127.0.0.1 and\nlocalhost on our port only)\nHono + OpenAPI: today (the plan's lesson and assessment),\ncalendar, corrections, events, disruptions, exams, todos,\nslots, export (fortnight .xlsx, Teams text),\nlesson notes + materials (uploads),\nAI jobs and review; courses, packs, scheme + import\npreview + suggest-counts (starts the AI job), positions, plans\n(+ lessons without a slot), placements (+ declared), check-in,\nassessment rule (+ skipped drafts, make it mine)" {class: concept}
+http: "HTTP routes (Host allowlist: 127.0.0.1 and\nlocalhost on our port only)\nHono + OpenAPI: today (the plan's lesson and assessment),\ncalendar, corrections, events, disruptions, exams, todos,\nslots, export (fortnight .xlsx, Teams text),\nlesson notes + materials (uploads),\nAI jobs and review; courses, packs, scheme + import\npreview + suggest-counts (starts the AI job), positions, plans\n(+ lessons without a slot), placements (+ declared), check-in,\nassessment rule (+ skipped drafts, make it mine),\nextra time (settings, draft, lock)" {class: concept}
 
 core: "Core of apps/api" {
   class: group
 
-  usecases: "Use cases\nimport, corrections, disruptions, events,\nexams, todos, review AI item, export data;\nloadPlanInputs, assessment rule view, make it mine,\npropose, accept, undo, check-in, seedM2" {class: concept}
+  usecases: "Use cases\nimport, corrections, disruptions, events,\nexams, todos, review AI item, export data;\nloadPlanInputs, assessment rule view, make it mine,\nextra time view, save draft, lock;\npropose, accept, undo, check-in, seedM2" {class: concept}
   jobs: "Job queue\none AI job at a time,\nasks available() first,\nplain-words progress (SSE)" {class: concept}
 
   usecases -> jobs: "AI work" {class: flow}
@@ -30,7 +30,7 @@ engine: "Engine: packages/domain\npure TypeScript, no IO" {class: concept}
 adapters: "Driven adapters, each behind a port" {
   class: group
 
-  repo: "Repository ports\n+ SQLite adapter (Drizzle)\nmigrations 0001-0012: M1b rows, AI runs\nand items, courses, scheme, decisions,\nfacts, plan revisions, lesson notes,\nassessment rule, choices, skipped drafts" {class: concept}
+  repo: "Repository ports\n+ SQLite adapter (Drizzle)\nmigrations 0001-0013: M1b rows, AI runs\nand items, courses, scheme, decisions,\nfacts, plan revisions, lesson notes,\nassessment rule, choices, skipped drafts,\nextra-time settings and lists" {class: concept}
   packs: "PackStore\npack JSON files,\nlocked hash in SQLite" {class: concept}
   importers: "packages/importers\ncalendar xlsx, specification PDF text,\nplanning xlsx, assessment schedule docx\n(to scheme items), resource index" {class: concept}
   exporters: "packages/exporters\nExcel fortnight (exceljs), Teams text;\nleaves out AI items not yet reviewed\n(docx, pptx: later)" {class: concept}

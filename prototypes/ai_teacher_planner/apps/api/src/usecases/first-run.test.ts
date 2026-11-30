@@ -165,3 +165,34 @@ test("a planner that already has a stored rule keeps it, and the marker is set w
   expect(repos.rules.get("ial-business-u4")).toEqual(hers);
   expect(repos.settings.getFlag("assessment-rules-seeded")).toBe(true);
 });
+
+test("first run seeds the IAL settings once, with no list, and never overwrites her edit", () => {
+  const repos = createRepos(migratedDb());
+  firstRun(repos);
+  expect(repos.extraTime.settings("ial-business-u4")).toEqual({
+    courseId: "ial-business-u4",
+    enabled: true,
+    buffer: 2,
+  });
+  expect(repos.extraTime.settings("ib-business")).toBeNull();
+  expect(repos.extraTime.list("ial-business-u4", "draft")).toBeNull();
+  expect(repos.extraTime.list("ial-business-u4", "locked")).toBeNull();
+  const mine = { courseId: "ial-business-u4", enabled: false, buffer: 6 };
+  repos.extraTime.saveSettings(mine);
+  firstRun(repos);
+  expect(repos.extraTime.settings("ial-business-u4")).toEqual(mine);
+});
+
+test("a planner that already has stored settings keeps them, and the marker is set without inserting", () => {
+  const repos = createRepos(migratedDb());
+  repos.settings.setFlag("seeded");
+  repos.settings.setFlag("courses-seeded");
+  repos.courses.seed([
+    { id: "ial-business-u4", title: "T", board: "IAL", revisionWeeks: 2 },
+  ]);
+  const hers = { courseId: "ial-business-u4", enabled: true, buffer: 4 };
+  repos.extraTime.saveSettings(hers);
+  firstRun(repos);
+  expect(repos.extraTime.settings("ial-business-u4")).toEqual(hers);
+  expect(repos.settings.getFlag("extra-time-seeded")).toBe(true);
+});

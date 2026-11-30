@@ -4,7 +4,10 @@ import type { Principal } from "../routes/require-access.ts";
 import { type AiItem, getItemHandler, type JobContext } from "./ai-jobs.ts";
 
 /** Who made an AI item and how: the run's provider, model, skill and start, and its review state. */
-export function provenanceOf(ctx: JobContext, item: AiItem): Provenance {
+export function provenanceOf(
+  ctx: Pick<JobContext, "repos">,
+  item: AiItem,
+): Provenance {
   const run = ctx.repos.ai.getRun(item.runId);
   if (!run) throw new Error(`Item ${item.id} has no run`);
   return {

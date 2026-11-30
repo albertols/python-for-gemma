@@ -32,6 +32,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0010_ai_run_note",
     "0011_lesson_notes",
     "0012_assessment_rule",
+    "0013_extra_time",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -41,6 +42,8 @@ test("migrating an empty database creates the tables and records the version", (
       "assessment_rules",
       "draft_skips",
       "disruptions",
+      "extra_time_lists",
+      "extra_time_settings",
       "groups",
       "lesson_materials",
       "lesson_notes",
@@ -65,6 +68,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0010_ai_run_note" },
     { version: "0011_lesson_notes" },
     { version: "0012_assessment_rule" },
+    { version: "0013_extra_time" },
   ]);
 });
 
@@ -115,5 +119,41 @@ test("a failing migration leaves the database as it was", () => {
   expect(tables(db)).not.toContain("b");
   expect(db.prepare("select version from schema_migrations").all()).toEqual([
     { version: "0001_a" },
+  ]);
+});
+
+test("the migration drops a flex edit stored without a slot and keeps one with a slot", () => {
+  const upTo12 = tmp();
+  for (const f of fs.readdirSync(realDir).filter((n) => n < "0013"))
+    fs.copyFileSync(path.join(realDir, f), path.join(upTo12, f));
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: upTo12, beforeMigrating: () => {} });
+  db.prepare(
+    "insert into courses (id, title, board, revision_weeks) values ('c', 'C', 'IAL', 2)",
+  ).run();
+  const put = db.prepare(
+    "insert into plan_decisions (course_id, kind, key, data) values ('c', ?, ?, ?)",
+  );
+  put.run(
+    "flex-edit",
+    "flex:13 1:x#1",
+    JSON.stringify({ flexId: "flex:13 1:x#1", title: "old" }),
+  );
+  put.run(
+    "flex-edit",
+    "13 1|2026-11-09|5",
+    JSON.stringify({ slotKey: "13 1|2026-11-09|5", title: "mine" }),
+  );
+  put.run("pin", "p1", JSON.stringify({ id: "p1" }));
+  const second = migrate(db, {
+    migrationsDir: realDir,
+    beforeMigrating: () => {},
+  });
+  expect(second.applied).toEqual(["0013_extra_time"]);
+  expect(
+    db.prepare("select kind, key from plan_decisions order by kind, key").all(),
+  ).toEqual([
+    { kind: "flex-edit", key: "13 1|2026-11-09|5" },
+    { kind: "pin", key: "p1" },
   ]);
 });

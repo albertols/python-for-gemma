@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { TEACHER } from "@planner/domain";
 import { afterAll, expect, test } from "vitest";
 import { seededRepos } from "../test-support.ts";
 import { createDisruption } from "./disruptions.ts";
@@ -156,4 +157,42 @@ test("plan inputs carry the rule and the skips; a course with no rule plans with
   expect(
     loadPlanInputs(none.repos, none.packs, COURSE, "2026-11-20").drafting,
   ).toBeNull();
+});
+
+test("plan inputs carry the locked list and the buffer; off or no locked list plans with spread null", async () => {
+  const { repos, packs } = await seeded("m2c-extra-time");
+  const inputs = () => loadPlanInputs(repos, packs, COURSE, "2026-11-20");
+  // settings are seeded, there is no list yet
+  expect(inputs().spread).toBeNull();
+  const rows = [
+    {
+      itemId: "ch4",
+      priority: 1 as const,
+      cap: 1 as const,
+      reasons: [],
+      note: "my pick",
+      provenance: TEACHER,
+    },
+  ];
+  // a draft is never used
+  repos.extraTime.saveList({
+    courseId: COURSE,
+    state: "draft",
+    itemId: null,
+    rows,
+    savedAt: "2026-11-20T09:00:00.000Z",
+  });
+  expect(inputs().spread).toBeNull();
+  repos.extraTime.saveList({
+    courseId: COURSE,
+    state: "locked",
+    itemId: null,
+    rows,
+    savedAt: "2026-11-20T09:00:00.000Z",
+  });
+  expect(inputs().spread).toEqual({ rows, buffer: 2 });
+  repos.extraTime.saveSettings({ courseId: COURSE, enabled: true, buffer: 5 });
+  expect(inputs().spread).toEqual({ rows, buffer: 5 });
+  repos.extraTime.saveSettings({ courseId: COURSE, enabled: false, buffer: 5 });
+  expect(inputs().spread).toBeNull();
 });
