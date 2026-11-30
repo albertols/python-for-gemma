@@ -810,6 +810,39 @@ test("a pack file that cannot be read is reported in a sentence, not as a server
   );
 });
 
+test("a cancellation saved directly leaves the head as it is; the status lists its stranded lessons, spare lessons left out", async () => {
+  const { app } = await planner("m2-planned");
+  const before = await status(app);
+  expect(before.stranded).toEqual([]);
+  // 13 3 on 26 November: period 3 holds ch3#4, period 4 a spare lesson
+  const saved = await send(app, "POST", "/api/disruptions", {
+    scope: "groups",
+    groupIds: ["13 3"],
+    from: "2026-11-26",
+    to: "2026-11-26",
+    periods: null,
+    reason: "Trip",
+  });
+  expect(saved.status).toBe(201);
+  const after = await status(app);
+  expect(after.head.id).toBe(before.head.id);
+  expect(after.upToDate).toBe(false);
+  expect(after.stranded).toEqual([
+    {
+      groupId: "13 3",
+      lessonId: "ch3#4",
+      slotKey: "13 3|2026-11-26|3",
+      state: "planned",
+      pinned: false,
+      mergedInto: null,
+      viaCover: false,
+    },
+  ]);
+  // accepting the new plan leaves nothing stranded
+  expect((await accept(app, await propose(app))).status).toBe(200);
+  expect((await status(app)).stranded).toEqual([]);
+});
+
 test("a head lesson whose slot is gone from the timetable is listed in the status and first in the proposal", async () => {
   const { app } = await planner("m2-planned");
   expect((await status(app)).withoutSlot).toEqual([]);

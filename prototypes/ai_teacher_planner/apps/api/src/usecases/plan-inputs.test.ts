@@ -196,3 +196,25 @@ test("plan inputs carry the locked list and the buffer; off or no locked list pl
   repos.extraTime.saveSettings({ courseId: COURSE, enabled: false, buffer: 5 });
   expect(inputs().spread).toBeNull();
 });
+
+test("her cover choices, homework and pace holds come from the database", async () => {
+  const { repos, packs } = await seeded("m2-planned");
+  const choice = {
+    slotKey: "13 3|2026-11-26|3",
+    choice: "swap" as const,
+    swapLessonId: "ch3#5",
+  };
+  repos.decisions.replace(COURSE, "coverChoices", [choice]);
+  repos.decisions.replace(COURSE, "homework", [
+    { groupId: "13 5", lessonId: "ch3#4" },
+  ]);
+  repos.decisions.replace(COURSE, "holds", [
+    { id: "h1", checkpointId: "cp:a-ch3", firstDeferredLessonId: "ch3#6" },
+  ]);
+  const inputs = loadPlanInputs(repos, packs, COURSE, "2026-11-20");
+  expect(inputs.coverChoices).toEqual([choice]);
+  expect(inputs.homework).toEqual([{ groupId: "13 5", lessonId: "ch3#4" }]);
+  expect(inputs.holds).toEqual([
+    { id: "h1", checkpointId: "cp:a-ch3", firstDeferredLessonId: "ch3#6" },
+  ]);
+});

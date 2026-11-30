@@ -23,6 +23,12 @@ import { buildSlots } from "./slots.ts";
 
 const GROUPS = ["13 1", "13 3", "13 5"] as const;
 
+/** What `requiredBefore` returns: these items due, and nothing held back. */
+const due = (items: string[], deferred: string[] = []) => ({
+  items: new Set(items),
+  deferred: new Set(deferred),
+});
+
 /** A plan and the questions the tests ask of it. */
 function planOf(w: PlanInputs) {
   const snapshot: PlanSnapshot = sequence(w);
@@ -430,7 +436,7 @@ describe("planWindows", () => {
         c.id === cp.id
           ? slotsOf(g, g === a ? 3 : 5)
           : slotsOf(g, 4, g === a ? 3 : 5),
-      requiredBefore: (c) => new Set(c.id === cp.id ? ["x"] : []),
+      requiredBefore: (c) => due(c.id === cp.id ? ["x"] : []),
       canonical,
       itemOrder: ["x", "y"],
     });
@@ -464,7 +470,7 @@ describe("planWindows", () => {
       streams: { [a]: canonical, [b]: canonical },
       windowSlots: (g: string, c: Checkpoint) =>
         c.id === cp.id ? slotsOf(g, 3) : slotsOf(g, 4, 3),
-      requiredBefore: (c: Checkpoint) => new Set(c.id === cp.id ? ["x"] : []),
+      requiredBefore: (c: Checkpoint) => due(c.id === cp.id ? ["x"] : []),
       canonical,
       itemOrder: ["x", "y"],
     };
@@ -481,7 +487,7 @@ describe("planWindows", () => {
       streams: { [a]: canonical, [b]: canonical },
       windowSlots: (g, c) =>
         c.id === cp.id ? slotsOf(g, g === a ? 2 : 5) : slotsOf(g, 6, 5),
-      requiredBefore: (c) => new Set(c.id === cp.id ? ["x"] : []),
+      requiredBefore: (c) => due(c.id === cp.id ? ["x"] : []),
       canonical,
       itemOrder: ["x", "y"],
     });
@@ -500,6 +506,58 @@ describe("planWindows", () => {
     });
     // What a was short of is first in line in the next window.
     expect(plans[1]?.perGroup[a]?.required).toEqual(["x#3", "y#1", "y#2"]);
+  });
+
+  test("a hold: deferred lessons are not due, and no group brings anything from the first one on into the window (M3)", () => {
+    const canonical = [...run("x", 3), ...run("y", 2)];
+    const plans = planWindows({
+      groups,
+      checkpoints: [cp, end],
+      streams: { [a]: canonical, [b]: canonical },
+      windowSlots: (g, c) =>
+        c.id === cp.id ? slotsOf(g, g === a ? 2 : 5) : slotsOf(g, 6, 5),
+      requiredBefore: (c) =>
+        c.id === cp.id
+          ? due(["x"], ["x#3", "y#1", "y#2"])
+          : due([], ["x#3", "y#1", "y#2"]),
+      canonical,
+      itemOrder: ["x", "y"],
+    });
+    // a fits what is still due; b has room for three more, but the hold wins
+    expect(plans[0]?.perGroup[a]).toMatchObject({
+      required: ["x#1", "x#2"],
+      broughtForward: [],
+      short: [],
+      spare: 0,
+    });
+    expect(plans[0]?.perGroup[b]).toMatchObject({
+      required: ["x#1", "x#2"],
+      broughtForward: [],
+      short: [],
+      spare: 3,
+    });
+    // the hold is on cp only: the last window takes the rest
+    expect(plans[1]?.perGroup[a]?.required).toEqual(["x#3", "y#1", "y#2"]);
+  });
+
+  test("a hold beats a group's need: it brings nothing deferred forward even when its later windows are too small (M3)", () => {
+    const canonical = run("x", 6);
+    const plans = planWindows({
+      groups,
+      checkpoints: [cp, end],
+      streams: { [a]: canonical, [b]: canonical },
+      // later windows hold 2 slots: without the hold, each group would bring forward 4
+      windowSlots: (g, c) =>
+        c.id === cp.id ? slotsOf(g, 5) : slotsOf(g, 2, 5),
+      requiredBefore: () => due(["x"], ["x#3", "x#4", "x#5", "x#6"]),
+      canonical,
+      itemOrder: ["x"],
+    });
+    expect(plans[0]?.perGroup[a]).toMatchObject({
+      required: ["x#1", "x#2"],
+      broughtForward: [],
+      spare: 3,
+    });
   });
 });
 
@@ -540,7 +598,7 @@ describe("planWindows: a group is never held level at the cost of its own conten
           { length: c.id === blockEnd.id ? (first[g] ?? 0) : 3 },
           (_, i) => `${g}|${c.id}|${i}`,
         ),
-      requiredBefore: () => new Set(),
+      requiredBefore: () => due([]),
       canonical,
       itemOrder: ["x"],
     });

@@ -166,6 +166,8 @@ export function conflictSentence(c: Conflict, names: LessonNames): string {
       return `${c.groupId}, ${names.item(c.itemId)}: ${FROZEN_ASSESSMENT}`;
     case "pin-slot-unavailable":
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} is pinned to ${whenOf(c.slotKey)}, which has no lesson now.`;
+    case "swap-unavailable":
+      return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} cannot be taught in the cover lesson on ${whenOf(c.slotKey)}, because it is already taught, in the next two teaching days or not in the scheme. The lesson planned there stays, with cover.`;
     case "not-after-missed":
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} should be taught by ${longDate(c.date)} but ${c.plannedDate ? `is planned for ${longDate(c.plannedDate)}` : "does not fit in the plan"}.`;
     case "hl-prerequisite":

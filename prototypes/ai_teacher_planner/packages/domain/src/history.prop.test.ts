@@ -174,8 +174,14 @@ describe("history properties", () => {
         ) =>
           (a.slotKey ?? "").localeCompare(b.slotKey ?? "") ||
           (a.lessonId ?? "").localeCompare(b.lessonId ?? "");
+        // M3: a frozen lesson on a slot that is now a cover slot is taught under cover
+        const status = new Map(w.slots.map((s) => [s.key, s.status]));
         const expected = previous.placements
           .filter((p) => inWindow(p.slotKey) && usable.has(p.slotKey ?? ""))
+          .map((p) => ({
+            ...p,
+            viaCover: status.get(p.slotKey ?? "") === "cover",
+          }))
           .sort(byKey);
         const got = snap.placements
           .filter((p) => inWindow(p.slotKey))

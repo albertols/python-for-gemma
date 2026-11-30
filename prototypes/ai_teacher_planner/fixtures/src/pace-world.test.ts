@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { paceWorld } from "./pace-world.ts";
+import {
+  ABSENCE,
+  absence,
+  paceWorld,
+  shortWorld,
+  withDisruptions,
+} from "./pace-world.ts";
 
 const open = (group: string, from: string, to: string) =>
   paceWorld()
@@ -86,4 +92,43 @@ test("the slots after a1, to the end of T1b, number 10, 8 and 9 (8 December is a
 test("the world has teaching blocks, and T1b ends on 22 December", () => {
   const b = paceWorld().blocks.find((x) => x.id === "T1b");
   expect(b?.to).toBe("2026-12-22");
+});
+
+test("shortWorld: a1 on 26 November, c1 at 4 lessons, and 8, 7 and 7 slots before each group's a1 slot", () => {
+  const w = shortWorld();
+  expect(w.items.find((i) => i.id === "c1")?.lessons).toBe(4);
+  expect(w.items.find((i) => i.id === "a1")?.assessment?.date).toBe(
+    "2026-11-26",
+  );
+  const before = (group: string, a1: string) =>
+    w.slots.filter(
+      (s) =>
+        s.groupId === group &&
+        s.date >= w.today &&
+        `${s.date}|${s.period}` < a1,
+    ).length;
+  // the a1 slots are 13 1 27 Nov P6, 13 3 26 Nov P3 and 13 5 26 Nov P6
+  expect([
+    before("13 1", "2026-11-27|6"),
+    before("13 3", "2026-11-26|3"),
+    before("13 5", "2026-11-26|6"),
+  ]).toEqual([8, 7, 7]);
+});
+
+test("the absence touches 13 1 once, 13 3 three times and 13 5 twice", () => {
+  const w = withDisruptions(paceWorld(), [absence()]);
+  expect(
+    w.slots
+      .filter((s) => s.status === "cover" && s.groupId.startsWith("13 "))
+      .map((s) => s.key),
+  ).toEqual([
+    "13 5|2026-11-17|1",
+    "13 3|2026-11-17|5",
+    "13 1|2026-11-18|2",
+    "13 3|2026-11-19|3",
+    "13 3|2026-11-19|4",
+    "13 5|2026-11-19|6",
+  ]);
+  expect(absence()).toEqual(ABSENCE);
+  expect(absence()).not.toBe(ABSENCE);
 });

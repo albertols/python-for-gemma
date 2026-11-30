@@ -132,8 +132,18 @@ export function planWindows(args: {
   checkpoints: readonly Checkpoint[];
   streams: Record<GroupId, readonly StreamEntry[]>;
   windowSlots: (groupId: GroupId, checkpoint: Checkpoint) => SlotKey[];
-  /** Item ids due before the checkpoint. Not asked for the final content checkpoint, where everything is due. */
-  requiredBefore: (checkpoint: Checkpoint) => Set<string>;
+  /**
+   * What is due before the checkpoint: a stream entry is due when its item is
+   * in `items` and its id is not in `deferred` (her pace hold, M3). No group
+   * brings forward anything from its first deferred entry on into this window:
+   * the hold beats the "never slowed" need. Entries short at an earlier
+   * checkpoint stay first in line and due. Not asked for the final content
+   * checkpoint, where everything is due.
+   */
+  requiredBefore: (checkpoint: Checkpoint) => {
+    items: Set<string>;
+    deferred: Set<LessonId>;
+  };
   /** The track's lessons with no overrides: "the next lesson" means the same for every group. */
   canonical: Lesson[];
   /**
@@ -175,10 +185,18 @@ export function planWindows(args: {
       const slots = args.windowSlots(g, checkpoint);
       const rest = remaining.get(g) ?? [];
       let dueLength = carried.get(g) ?? 0;
+      // Her hold: nothing from the first deferred entry on (after what is carried) is placed here.
+      let held = rest.length;
+      if (due !== null)
+        for (let i = dueLength; i < rest.length; i++)
+          if (due.deferred.has(rest[i]?.id ?? "")) {
+            held = i;
+            break;
+          }
       if (due === null) dueLength = rest.length;
       else
-        for (let i = rest.length - 1; i >= dueLength; i--)
-          if (due.has(rest[i]?.itemId ?? "")) {
+        for (let i = held - 1; i >= dueLength; i--)
+          if (due.items.has(rest[i]?.itemId ?? "")) {
             dueLength = i + 1;
             break;
           }
@@ -190,8 +208,9 @@ export function planWindows(args: {
         absorbed.unshift(e.id);
         rest.splice(i, 1);
         dueLength--;
+        held--;
       }
-      return { g, slots, rest, dueLength, absorbed };
+      return { g, slots, rest, dueLength, held, absorbed };
     });
 
     // Bring forward the longest run that every group with slack can fit. Spec
@@ -203,7 +222,7 @@ export function planWindows(args: {
     const cuts = Math.max(args.canonical.length, 1);
     for (let j = 0; j < cuts && open.length > 0; j++) {
       const at = open.map((s) =>
-        shareOf(s.rest.slice(s.dueLength), args.canonical, rank, j),
+        shareOf(s.rest.slice(s.dueLength, s.held), args.canonical, rank, j),
       );
       if (
         at.some(
@@ -228,7 +247,10 @@ export function planWindows(args: {
       const need = s.rest.length - s.dueLength - later;
       const free = s.slots.length - s.dueLength;
       const share = shares.get(s.g) ?? 0;
-      shares.set(s.g, Math.min(Math.max(share, need), free));
+      shares.set(
+        s.g,
+        Math.min(Math.max(share, need), free, s.held - s.dueLength),
+      );
     }
 
     for (const s of state) {

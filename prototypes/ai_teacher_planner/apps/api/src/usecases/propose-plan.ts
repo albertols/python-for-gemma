@@ -4,6 +4,7 @@ import {
   draftsOf,
   type IsoDate,
   isUpToDate,
+  type Placement,
   type PlanInputs,
   type PlanRevision,
   type PlanSnapshot,
@@ -12,6 +13,7 @@ import {
   type Slot,
   sequence,
   snapshotKey,
+  strandedPlacements,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
@@ -84,6 +86,12 @@ export interface PlanStatus {
    * for them. Spare lessons are left out: losing one is not a lesson to teach.
    */
   withoutSlot: WithoutSlot[];
+  /**
+   * M3: the head's lessons that need a decision (`strandedPlacements`): planned
+   * from today on, not spare lessons, on a slot that is now cancelled, gone,
+   * or a cover slot the head does not mark as cover. Derived, never stored.
+   */
+  stranded: Placement[];
 }
 
 /** The head, whether undo can go back, and whether the head is still the plan. */
@@ -96,7 +104,13 @@ export function planStatus(
   courseOrThrow(repos, courseId);
   const head = repos.plans.head(courseId);
   if (!head)
-    return { head: null, canUndo: false, upToDate: false, withoutSlot: [] };
+    return {
+      head: null,
+      canUndo: false,
+      upToDate: false,
+      withoutSlot: [],
+      stranded: [],
+    };
   const inputs =
     packs.locked(courseId) !== null
       ? loadPlanInputs(repos, packs, courseId, today)
@@ -106,6 +120,9 @@ export function planStatus(
     canUndo: head.parentId !== null,
     upToDate: inputs !== null && upToDateFrom(inputs, head),
     withoutSlot: inputs ? withoutSlot(head, inputs.slots, today) : [],
+    stranded: inputs
+      ? strandedPlacements(head.snapshot, inputs.slots, today)
+      : [],
   };
 }
 

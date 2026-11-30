@@ -4,6 +4,7 @@ export * from "./breaks.ts";
 export * from "./calendar.ts";
 export * from "./corrections.ts";
 export * from "./dates.ts";
+export * from "./disruptions.ts";
 export * from "./drafts.ts";
 export * from "./events.ts";
 export * from "./exams.ts";

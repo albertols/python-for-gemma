@@ -326,6 +326,26 @@ export const planRevision = z.object({
   createdAt: z.string(),
   snapshot: planSnapshot,
 });
+const placementState = z.enum([
+  "planned",
+  "assumed",
+  "taught",
+  "cover",
+  "homework",
+  "skipped",
+  "declared",
+]);
+/** A Placement (packages/domain plan.ts), as the engine stores it in a snapshot. */
+export const placement = z.object({
+  groupId: z.string(),
+  lessonId: z.string(),
+  slotKey: z.string().nullable(),
+  state: placementState,
+  pinned: z.boolean(),
+  mergedInto: z.string().nullable(),
+  viaCover: z.boolean(),
+  purpose: z.literal("revision").exactOptional(),
+});
 export const planStatus = z.object({
   head: planRevision.nullable(),
   canUndo: z.boolean(),
@@ -339,17 +359,10 @@ export const planStatus = z.object({
       slotKey: z.string(),
     }),
   ),
+  /** M3: head lessons from today on that need a decision (strandedPlacements). */
+  stranded: z.array(placement),
 });
 
-const placementState = z.enum([
-  "planned",
-  "assumed",
-  "taught",
-  "cover",
-  "homework",
-  "skipped",
-  "declared",
-]);
 /** An extra lesson (M2c): its number among the chapter's extras, how many there are, and why. */
 export const extraNote = z.object({
   n: z.number().int(),

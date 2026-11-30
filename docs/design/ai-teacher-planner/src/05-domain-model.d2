@@ -36,7 +36,7 @@ decisions: "Her decisions and recorded facts (stored rows)" {
   item: "SowItem\norder, kind, track, lessons,\nprereqs, provenance" {class: win}
   override: "GroupOverride\nlessons for one group" {class: win}
   assessment: "AssessmentSpec\ndate, type, marks, length,\nwhole slot or in lesson;\nforReport links it to a report" {class: win}
-  pin: "Pin, Merge and FlexEdit\nlesson to a slot, not-after, two in one;\nher spare-lesson edit, keyed by slot (M2c)" {class: win}
+  pin: "Pin, Merge and FlexEdit\nlesson to a slot, not-after, two in one;\nher spare-lesson edit, keyed by slot (M2c);\nM3: cover choice, homework, pace hold" {class: win}
   position: "Position and LessonLogEntry\nnext lesson, items done;\nwhat happened in a past lesson" {class: win}
   labelfix: "LabelCorrection and\nFindingResolution\nher day label, her import decision" {class: win}
   exam: "ExternalExam\ncode, date, session, groups" {class: win}
@@ -53,7 +53,7 @@ derived: "Derived by the engine" {
 
   slot: "Slot\ngroup, date, period, status" {class: concept}
   lesson: "Lesson\nitem#n per group; extra lessons\nx:item#n follow it (M2c); no assessments" {class: concept}
-  placement: "Placement\nlesson, slot, state (history: assumed,\ntaught, skipped); spare and revision lessons" {class: concept}
+  placement: "Placement\nlesson, slot, state (history: assumed,\ntaught, skipped); spare and revision lessons;\nviaCover; stranded (M3), never stored" {class: concept}
   anchors: "AssessmentPlacement, Conflict,\nCheckpoint: assessment, block end,\nrevision, exam; Overflow, absorbed" {class: concept}
   draft: "DraftPlacement (M2b)\nreport, group, slot, window,\nfallback; ages like a lesson" {class: concept}
 }

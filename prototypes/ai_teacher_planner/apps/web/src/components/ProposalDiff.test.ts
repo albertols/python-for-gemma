@@ -123,6 +123,15 @@ test("every kind of conflict is one plain sentence naming the group and the less
     ],
     [
       {
+        kind: "swap-unavailable",
+        groupId: "13 1",
+        lessonId: "ch3#3",
+        slotKey: "13 1|2026-11-23|5",
+      },
+      "13 1: Markets 3 of 4 cannot be taught in the cover lesson on Monday 23 November, period 5, because it is already taught, in the next two teaching days or not in the scheme. The lesson planned there stays, with cover.",
+    ],
+    [
+      {
         kind: "not-after-missed",
         pinId: "p1",
         groupId: "13 1",

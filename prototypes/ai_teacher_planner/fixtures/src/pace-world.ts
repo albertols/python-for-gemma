@@ -1,5 +1,6 @@
 import {
   buildSlots,
+  type Disruption,
   type PlanInputs,
   type SowItem,
   TEACHER,
@@ -40,7 +41,7 @@ const teaching = (id: string, order: number, lessons: number): SowItem => ({
  * stands at c1#1 on 9 Nov 2026. A new object each call, so a test may change it.
  */
 export function paceWorld(): PlanInputs {
-  const days = toCalendarDays(syntheticRows(), SEED_TERMS);
+  const days = calendarDays();
   const groups = SEED_GROUPS.filter((g) => GROUPS.includes(g.id));
   const slots = buildSlots({
     days,
@@ -98,4 +99,63 @@ export function paceWorld(): PlanInputs {
     drafting: null,
     spread: null,
   };
+}
+
+const calendarDays = () => toCalendarDays(syntheticRows(), SEED_TERMS);
+
+/**
+ * The same world with its slots rebuilt from the synthetic calendar, the seed
+ * terms and the seed timetable with these disruptions. Like paceWorld's own,
+ * the slots hold every group's timetable, not only the world's groups.
+ */
+export function withDisruptions(
+  world: PlanInputs,
+  disruptions: readonly Disruption[],
+): PlanInputs {
+  return {
+    ...world,
+    slots: buildSlots({
+      days: calendarDays(),
+      timetables: [SEED_TIMETABLE],
+      groups: world.groups,
+      disruptions,
+    }),
+  };
+}
+
+/**
+ * Her absence from Tuesday 17 to Thursday 19 November 2026, with cover. It
+ * touches 13 1 once (18 Nov P2), 13 3 three times (17 Nov P5, 19 Nov P3 and P4)
+ * and 13 5 twice (17 Nov P1, 19 Nov P6).
+ */
+export const ABSENCE: Disruption = {
+  id: "abs",
+  scope: { kind: "teacher" },
+  from: "2026-11-17",
+  to: "2026-11-19",
+  periods: null,
+  effect: "cover",
+  reason: "Absent",
+  source: "teacher",
+};
+
+/** A fresh copy of `ABSENCE`. */
+export function absence(): Disruption {
+  return { ...ABSENCE, scope: { ...ABSENCE.scope } };
+}
+
+/**
+ * paceWorld with a1 on 26 November 2026 and c1 at 4 lessons, so 7 lessons are
+ * due before a1. The slots before each group's a1 slot are 8, 7 and 7 for
+ * 13 1, 13 3 and 13 5: 13 1 has one spare lesson, 13 3 and 13 5 have none.
+ */
+export function shortWorld(): PlanInputs {
+  const w = paceWorld();
+  w.items = w.items.map((i) => {
+    if (i.id === "c1") return { ...i, lessons: 4 };
+    if (i.id === "a1" && i.assessment)
+      return { ...i, assessment: { ...i.assessment, date: "2026-11-26" } };
+    return i;
+  });
+  return w;
 }

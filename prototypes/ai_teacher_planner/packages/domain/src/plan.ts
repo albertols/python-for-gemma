@@ -52,15 +52,28 @@ export interface LessonLogEntry {
   recordedOn: IsoDate;
   note: string | null;
 }
+/**
+ * Her choice for a lesson on a cover slot (M3). `keep` (or no choice): the
+ * lesson planned there is taught under cover. `lost`: the slot is not usable
+ * and the lesson moves on. `swap`: `swapLessonId` is taught there under cover
+ * instead, and the lesson planned there moves on. A choice on a slot that is
+ * not a cover slot is ignored.
+ */
 export interface CoverChoice {
   slotKey: SlotKey;
   choice: "keep" | "swap" | "lost";
   swapLessonId: LessonId | null;
 }
+/** A lesson she sets as homework (M3): it takes no slot and counts as delivered. */
 export interface HomeworkMode {
   groupId: GroupId;
   lessonId: LessonId;
 }
+/**
+ * Her pace hold (M3): at `checkpointId`, every lesson from
+ * `firstDeferredLessonId` on, in the course's own order, is not due and is not
+ * brought forward into that checkpoint's window, for any group.
+ */
 export interface PaceHold {
   id: string;
   checkpointId: string;
@@ -211,6 +224,18 @@ export type Conflict =
   | {
       kind: "pin-slot-unavailable";
       pinId: string;
+      groupId: GroupId;
+      lessonId: LessonId;
+      slotKey: SlotKey;
+    }
+  | {
+      /**
+       * M3: her swap names a lesson that is not in the group's scheme, is
+       * already taught, or is frozen in another slot (or the cover slot is
+       * taken). The cover slot falls back to keep: the lesson planned there
+       * stays, taught under cover. `slotKey` is the cover slot.
+       */
+      kind: "swap-unavailable";
       groupId: GroupId;
       lessonId: LessonId;
       slotKey: SlotKey;

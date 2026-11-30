@@ -6,6 +6,7 @@ import { isHistory, slotDate } from "./history.ts";
 import { type LessonId, parseLessonId } from "./lessons.ts";
 import {
   type Conflict,
+  type CoverChoice,
   type DraftPlacement,
   draftsOf,
   type FlexEdit,
@@ -129,8 +130,12 @@ export interface PlanChain {
  * removed draft whose slot now holds one of the group's assessments is a
  * `state` change, with `draft.replacedBy` naming that item (she made it hers).
  *
+ * A lesson that was planned on a slot and is now set as homework (M3: a
+ * `homework` placement with no slot) is a `state` change from its slot to none.
+ *
  * `hitByDisruption`: the lesson's old slot is cancelled in `slots`, is a
- * cover slot the lesson was not already placed on by choice, or is not in
+ * cover slot the lesson was not already placed on by choice, is a cover slot
+ * she marked lost or gave to another lesson (`coverChoices`, M3), or is not in
  * `slots` at all (`slotGone`). Those entries come first, then the rest by
  * date, group and lesson.
  */
@@ -138,8 +143,14 @@ export function diffSnapshots(
   before: PlanSnapshot | null,
   after: PlanSnapshot,
   slots: readonly Slot[],
+  coverChoices: readonly CoverChoice[] = [],
 ): PlanDiff {
   const slotOf = new Map(slots.map((s) => [s.key, s]));
+  const givenAway = new Set(
+    coverChoices
+      .filter((c) => c.choice === "lost" || c.choice === "swap")
+      .map((c) => c.slotKey),
+  );
   const byLesson = new Map<string, { b: Placement[]; a: Placement[] }>();
   const bucket = (p: Placement) => {
     const key = `${p.groupId}\u0000${p.lessonId}`;
@@ -158,7 +169,7 @@ export function diffSnapshots(
     return (
       slot === undefined ||
       slot.status === "cancelled" ||
-      (slot.status === "cover" && !p.viaCover)
+      (slot.status === "cover" && (!p.viaCover || givenAway.has(slot.key)))
     );
   };
   const gone = (p: Pick<Placement, "slotKey"> | undefined): boolean =>
@@ -215,6 +226,23 @@ export function diffSnapshots(
       continue;
     }
     if (aLive?.pinned && bLive?.pinned) continue;
+    const homework = a.find(
+      (p) => p.state === "homework" && p.slotKey === null,
+    );
+    if (!aLive && homework && bLive?.slotKey != null) {
+      entries.push({
+        groupId,
+        lessonId,
+        change: "state",
+        from: bLive.slotKey,
+        to: null,
+        fromState: bLive.state,
+        toState: "homework",
+        hitByDisruption: hit(bLive),
+        slotGone: gone(bLive),
+      });
+      continue;
+    }
     if (!aLive) {
       if (a.some(isHistory) || !bLive) continue;
       entries.push({
@@ -530,7 +558,12 @@ export function propose(args: {
     baseRevisionId: args.baseRevisionId,
     label: args.label,
     candidate,
-    diff: diffSnapshots(args.head, candidate, args.inputs.slots),
+    diff: diffSnapshots(
+      args.head,
+      candidate,
+      args.inputs.slots,
+      args.inputs.coverChoices,
+    ),
     before: args.head ? planMetrics(args.head, args.inputs.slots) : null,
     after: planMetrics(candidate, args.inputs.slots),
     conflicts: candidate.conflicts,
@@ -707,6 +740,7 @@ function headAsOf(
       case "hl-prerequisite":
         return done.has(`${c.groupId}\u0000${c.lessonId}`);
       case "anchor-frozen":
+      case "swap-unavailable":
         return past(c.slotKey);
       default:
         return false;

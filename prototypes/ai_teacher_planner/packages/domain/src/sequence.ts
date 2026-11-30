@@ -29,6 +29,7 @@ import {
   type AssessmentPlacement,
   type Checkpoint,
   type Conflict,
+  type CoverChoice,
   editedSpareId,
   type Merge,
   type Overflow,
@@ -69,6 +70,48 @@ interface GroupPlan {
 
 const isUsable = (s: Slot, today: IsoDate) =>
   (s.status === "open" || s.status === "cover") && s.date >= today;
+
+/**
+ * Her choice for each cover slot (M3): one per slot, the first in (slot,
+ * choice, swap lesson) order when she somehow has two. A choice on a slot that
+ * is not a cover slot is ignored. No choice means keep.
+ */
+function coverChoicesOf(inputs: PlanInputs): Map<SlotKey, CoverChoice> {
+  const cover = new Set(
+    inputs.slots.filter((s) => s.status === "cover").map((s) => s.key),
+  );
+  const out = new Map<SlotKey, CoverChoice>();
+  const sorted = [...inputs.coverChoices].sort(
+    (a, b) =>
+      cmp(a.slotKey, b.slotKey) ||
+      cmp(a.choice, b.choice) ||
+      cmp(a.swapLessonId ?? "", b.swapLessonId ?? ""),
+  );
+  for (const c of sorted)
+    if (cover.has(c.slotKey) && !out.has(c.slotKey)) out.set(c.slotKey, c);
+  return out;
+}
+
+/**
+ * A cover slot she marked "lost" is not usable: within the sequencer it is a
+ * cancelled slot, so the lesson planned there (frozen or not) moves on and the
+ * freeze horizon skips it, as for any cancellation.
+ */
+function withLostSlots(inputs: PlanInputs): PlanInputs {
+  const choices = coverChoicesOf(inputs);
+  const lost = new Set(
+    [...choices.values()]
+      .filter((c) => c.choice === "lost")
+      .map((c) => c.slotKey),
+  );
+  if (lost.size === 0) return inputs;
+  return {
+    ...inputs,
+    slots: inputs.slots.map(
+      (s): Slot => (lost.has(s.key) ? { ...s, status: "cancelled" } : s),
+    ),
+  };
+}
 
 /**
  * Lessons already behind her: everything before her position, and whole items marked done.
@@ -137,6 +180,8 @@ interface Prepared {
   entries: Entry[];
   secondOf: Map<LessonId, LessonId>;
   known: Set<LessonId>;
+  /** Every lesson the group has, in scheme order (her pace holds are read against them). */
+  lessons: Lesson[];
   undeclared: Set<LessonId>;
   /** Every lesson id already in the group's placements; a new spare lesson never reuses one. */
   taken: Set<LessonId>;
@@ -239,10 +284,91 @@ function prepareGroup(
       });
 
   out.placements.push(...carried.history);
-  // Today and the next teaching day are frozen: copied as they are, their slots taken.
+
+  const known = new Set(lessons.map((l) => l.id));
+  // Buffer lessons that absorbed a loss at a checkpoint now past are used up (spec 10.4).
+  const consumed = carried.consumed.filter((a) => known.has(a.lessonId));
+  out.absorbed.push(...consumed);
+  const usedUp = new Set(consumed.map((a) => a.lessonId));
+  // Lessons still to teach: not declared, not done by history, not used up.
+  const undeclared = new Set(
+    lessons
+      .filter(
+        (l) =>
+          !declared.has(l.id) &&
+          !carried.deliveredIds.has(l.id) &&
+          !usedUp.has(l.id),
+      )
+      .map((l) => l.id),
+  );
+  const frozenLessons = new Set(carried.frozen.map((f) => f.lessonId));
+
+  // Her homework (M3): a lesson still to teach is set as homework and takes no
+  // slot. It counts as delivered. A lesson frozen in the horizon stays where it is.
+  const homework = [
+    ...new Set(
+      inputs.homework.filter((h) => h.groupId === g.id).map((h) => h.lessonId),
+    ),
+  ].sort(cmp);
+  for (const lessonId of homework) {
+    if (!undeclared.has(lessonId) || frozenLessons.has(lessonId)) continue;
+    undeclared.delete(lessonId);
+    out.placements.push({
+      groupId: g.id,
+      lessonId,
+      slotKey: null,
+      state: "homework",
+      pinned: false,
+      mergedInto: null,
+      viaCover: false,
+    });
+  }
+
+  // Her swaps (M3): another lesson is taught under cover in a cover slot. The
+  // swap lesson must still be to teach and not frozen in another slot, and the
+  // slot must not hold a frozen whole-slot assessment; otherwise the slot falls
+  // back to keep and the swap is reported. A valid swap releases the lesson
+  // frozen on its slot (spec 10.8: the lesson's own slot was hit).
+  const choices = coverChoicesOf(inputs);
+  const swaps: { slot: Slot; lessonId: LessonId }[] = [];
+  const swapLessons = new Set<LessonId>();
+  for (const slot of usable) {
+    const c = choices.get(slot.key);
+    if (c?.choice !== "swap") continue;
+    const lessonId = c.swapLessonId ?? "";
+    const frozenHere = carried.frozen.some(
+      (f) => f.slotKey === slot.key && f.lessonId === lessonId,
+    );
+    if (frozenHere) continue; // it is there already: keep
+    const ok =
+      known.has(lessonId) &&
+      undeclared.has(lessonId) &&
+      !frozenLessons.has(lessonId) &&
+      !swapLessons.has(lessonId) &&
+      !carried.frozenAssessments.some(
+        (a) => a.slotKey === slot.key && a.slotUse === "whole",
+      );
+    if (!ok) {
+      out.conflicts.push({
+        kind: "swap-unavailable",
+        groupId: g.id,
+        lessonId,
+        slotKey: slot.key,
+      });
+      continue;
+    }
+    swaps.push({ slot, lessonId });
+    swapLessons.add(lessonId);
+  }
+  const released = new Set(swaps.map((s) => s.slot.key));
+
+  // Today and the next teaching day are frozen: copied as they are, their slots
+  // taken. One on a slot that is now a cover slot is taught under cover.
   const frozenAt = new Map<LessonId, SlotKey>();
   for (const f of carried.frozen) {
-    out.placements.push(f);
+    if (f.slotKey !== null && released.has(f.slotKey)) continue;
+    const slot = f.slotKey === null ? undefined : usableByKey.get(f.slotKey);
+    out.placements.push(slot ? { ...f, viaCover: slot.status === "cover" } : f);
     if (f.slotKey !== null) {
       reserved.add(f.slotKey);
       frozenAt.set(f.lessonId, f.slotKey);
@@ -324,22 +450,26 @@ function prepareGroup(
       });
   };
   for (const a of anchors) if (frozenAnchor(a)) takeAnchor(a);
-  const known = new Set(lessons.map((l) => l.id));
-  // Buffer lessons that absorbed a loss at a checkpoint now past are used up (spec 10.4).
-  const consumed = carried.consumed.filter((a) => known.has(a.lessonId));
-  out.absorbed.push(...consumed);
-  const usedUp = new Set(consumed.map((a) => a.lessonId));
+
+  // A swap is placed as a slot pin would place it, but it is not a pin: it is
+  // her choice for that cover slot, and the lesson planned there flows on.
+  const swapped = new Set<LessonId>();
+  for (const { slot, lessonId } of swaps) {
+    if (reserved.has(slot.key)) {
+      out.conflicts.push({
+        kind: "swap-unavailable",
+        groupId: g.id,
+        lessonId,
+        slotKey: slot.key,
+      });
+      continue;
+    }
+    reserved.add(slot.key);
+    swapped.add(lessonId);
+    out.placements.push(placementOn(g.id, lessonId, slot));
+  }
+
   // Slot pins fix a lesson; one that cannot be honoured is a conflict and the lesson stays in the stream.
-  const undeclared = new Set(
-    lessons
-      .filter(
-        (l) =>
-          !declared.has(l.id) &&
-          !carried.deliveredIds.has(l.id) &&
-          !usedUp.has(l.id),
-      )
-      .map((l) => l.id),
-  );
   const pinnedLessons = new Set<LessonId>();
   const slotPins = inputs.pins
     .filter((p) => p.groupId === g.id && p.kind === "slot")
@@ -372,7 +502,12 @@ function prepareGroup(
       continue;
     }
     const slot = usableByKey.get(pin.slotKey);
-    if (!slot || reserved.has(slot.key) || pinnedLessons.has(pin.lessonId)) {
+    if (
+      !slot ||
+      reserved.has(slot.key) ||
+      pinnedLessons.has(pin.lessonId) ||
+      swapped.has(pin.lessonId)
+    ) {
       out.conflicts.push({
         kind: "pin-slot-unavailable",
         pinId: pin.id,
@@ -393,7 +528,10 @@ function prepareGroup(
   // the scheme is history, frozen or itself in the stream, so in practice they land first.
   const stream = lessons.filter(
     (l) =>
-      undeclared.has(l.id) && !pinnedLessons.has(l.id) && !frozenAt.has(l.id),
+      undeclared.has(l.id) &&
+      !pinnedLessons.has(l.id) &&
+      !swapped.has(l.id) &&
+      !frozenAt.has(l.id),
   );
   const secondOf = usableMerges(
     inputs.merges.filter((m) => m.groupId === g.id),
@@ -492,6 +630,7 @@ function prepareGroup(
     entries,
     secondOf,
     known,
+    lessons,
     undeclared,
     taken: new Set(out.placements.map((x) => x.lessonId)),
     frozenAt,
@@ -665,6 +804,28 @@ function planPaceSet(
   for (const p of set)
     streams[p.group.id] = p.entries.flatMap((e) => toStream(e) ?? []);
 
+  // Her pace holds (M3): at a hold's checkpoint, every lesson from its first
+  // deferred lesson on, in the course's own order (item, then lesson number),
+  // is deferred for every group of the track. A hold naming a lesson no group
+  // has defers nothing.
+  const itemRank = new Map(trackItems.map((i, n) => [i.id, n]));
+  const everyLesson = [...canonical, ...set.flatMap((p) => p.lessons)];
+  const deferredAt = (cp: Checkpoint): Set<LessonId> => {
+    const out = new Set<LessonId>();
+    for (const h of inputs.holds) {
+      if (h.checkpointId !== cp.id) continue;
+      const from = everyLesson.find((l) => l.id === h.firstDeferredLessonId);
+      const fromRank = from ? itemRank.get(from.itemId) : undefined;
+      if (!from || fromRank === undefined) continue;
+      for (const l of everyLesson) {
+        const r = itemRank.get(l.itemId) ?? -1;
+        if (r > fromRank || (r === fromRank && l.index >= from.index))
+          out.add(l.id);
+      }
+    }
+    return out;
+  };
+
   const plans: WindowPlan[] =
     checkpoints.length === 0
       ? []
@@ -675,8 +836,13 @@ function planPaceSet(
           windowSlots: (g, cp) => windows.get(g)?.get(cp.id) ?? [],
           requiredBefore: (cp) => {
             const at = trackItems.findIndex((i) => i.id === cp.itemId);
-            if (cp.kind !== "assessment" || at < 0) return new Set();
-            return new Set(trackItems.slice(0, at).map((i) => i.id));
+            const deferred = deferredAt(cp);
+            if (cp.kind !== "assessment" || at < 0)
+              return { items: new Set(), deferred };
+            return {
+              items: new Set(trackItems.slice(0, at).map((i) => i.id)),
+              deferred,
+            };
           },
           canonical,
           itemOrder: trackItems.map((i) => i.id),
@@ -1134,11 +1300,19 @@ function spreadExtras(
  * Then the spread (M2c, `spreadExtras`) gives spare lessons to her locked
  * "Needs more time" list, on the passes' anchors. Drafting stays on the passes
  * without extras; only the drafts' covers are worked out on the final plan.
+ *
+ * Her decisions after a disruption (M3): a cover slot is used with cover
+ * (`viaCover`, a frozen lesson on it too) unless she marks it lost (then it is
+ * a cancelled slot) or swaps another lesson into it (placed there with cover,
+ * not pinned; a swap that cannot be honoured is `swap-unavailable` and the
+ * slot is kept). A lesson set as homework takes no slot and counts as
+ * delivered. A pace hold defers lessons past its checkpoint (`planWindows`).
  */
-export function explainDrafts(inputs: PlanInputs): {
+export function explainDrafts(given: PlanInputs): {
   snapshot: PlanSnapshot;
   reports: ReportOutcome[];
 } {
+  const inputs = withLostSlots(given);
   const ours = new Set(
     inputs.groups
       .filter((g) => g.courseId === inputs.courseId)
