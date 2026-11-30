@@ -1,3 +1,4 @@
+import { windowSpareCheckpoint } from "./lessons.ts";
 import { finalContentIndex } from "./pace.ts";
 import type { PlanInputs } from "./plan.ts";
 import { planMetrics } from "./revisions.ts";
@@ -9,8 +10,8 @@ import type { GroupId } from "./timetable.ts";
  * - `lessonsLeft`: lessons of the scheme still to teach (not history, not
  *   declared): those planned, plus those never placed. A merged pair is one.
  * - `slotsLeft`: slots that can take a lesson of the scheme: the planned ones,
- *   and spare lessons up to the final content checkpoint, so never a revision
- *   lesson or a spare lesson after the official exam.
+ *   and window spares up to the final content checkpoint, so never a revision
+ *   lesson, a spare lesson after the official exam, or a spare she edited.
  * - `over`: lessons never placed (`PlanMetrics.overflow`); `fits` is `over === 0`.
  */
 export interface GroupFit {
@@ -45,15 +46,12 @@ export function fitFor(inputs: PlanInputs): GroupFit[] {
         p.slotKey !== null &&
         p.mergedInto === null,
     );
-    const prefix = `flex:${groupId}:`;
     const content = mine.filter((p) => !p.lessonId.startsWith("flex:"));
     const spare = mine.filter((p) => {
-      if (!p.lessonId.startsWith(prefix)) return false;
-      const checkpointId = p.lessonId.slice(
-        prefix.length,
-        p.lessonId.lastIndexOf("#"),
-      );
-      if (lateCheckpoints.has(checkpointId)) return false;
+      // only window spares: a spare she edited keeps its slot, so it is never room for content
+      const checkpointId = windowSpareCheckpoint(p.lessonId, groupId);
+      if (checkpointId === null || lateCheckpoints.has(checkpointId))
+        return false;
       // a lesson of her revision block is never room for content
       return p.purpose !== "revision";
     });

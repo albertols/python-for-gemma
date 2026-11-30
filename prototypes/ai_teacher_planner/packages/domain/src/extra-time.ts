@@ -1,7 +1,8 @@
-// M2c: spare lessons spread onto the topics that need more time. Types only in
-// Task 2c.1; the list's rules, the budget and the priority order arrive in Task 2c.2.
+// M2c: spare lessons spread onto the topics that need more time. The types, the
+// list's limits and its rules. The budget and the priority order are in spread.ts.
 import type { Checkpoint } from "./plan.ts";
 import type { Provenance, Source } from "./provenance.ts";
+import type { SowItem } from "./scheme.ts";
 import type { CourseId, GroupId } from "./timetable.ts";
 
 export type ExtraReasonKind =
@@ -78,4 +79,73 @@ export interface SpreadSummary {
   given: ExtraGiven[];
   heldBack: HeldBack[];
   belowBuffer: { groupId: GroupId; spares: number }[];
+}
+
+/** The most spare lessons a group can keep as her buffer. */
+export const MAX_BUFFER = 20;
+/** The most rows the "Needs more time" list holds. */
+export const MAX_LIST_ROWS = 15;
+/** The longest a reason's text may be. */
+export const MAX_REASON_CHARACTERS = 200;
+
+/** Why an item has extra lessons: its reasons joined by "; ", else her note, else "your choice". */
+export function extraReason(
+  row: Pick<ExtraTimeRow, "reasons" | "note">,
+): string {
+  if (row.reasons.length > 0) return row.reasons.map((r) => r.text).join("; ");
+  const note = row.note?.trim() ?? "";
+  return note === "" ? "your choice" : note;
+}
+
+/** An "often examined" reason none of whose sources was opened: shown as "source not checked". */
+export function sourceNotChecked(r: ExtraReason): boolean {
+  return r.kind === "often-examined" && !r.sources.some((s) => s.opened);
+}
+
+/**
+ * What is wrong with a list, one sentence per fault: rows in the order given,
+ * each row's faults in a fixed order, then the list's size. Empty when the list
+ * is fine. The list ranks teaching items of the core track of `items`, by id;
+ * a row she added may have no reason, one Claude suggested may not.
+ */
+export function listIssues(
+  rows: readonly ExtraTimeRow[],
+  items: readonly SowItem[],
+): string[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const issues: string[] = [];
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const row of rows) {
+    const id = row.itemId;
+    const item = byId.get(id);
+    if (item === undefined)
+      issues.push(`"${id}" is not a chapter of this scheme.`);
+    else if (item.kind === "assessment")
+      issues.push(`"${id}" is an assessment, not a chapter.`);
+    else if (item.kind !== "teaching")
+      issues.push(`"${id}" is a ${item.kind} item, not a chapter.`);
+    else if (item.track !== "core")
+      issues.push(
+        `"${id}" is not on the core track: the list holds core chapters only.`,
+      );
+    if (seen.has(id) && !twice.has(id)) {
+      issues.push(`"${id}" is listed twice.`);
+      twice.add(id);
+    }
+    seen.add(id);
+    if (![1, 2, 3].includes(row.priority))
+      issues.push(`"${id}": the priority is 1, 2 or 3.`);
+    if (![1, 2].includes(row.cap))
+      issues.push(`"${id}": 1 or 2 extra lessons.`);
+    if (row.reasons.some((r) => r.text.length > MAX_REASON_CHARACTERS))
+      issues.push(
+        `"${id}": a reason is at most ${MAX_REASON_CHARACTERS} characters.`,
+      );
+    if (row.provenance.origin === "ai" && row.reasons.length === 0)
+      issues.push(`"${id}": a chapter Claude suggested needs a reason.`);
+  }
+  if (rows.length > MAX_LIST_ROWS)
+    issues.push(`The list holds at most ${MAX_LIST_ROWS} chapters.`);
+  return issues;
 }

@@ -10,6 +10,7 @@ export {
   SEED_TERMS,
   SEED_TIMETABLE,
 } from "./seed.ts";
+export { SPREAD_ROWS, spreadWorld } from "./spread-world.ts";
 export {
   buildSyntheticWorkbook,
   type SyntheticWorkbookOptions,

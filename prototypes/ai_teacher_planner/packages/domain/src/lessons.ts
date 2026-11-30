@@ -56,6 +56,21 @@ export function parseLessonId(id: LessonId): ParsedLessonId {
 }
 
 /**
+ * The checkpoint of one of the group's window spares, `flex:${groupId}:${checkpointId}#${n}`
+ * (n a whole number from 1). Null for anything else, a spare she edited included:
+ * that one is `flex:${slotKey}`, and a slot key starts `${groupId}|`, never `${groupId}:`.
+ */
+export function windowSpareCheckpoint(
+  id: LessonId,
+  groupId: GroupId,
+): string | null {
+  const prefix = `flex:${groupId}:`;
+  if (!id.startsWith(prefix)) return null;
+  const parts = itemAndNumber(id.slice(prefix.length));
+  return parts ? parts.itemId : null;
+}
+
+/**
  * The lessons a group teaches, in scheme order: each item of the group's track
  * becomes `${itemId}#1` to `#n`. Assessments are not lessons. A group's override
  * replaces the count, and 0 removes the item for that group. An item's extra

@@ -21,6 +21,7 @@ export * from "./revisions.ts";
 export * from "./scheme.ts";
 export * from "./sequence.ts";
 export * from "./slots.ts";
+export * from "./spread.ts";
 export * from "./timetable.ts";
 export * from "./timetable-diff.ts";
 export * from "./todos.ts";
