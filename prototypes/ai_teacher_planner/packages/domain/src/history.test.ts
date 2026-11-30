@@ -406,22 +406,24 @@ describe("a long gap", () => {
 
 describe("past spare lessons", () => {
   const spare = "flex:13 3:cp:a1#1";
+  const slot = "13 3|2026-11-26|4";
   test("a past spare lesson is dropped, unless she edited it", () => {
-    expect(keyOf(first, "13 3", spare)).toEqual(["13 3|2026-11-26|4"]);
+    expect(keyOf(first, "13 3", spare)).toEqual([slot]);
     const dropped = sequence(later("2026-12-01"));
     expect(
       dropped.placements.some(
         (p) => p.groupId === "13 3" && p.lessonId.startsWith("flex:13 3:cp:a1"),
       ),
     ).toBe(false);
-    expect(
-      dropped.placements.some((p) => p.slotKey === "13 3|2026-11-26|4"),
-    ).toBe(false);
+    expect(dropped.placements.some((p) => p.slotKey === slot)).toBe(false);
     expect(delivered(dropped, "13 3").has(spare)).toBe(false);
+  });
+
+  test("a past edited spare stays as history, found by its slot", () => {
     const kept = sequence(
       later("2026-12-01", {
         flexEdits: [
-          { flexId: spare, title: "Past paper", purpose: "exam-practice" },
+          { slotKey: slot, title: "Past paper", purpose: "exam-practice" },
         ],
       }),
     );
@@ -432,11 +434,24 @@ describe("past spare lessons", () => {
       },
     ]);
     expect(delivered(kept, "13 3").has(spare)).toBe(true);
+    // an edit of another slot keeps nothing
+    const other = sequence(
+      later("2026-12-01", {
+        flexEdits: [
+          {
+            slotKey: "13 3|2026-11-26|5",
+            title: "Past paper",
+            purpose: "exam-practice",
+          },
+        ],
+      }),
+    );
+    expect(placementsOf(other, "13 3", spare)).toEqual([]);
   });
 
   test("a spare lesson she edited stays through a later replan, edit or no edit", () => {
     const edits = [
-      { flexId: spare, title: "Past paper", purpose: "exam-practice" as const },
+      { slotKey: slot, title: "Past paper", purpose: "exam-practice" as const },
     ];
     const mid = sequence(later("2026-12-01", { flexEdits: edits }));
     const s = sequence({ ...world(), today: "2026-12-08", previous: mid });
@@ -446,7 +461,7 @@ describe("past spare lessons", () => {
   test("a new spare lesson never takes the id of one kept in history", () => {
     // Two spare lessons planned before 11 Dec's block end; the first, past, is kept.
     const w = later("2026-12-01", {
-      flexEdits: [{ flexId: spare, title: null, purpose: "support" }],
+      flexEdits: [{ slotKey: slot, title: null, purpose: "support" }],
     });
     const s = sequence(w);
     const ids = s.placements

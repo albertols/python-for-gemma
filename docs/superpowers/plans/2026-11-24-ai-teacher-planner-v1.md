@@ -20,6 +20,7 @@ This file holds what every task shares. Each milestone has its own file, and eac
 | [`…-m1b-gemma-corrections.md`](2026-11-24-ai-teacher-planner-m1b-gemma-corrections.md) | M1b: her corrections after M1: day labels, import report, cancelled lessons, calendar events, exams, board filter and week view, to-do notes (added 24 Nov 2026, spec appendix E) | Scenario 4 extended; appendix E |
 | [`…-m2-ial-sequencing.md`](2026-11-24-ai-teacher-planner-m2-ial-sequencing.md) | M2: IAL Unit 4 end to end, AI layer | Scenario 5 |
 | [`…-m2b-assessment-rule.md`](2026-11-29-ai-teacher-planner-m2b-assessment-rule.md) | M2b: assessments drafted from her report rule (added 29 Nov 2026, [spec](../specs/2026-11-29-ai-teacher-planner-assessment-rule-design.md)) | Her report rule; scenarios 5 and 9 extended. Built (30 Nov 2026) |
+| [`…-m2c-extra-time.md`](2026-11-30-ai-teacher-planner-m2c-extra-time.md) | M2c: spare lessons spread onto the topics that need more time (added 30 Nov 2026, [spec](../specs/2026-11-30-ai-teacher-planner-extra-time-design.md)) | Her "Needs more time" list and the spread of spare lessons onto it |
 | [`…-m3-disruptions-reflow-parity.md`](2026-11-24-ai-teacher-planner-m3-disruptions-reflow-parity.md) | M3: disruptions, reflow, parity | Scenarios 6, 7, 8, 16 |
 | [`…-m4-ib-hl-helper.md`](2026-11-24-ai-teacher-planner-m4-ib-hl-helper.md) | M4: IB tracks and the HL helper | Scenario 10 |
 | [`…-m5-board-editing.md`](2026-11-24-ai-teacher-planner-m5-board-editing.md) | M5: moving lessons, views, AI marking | Scenarios 9, 13 |
@@ -321,6 +322,8 @@ export interface Provenance { origin: Origin; ai: { runId: string; provider: str
 
 // M2b adds `assessment-rule.ts` and `drafts.ts` (her rule, report keys, which of her assessments count, and the drafts); `AssessmentSpec` gains `forReport?: ReportKey` and `PlanInputs` gains `drafting: DraftingInputs | null`. See the M2b plan.
 
+// M2c adds `extra-time.ts` and `spread.ts`. `FlexEdit` is keyed by slot. `PlanInputs` gains `spread` and `PlanSnapshot` gains `spread`. See the M2c plan.
+
 // scheme.ts
 export type ItemKind = "teaching" | "project" | "revision" | "buffer" | "assessment";
 export interface AssessmentSpec { date: IsoDate | null; type: string; marks: number | null; durationMinutes: number | null; slotUse: "whole" | "in-lesson"; status: "planned" | "sat"; covers: string[] /* teaching item ids */; forReport?: ReportKey /* M2b */ }
@@ -344,7 +347,7 @@ export interface LessonLogEntry { seq: number /* the lesson_log row id, only gro
 export interface CoverChoice { slotKey: SlotKey; choice: "keep" | "swap" | "lost"; swapLessonId: LessonId | null }   // used from M3
 export interface HomeworkMode { groupId: GroupId; lessonId: LessonId }                                              // used from M3
 export interface PaceHold { id: string; checkpointId: string; firstDeferredLessonId: LessonId }                     // used from M3
-export interface FlexEdit { flexId: LessonId; title: string | null; purpose: "exam-practice" | "support" | "independent-study" | "revision" | null }   // "revision" is shown as "Revision and exam practice"
+export interface FlexEdit { slotKey: SlotKey; title: string | null; purpose: "exam-practice" | "support" | "independent-study" | "revision" | null }   // "revision" is shown as "Revision and exam practice". Keyed by slot from M2c: the sequencer reserves an edited spare's slot and places `editedSpareId(slotKey)` = `flex:${slotKey}` on it
 export type PlacementState = "planned" | "assumed" | "taught" | "cover" | "homework" | "skipped" | "declared";
 export interface Placement { groupId: GroupId; lessonId: LessonId; slotKey: SlotKey | null; state: PlacementState; pinned: boolean; mergedInto: LessonId | null; viaCover: boolean }
 export interface AssessmentPlacement { groupId: GroupId; itemId: string; slotKey: SlotKey; slotUse: "whole" | "in-lesson" }

@@ -128,7 +128,8 @@ export interface Carried {
  *   slot), so an old skip never lands on the lesson's later, replanned slot.
  * - A `taught` or `homework` entry for a lesson with no past placement adds one.
  *   Entries about a drafted assessment (lesson id `draft:…`) are left to `carryDrafts`.
- * - A past spare lesson that was still only planned is dropped, unless she edited it.
+ * - A past spare lesson that was still only planned is dropped, unless she
+ *   edited its slot (`editedSlots`: her spare-lesson edits are keyed by slot).
  * - Placements from today to the horizon are frozen, if their slot is still usable.
  * - A buffer lesson absorbed at a checkpoint that is now past is used up (`consumed`).
  * - Declared lessons (from her position) win over any placement.
@@ -141,7 +142,7 @@ export function carryHistory(args: {
   declared: ReadonlySet<LessonId>;
   usable: ReadonlySet<SlotKey>;
   log: readonly LessonLogEntry[];
-  editedFlex: ReadonlySet<LessonId>;
+  editedSlots: ReadonlySet<SlotKey>;
 }): Carried {
   const { previous, groupId, today, declared } = args;
   const out: Carried = {
@@ -183,7 +184,7 @@ export function carryHistory(args: {
       (p) =>
         !p.lessonId.startsWith("flex:") ||
         p.state !== "planned" ||
-        args.editedFlex.has(p.lessonId),
+        args.editedSlots.has(p.slotKey ?? ""),
     )
     .map(
       (p): Placement => ({

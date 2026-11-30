@@ -20,15 +20,16 @@ import {
   type StreamEntry,
   type WindowPlan,
 } from "./pace.ts";
-import type {
-  AssessmentPlacement,
-  Checkpoint,
-  Conflict,
-  Merge,
-  Overflow,
-  Placement,
-  PlanInputs,
-  PlanSnapshot,
+import {
+  type AssessmentPlacement,
+  type Checkpoint,
+  type Conflict,
+  editedSpareId,
+  type Merge,
+  type Overflow,
+  type Placement,
+  type PlanInputs,
+  type PlanSnapshot,
 } from "./plan.ts";
 import type { SowItem } from "./scheme.ts";
 import { bySlotOrder, type Slot, type SlotKey } from "./slots.ts";
@@ -115,7 +116,7 @@ interface Prepared {
   out: GroupPlan;
   /** Usable slots in slot order, none on or after the group's official exam. */
   usable: Slot[];
-  /** Slots taken by a slot pin or a whole-slot anchor. */
+  /** Slots taken by a frozen row, a slot pin, a whole-slot anchor or her edited spare lesson. */
   reserved: Set<SlotKey>;
   anchorOf: Map<string, Slot>;
   /** Stream entries in scheme order: lessons (merged seconds travel with their first) and undated assessments. */
@@ -140,13 +141,19 @@ function examCutoffs(exams: readonly ExternalExam[]): Map<GroupId, IsoDate> {
   return out;
 }
 
-/** Steps 1 to 4 of the sequencer: declared lessons, slot pins, merges and dated anchors. */
+/**
+ * Steps 1 to 4 of the sequencer: declared lessons, slot pins, merges, dated
+ * anchors and her edited spare lessons. The group's revision block is worked
+ * out here (it was in `sequencePass` before M2c), so an edit on a block slot
+ * can be told apart.
+ */
 function prepareGroup(
   g: Group,
   inputs: PlanInputs,
   cutoff: IsoDate | null,
   horizonEnd: IsoDate | null,
   drafting: Drafting,
+  firstExam: IsoDate | null,
 ): Prepared | GroupPlan {
   const out: GroupPlan = {
     placements: [],
@@ -175,7 +182,7 @@ function prepareGroup(
     declared: declared ?? new Set(),
     usable: new Set(usable.map((s) => s.key)),
     log: inputs.log,
-    editedFlex: new Set(inputs.flexEdits.map((e) => e.flexId)),
+    editedSlots: new Set(inputs.flexEdits.map((e) => e.slotKey)),
   });
   if (declared === null) {
     // Nothing new is planned, but nothing is lost either: her history, the
@@ -419,6 +426,24 @@ function prepareGroup(
       if (a.slotUse === use && !frozenAnchor(a)) takeAnchor(a);
   }
 
+  // Her edited spare lessons keep their slot (M2c). They come after every
+  // anchor, so her dated assessments and the report anchors land where they
+  // would without the edit, and only on a slot still free: two things never
+  // share a slot. An edit inside the horizon, on a slot no longer usable, or
+  // from the revision block on reserves nothing (a block lesson shows her edit by slot).
+  const revision = revisionBlock(usable, inputs.revisionWeeks, firstExam);
+  const blockStart = revision[0];
+  const editedSlots = [...new Set(inputs.flexEdits.map((e) => e.slotKey))]
+    .flatMap((k) => usableByKey.get(k) ?? [])
+    .sort(bySlotOrder);
+  for (const slot of editedSlots) {
+    if (horizonEnd === null || slot.date <= horizonEnd) continue;
+    if (blockStart && bySlotOrder(slot, blockStart) >= 0) continue;
+    if (reserved.has(slot.key)) continue;
+    reserved.add(slot.key);
+    out.placements.push(placementOn(g.id, editedSpareId(slot.key), slot));
+  }
+
   // The stream, in scheme order, with undated assessments where the scheme puts them.
   const entries: Entry[] = [];
   const itemsInOrder = inputs.items
@@ -449,7 +474,7 @@ function prepareGroup(
     undeclared,
     taken: new Set(out.placements.map((x) => x.lessonId)),
     frozenAt,
-    revision: [],
+    revision,
   };
 }
 
@@ -881,12 +906,16 @@ function sequencePass(
     inputs.slots.filter((s) => ours.has(s.groupId)),
   );
   const results = groups.map((g) =>
-    prepareGroup(g, inputs, cutoffs.get(g.id) ?? null, horizonEnd, drafting),
+    prepareGroup(
+      g,
+      inputs,
+      cutoffs.get(g.id) ?? null,
+      horizonEnd,
+      drafting,
+      firstExam,
+    ),
   );
   const prepared = results.filter((r): r is Prepared => "group" in r);
-  for (const p of prepared) {
-    p.revision = revisionBlock(p.usable, inputs.revisionWeeks, firstExam);
-  }
 
   const checkpoints = checkpointsOf(inputs.items, inputs.blocks, inputs.today)
     .concat(examCheckpoints(exams, inputs.today))
@@ -948,6 +977,8 @@ function sequencePass(
     conflicts: plans
       .flatMap((p) => p.conflicts)
       .sort((a, b) => byKeys(conflictKey(a), conflictKey(b))),
+    // the spread of extra lessons arrives in Task 2c.3: until then, no extras
+    spread: null,
   };
 }
 

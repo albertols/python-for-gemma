@@ -10,7 +10,8 @@ const KINDS: {
 } = {
   pins: { kind: "pin", key: (r) => r.id },
   merges: { kind: "merge", key: (r) => r.id },
-  flexEdits: { kind: "flex-edit", key: (r) => r.flexId },
+  // her spare-lesson edits are keyed by slot (M2c)
+  flexEdits: { kind: "flex-edit", key: (r) => r.slotKey },
   coverChoices: { kind: "cover-choice", key: (r) => r.slotKey },
   homework: { kind: "homework", key: (r) => `${r.groupId}\u0000${r.lessonId}` },
   holds: { kind: "hold", key: (r) => r.id },

@@ -11,9 +11,11 @@ import { fitFor } from "./fit.ts";
 import {
   type DraftPlacement,
   draftsOf,
+  editedSpareId,
   type LessonLogEntry,
   type PlanInputs,
   type PlanSnapshot,
+  spreadOf,
 } from "./plan.ts";
 import { TEACHER } from "./provenance.ts";
 import type { ReportWindow } from "./reminders.ts";
@@ -629,5 +631,152 @@ describe("diff and up to date", () => {
     const off = fitFor({ ...w, drafting: null });
     expect(on.map((g) => g.slotsLeft)).toEqual(off.map((g) => g.slotsLeft - 1));
     expect(on.every((g) => g.fits)).toBe(true);
+  });
+});
+
+describe("edited spares keep their slot (M2c)", () => {
+  const date = (key: string) => key.split("|")[1] ?? "";
+  /** The group's first spare lesson after the horizon that is not in the revision block. */
+  const firstWindowSpare = (snap: PlanSnapshot, groupId: string): string => {
+    const keys = snap.placements
+      .filter(
+        (p) =>
+          p.groupId === groupId &&
+          p.slotKey !== null &&
+          p.lessonId.startsWith("flex:") &&
+          p.state === "planned" &&
+          p.purpose !== "revision" &&
+          date(p.slotKey) > "2026-12-01",
+      )
+      .map((p) => p.slotKey as string)
+      .sort(
+        (a, b) =>
+          cmp(date(a), date(b)) ||
+          Number(a.split("|")[2]) - Number(b.split("|")[2]),
+      );
+    if (!keys[0]) throw new Error(`no window spare for ${groupId}`);
+    return keys[0];
+  };
+  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const edit = (slotKey: string) => ({
+    slotKey,
+    title: "Past paper",
+    purpose: "exam-practice" as const,
+  });
+  const on = (snap: PlanSnapshot, slotKey: string) =>
+    snap.placements.filter((p) => p.slotKey === slotKey);
+
+  test("an edited spare keeps its slot and her title when the scheme grows", () => {
+    const slot = firstWindowSpare(s, "13 1");
+    expect(date(slot)).toBe("2026-12-14");
+    // without her edit, a longer c4 takes that slot
+    expect(on(sequence(withLessons(w, "c4", 8)), slot)).toEqual([
+      expect.objectContaining({ lessonId: expect.stringMatching(/^c4#/) }),
+    ]);
+    const grown = { ...withLessons(w, "c4", 8), flexEdits: [edit(slot)] };
+    const g = sequence(grown);
+    expect(on(g, slot)).toEqual([
+      expect.objectContaining({ lessonId: `flex:${slot}`, state: "planned" }),
+    ]);
+    expect(editedSpareId(slot)).toBe(`flex:${slot}`);
+    // the other groups' plans do not move for 13 1's edit
+    const plain = sequence(withLessons(w, "c4", 8));
+    for (const gid of ["13 3", "13 5"])
+      expect(g.placements.filter((p) => p.groupId === gid)).toEqual(
+        plain.placements.filter((p) => p.groupId === gid),
+      );
+  });
+
+  test("an edited spare is in no pace window: no other spare or lesson shares its slot", () => {
+    const slot = firstWindowSpare(s, "13 1");
+    const e = sequence({ ...w, flexEdits: [edit(slot)] });
+    expect(on(e, slot)).toEqual([
+      expect.objectContaining({ lessonId: `flex:${slot}` }),
+    ]);
+    const keys = e.placements
+      .filter((p) => p.slotKey !== null && p.mergedInto === null)
+      .map((p) => p.slotKey);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test("an edit on a whole-lesson draft's slot reserves nothing: the draft keeps it", () => {
+    const slot = REPORT_4[0] as string;
+    const e = sequence({ ...w, flexEdits: [edit(slot)] });
+    expect(on(e, slot)).toEqual([]);
+    expect(snapshotKey(e)).toBe(snapshotKey(s));
+  });
+
+  test("an edit on her dated assessment's slot reserves nothing: the assessment keeps it", () => {
+    const hc = ruleWorld({ herCase: true });
+    const before = sequence(hc);
+    const at = before.assessments.find(
+      (a) => a.itemId === "a2" && a.groupId === "13 1",
+    );
+    if (!at) throw new Error("a2 is not placed");
+    expect(at.slotUse).toBe("whole");
+    const e = sequence({ ...hc, flexEdits: [edit(at.slotKey)] });
+    expect(on(e, at.slotKey)).toEqual([]);
+    expect(snapshotKey(e)).toBe(snapshotKey(before));
+  });
+
+  test("an edit on a revision-block slot reserves nothing: the block lesson stays", () => {
+    const block = s.placements.find(
+      (p) => p.groupId === "13 1" && p.purpose === "revision",
+    );
+    if (!block?.slotKey) throw new Error("no revision block");
+    const e = sequence({ ...w, flexEdits: [edit(block.slotKey)] });
+    expect(snapshotKey(e)).toBe(snapshotKey(s));
+  });
+
+  test("an edit inside the freeze horizon, or on a slot that is not usable, reserves nothing", () => {
+    const today = s.placements.find(
+      (p) => p.groupId === "13 1" && p.slotKey?.includes("|2026-11-30|"),
+    );
+    if (!today?.slotKey) throw new Error("no lesson today");
+    for (const key of [today.slotKey, "13 1|2026-11-23|1", "13 1|2027-08-02|1"])
+      expect(snapshotKey(sequence({ ...w, flexEdits: [edit(key)] }))).toBe(
+        snapshotKey(s),
+      );
+  });
+
+  test("time passing keeps a plan with an edited spare up to date", () => {
+    const slot = firstWindowSpare(s, "13 1");
+    const edits = [edit(slot)];
+    const head = sequence({ ...w, flexEdits: edits });
+    const fresh = sequence({
+      ...w,
+      flexEdits: edits,
+      today: "2026-12-15",
+      previous: head,
+    });
+    // the edited spare on 14 Dec is now history, kept by its slot
+    expect(on(fresh, slot)).toEqual([
+      expect.objectContaining({ lessonId: `flex:${slot}`, state: "assumed" }),
+    ]);
+    expect(isUpToDate({ head, fresh, slots: w.slots, flexEdits: edits })).toBe(
+      true,
+    );
+  });
+});
+
+describe("the spread summary (M2c)", () => {
+  test("sequence sets spread, null until the spread is built", () => {
+    expect(s.spread).toBeNull();
+    expect(spreadOf(s)).toBeNull();
+  });
+
+  test("a snapshot stored before M2c equals one with spread null", () => {
+    const { spread, ...old } = s;
+    expect(spread).toBeNull();
+    const stored: PlanSnapshot = old;
+    expect(spreadOf(stored)).toBeNull();
+    // `stored` is `{ ...s, spread: undefined }` as JSON keeps it (the key is
+    // absent; `exactOptionalPropertyTypes` refuses an explicit undefined)
+    expect(snapshotKey(stored)).toBe(snapshotKey({ ...s, spread: null }));
+    expect(snapshotKey(stored)).toBe(snapshotKey(s));
+    const fresh = sequence({ ...w, previous: stored });
+    expect(
+      isUpToDate({ head: stored, fresh, slots: w.slots, flexEdits: [] }),
+    ).toBe(true);
   });
 });

@@ -32,7 +32,7 @@ test("decisions are kept per course and kind, sorted by key, and a replace touch
   ]);
   repos.decisions.replace("a", "flexEdits", [
     {
-      flexId: "flex:13 1:cp:a-ch2#1",
+      slotKey: "13 1|2026-11-26|3",
       title: "Past paper",
       purpose: "exam-practice",
     },
@@ -53,4 +53,30 @@ test("decisions are kept per course and kind, sorted by key, and a replace touch
   repos.decisions.replace("a", "merges", []);
   expect(repos.decisions.forCourse("a").merges).toEqual([]);
   expect(repos.decisions.forCourse("a").pins).toHaveLength(1);
+});
+
+test("a flex edit round-trips by slot", () => {
+  const db = migratedDb();
+  const repos = createRepos(db);
+  repos.courses.seed([{ id: "a", title: "A", board: "IAL", revisionWeeks: 2 }]);
+  const later = {
+    slotKey: "13 3|2026-12-10|4",
+    title: null,
+    purpose: "support" as const,
+  };
+  const earlier = {
+    slotKey: "13 1|2026-12-04|3",
+    title: "Past paper",
+    purpose: "exam-practice" as const,
+  };
+  repos.decisions.replace("a", "flexEdits", [later, earlier]);
+  expect(repos.decisions.forCourse("a").flexEdits).toEqual([earlier, later]);
+  // the row's key is her slot
+  expect(
+    db
+      .prepare(
+        "select key from plan_decisions where course_id = ? and kind = 'flex-edit' order by key",
+      )
+      .all("a"),
+  ).toEqual([{ key: "13 1|2026-12-04|3" }, { key: "13 3|2026-12-10|4" }]);
 });

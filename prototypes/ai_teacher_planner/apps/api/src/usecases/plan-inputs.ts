@@ -117,5 +117,7 @@ export function loadPlanInputs(
     exams: repos.exams.list().filter((e) => e.groupIds.some((g) => ids.has(g))),
     revisionWeeks: course.revisionWeeks,
     drafting: draftingInputs(repos, course, courseId),
+    // the locked "Needs more time" list is read from Task 2c.5 on
+    spread: null,
   };
 }

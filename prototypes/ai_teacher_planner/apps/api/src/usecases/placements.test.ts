@@ -17,6 +17,17 @@ const planned = async () => {
   dirs.push(s.dataDir);
   return s;
 };
+/** The slot a lesson of the head is on: her edits are keyed by it. */
+const slotOf = (
+  repos: Awaited<ReturnType<typeof planned>>["repos"],
+  lessonId: string,
+): string => {
+  const p = repos.plans
+    .head(COURSE)
+    ?.snapshot.placements.find((x) => x.lessonId === lessonId);
+  if (!p?.slotKey) throw new Error(`${lessonId} has no slot`);
+  return p.slotKey;
+};
 const stateOf = (
   views: { groupId: string; lessonId: string; state: string }[],
   groupId: string,
@@ -94,7 +105,7 @@ test("a past spare lesson she did not edit is not shown, and one she edited is a
   const { repos } = await planned();
   repos.decisions.replace(COURSE, "flexEdits", [
     {
-      flexId: "flex:13 1:cp:a-ch3#1",
+      slotKey: slotOf(repos, "flex:13 1:cp:a-ch3#1"),
       title: "Past paper",
       purpose: "exam-practice",
     },
@@ -124,7 +135,11 @@ test("a past spare lesson she did not edit is not shown, and one she edited is a
 test("a spare lesson carries the purpose she gave it; a content lesson has none", async () => {
   const { repos } = await planned();
   repos.decisions.replace(COURSE, "flexEdits", [
-    { flexId: "flex:13 3:cp:a-ch2#1", title: null, purpose: "support" },
+    {
+      slotKey: slotOf(repos, "flex:13 3:cp:a-ch2#1"),
+      title: null,
+      purpose: "support",
+    },
   ]);
   const { placements } = placementsIn(
     repos,
@@ -148,7 +163,8 @@ test("block membership and her purpose are kept apart: her title wins, and her p
   );
   const block = all.filter((p) => p.inRevisionBlock);
   const [renamed, plain] = block;
-  if (!renamed || !plain) throw new Error("no revision block in the plan");
+  if (!renamed?.slotKey || !plain?.slotKey)
+    throw new Error("no revision block in the plan");
   expect(plain).toMatchObject({
     title: "Revision and exam practice",
     purpose: null,
@@ -162,11 +178,11 @@ test("block membership and her purpose are kept apart: her title wins, and her p
     purposeFrom: "rule",
   });
   repos.decisions.replace(COURSE, "flexEdits", [
-    { flexId: renamed.lessonId, title: "Mock paper 1", purpose: null },
+    { slotKey: renamed.slotKey, title: "Mock paper 1", purpose: null },
     // a purpose with no title of hers keeps the default title
-    { flexId: plain.lessonId, title: null, purpose: "exam-practice" },
+    { slotKey: plain.slotKey, title: null, purpose: "exam-practice" },
     // she marks an ordinary spare lesson for revision: it is still not in the block
-    { flexId: ordinary, title: null, purpose: "revision" },
+    { slotKey: slotOf(repos, ordinary), title: null, purpose: "revision" },
   ]);
   const { placements } = placementsIn(
     repos,
@@ -342,7 +358,7 @@ test("a lesson of the revision block keeps Revision and exam practice", async ()
 test("her rename wins", async () => {
   const { repos } = await planned();
   repos.decisions.replace(COURSE, "flexEdits", [
-    { flexId: ORDINARY, title: "Past paper", purpose: null },
+    { slotKey: slotOf(repos, ORDINARY), title: "Past paper", purpose: null },
   ]);
   expect(ordinaryOn26Nov(repos)).toMatchObject({
     title: "Past paper",
@@ -361,4 +377,30 @@ test("with the setting off, a spare lesson is a spare lesson", async () => {
     purpose: null,
     purposeFrom: null,
   });
+});
+
+test("the board titles a spare by her edit on its slot, and a content lesson on that slot keeps its own name", async () => {
+  const { repos } = await planned();
+  const content = (repos.plans.head(COURSE)?.snapshot.placements ?? []).find(
+    (p) =>
+      p.groupId === "13 3" &&
+      p.slotKey?.includes("|2026-11-26|") &&
+      !p.lessonId.startsWith("flex:"),
+  );
+  if (!content?.slotKey) throw new Error("no content lesson on 26 Nov");
+  repos.decisions.replace(COURSE, "flexEdits", [
+    { slotKey: slotOf(repos, ORDINARY), title: "Mock paper 1", purpose: null },
+    { slotKey: content.slotKey, title: "Not a spare", purpose: "support" },
+  ]);
+  const shown = placementsIn(repos, "2026-11-26", "2026-11-26", "2026-11-20");
+  expect(shown.placements.find((p) => p.lessonId === ORDINARY)).toMatchObject({
+    title: "Mock paper 1",
+    purposeFrom: "teacher",
+  });
+  expect(
+    shown.placements.find((p) => p.lessonId === content.lessonId),
+  ).toMatchObject({ purpose: null, purposeFrom: null });
+  expect(
+    shown.placements.find((p) => p.lessonId === content.lessonId)?.title,
+  ).not.toBe("Not a spare");
 });

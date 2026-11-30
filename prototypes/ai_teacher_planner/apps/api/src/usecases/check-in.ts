@@ -63,9 +63,10 @@ function assumedLessons(
     if (packs.locked(courseId) === null) continue;
     const inputs = loadPlanInputs(repos, packs, courseId, today);
     const itemsById = new Map(inputs.items.map((i) => [i.id, i]));
+    // her spare-lesson edits are keyed by slot (M2c)
     const flexTitles = new Map(
       inputs.flexEdits.flatMap((e) =>
-        e.title === null ? [] : [[e.flexId, e.title] as const],
+        e.title === null ? [] : [[e.slotKey, e.title] as const],
       ),
     );
     const fresh = sequence(inputs);
@@ -82,7 +83,7 @@ function assumedLessons(
         slotKey: p.slotKey,
         date: p.slotKey.split("|")[1] ?? "",
         title: spare
-          ? (flexTitles.get(p.lessonId) ?? defaultFlexTitle(p))
+          ? (flexTitles.get(p.slotKey) ?? defaultFlexTitle(p))
           : (item?.title ?? itemId),
         index: spare || !item ? null : Number(n),
         of:

@@ -3,6 +3,7 @@ import type { DraftingInputs, ReportKey } from "./assessment-rule.ts";
 import type { TeachingBlock } from "./calendar.ts";
 import type { IsoDate } from "./dates.ts";
 import type { ExternalExam } from "./exams.ts";
+import type { SpreadInputs, SpreadSummary } from "./extra-time.ts";
 import type { LessonId } from "./lessons.ts";
 import type { GroupOverride, SowItem } from "./scheme.ts";
 import type { Slot, SlotKey } from "./slots.ts";
@@ -65,8 +66,13 @@ export interface PaceHold {
   checkpointId: string;
   firstDeferredLessonId: LessonId;
 }
+/**
+ * Her edit of a spare lesson: a title or a purpose. It is keyed by the slot
+ * (M2c), so an edited spare keeps its slot when the plan moves round it: the
+ * sequencer reserves the slot and places `editedSpareId(slotKey)` on it.
+ */
 export interface FlexEdit {
-  flexId: LessonId;
+  slotKey: SlotKey;
   title: string | null;
   purpose:
     | "exam-practice"
@@ -75,6 +81,8 @@ export interface FlexEdit {
     | "revision"
     | null;
 }
+/** The stable id of the spare lesson on a slot she edited. */
+export const editedSpareId = (slotKey: SlotKey): LessonId => `flex:${slotKey}`;
 export type PlacementState =
   | "planned"
   | "assumed"
@@ -260,10 +268,19 @@ export interface PlanSnapshot {
    * stored before M2b; `sequence` always sets it. Read it with `draftsOf`.
    */
   drafts?: DraftPlacement[];
+  /**
+   * What the spread of extra lessons did (M2c). Absent in revisions stored
+   * before M2c; `sequence` always sets it (null: no extras). Read it with `spreadOf`.
+   */
+  spread?: SpreadSummary | null;
 }
 /** The plan's drafts; a snapshot stored before M2b has none. */
 export function draftsOf(s: PlanSnapshot): DraftPlacement[] {
   return s.drafts ?? [];
+}
+/** The plan's spread summary; a snapshot stored before M2c has none. */
+export function spreadOf(s: PlanSnapshot): SpreadSummary | null {
+  return s.spread ?? null;
 }
 export interface PlanInputs {
   courseId: CourseId;
@@ -287,4 +304,6 @@ export interface PlanInputs {
   revisionWeeks: number;
   /** Her assessment rule, report choices and skips; null drafts nothing. */
   drafting: DraftingInputs | null;
+  /** The locked "Needs more time" list and her buffer (M2c); null gives no extras. */
+  spread: SpreadInputs | null;
 }

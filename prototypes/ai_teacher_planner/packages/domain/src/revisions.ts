@@ -12,6 +12,7 @@ import {
   type PlacementState,
   type PlanInputs,
   type PlanSnapshot,
+  spreadOf,
 } from "./plan.ts";
 import { sequence } from "./sequence.ts";
 import type { Slot, SlotKey } from "./slots.ts";
@@ -538,7 +539,8 @@ export function undo(
 
 /** JSON text with object keys sorted: the same text for deep-equal snapshots, a different one otherwise. */
 export function snapshotKey(s: PlanSnapshot): string {
-  // a snapshot stored before M2b has no drafts list: it equals one with none
+  // a snapshot stored before M2b has no drafts list: it equals one with none;
+  // one stored before M2c has no spread: it equals one with spread null
   const canon = (v: unknown): unknown =>
     Array.isArray(v)
       ? v.map(canon)
@@ -550,7 +552,9 @@ export function snapshotKey(s: PlanSnapshot): string {
               .map(([k, x]) => [k, canon(x)]),
           )
         : v;
-  return JSON.stringify(canon({ ...s, drafts: draftsOf(s) }));
+  return JSON.stringify(
+    canon({ ...s, drafts: draftsOf(s), spread: spreadOf(s) }),
+  );
 }
 
 /**
@@ -579,7 +583,7 @@ export function sameExceptHistoryStates(
 /**
  * The head as a new plan made today would show it if nothing else had changed:
  * lessons and drafts dated before today that were only planned are assumed, past spare
- * lessons she did not edit are dropped (a new plan drops them), and past
+ * lessons on slots she did not edit are dropped (a new plan drops them), and past
  * assessments, checkpoints and the overflow at those checkpoints are gone.
  * Conflicts that a new plan no longer reports go too: a pin or deadline on a
  * lesson that is now behind her is moot, and a frozen assessment whose slot is
@@ -589,7 +593,7 @@ export function sameExceptHistoryStates(
 function headAsOf(
   head: PlanSnapshot,
   today: IsoDate,
-  editedFlex: ReadonlySet<LessonId>,
+  editedSlots: ReadonlySet<SlotKey>,
 ): PlanSnapshot {
   const past = (key: SlotKey | null) => key !== null && slotDate(key) < today;
   const checkpoints = head.checkpoints.filter((c) => c.date >= today);
@@ -601,7 +605,7 @@ function headAsOf(
           past(p.slotKey) &&
           isFlex(p.lessonId) &&
           p.state === "planned" &&
-          !editedFlex.has(p.lessonId)
+          !editedSlots.has(p.slotKey ?? "")
         ),
     )
     .map((p) =>
@@ -677,6 +681,6 @@ export function isUpToDate(args: {
     draftsOf(head).some((d) => d.state === "planned" && lost(d.slotKey))
   )
     return false;
-  const edited = new Set(args.flexEdits.map((e) => e.flexId));
+  const edited = new Set(args.flexEdits.map((e) => e.slotKey));
   return sameExceptHistoryStates(fresh, headAsOf(head, today, edited));
 }

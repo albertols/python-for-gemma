@@ -151,9 +151,10 @@ export function placementsIn(
     const courseId = head.planId;
     const items = new Map(repos.scheme.items(courseId).map((i) => [i.id, i]));
     const overrides = repos.scheme.overrides(courseId);
+    // her edits are keyed by slot (M2c): an edit names whatever spare lesson is on its slot
     const flexEdits = repos.decisions.forCourse(courseId).flexEdits;
-    const flexTitles = new Map(flexEdits.map((e) => [e.flexId, e.title]));
-    const flexPurposes = new Map(flexEdits.map((e) => [e.flexId, e.purpose]));
+    const flexTitles = new Map(flexEdits.map((e) => [e.slotKey, e.title]));
+    const flexPurposes = new Map(flexEdits.map((e) => [e.slotKey, e.purpose]));
     const examPractice = repos.rules.get(courseId)?.examPractice === true;
     const groupIds = [
       ...new Set(head.snapshot.placements.map((p) => p.groupId)),
@@ -175,14 +176,10 @@ export function placementsIn(
       const { date, period } = partsOf(p.slotKey);
       if (date < from || date > to) continue;
       if (p.lessonId.startsWith("flex:")) {
-        if (
-          date < today &&
-          p.state === "planned" &&
-          !flexTitles.has(p.lessonId)
-        )
+        if (date < today && p.state === "planned" && !flexTitles.has(p.slotKey))
           continue;
         // any edit of hers stops the rule's default; the revision block keeps its own name
-        const edited = flexPurposes.has(p.lessonId);
+        const edited = flexPurposes.has(p.slotKey);
         const byRule = !edited && examPractice && p.purpose !== "revision";
         placements.push({
           ...p,
@@ -193,11 +190,11 @@ export function placementsIn(
           itemId: null,
           index: null,
           of: null,
-          title: flexTitles.get(p.lessonId) ?? defaultFlexTitle(p),
+          title: flexTitles.get(p.slotKey) ?? defaultFlexTitle(p),
           kind: "flex",
           provenance: ENGINE,
           purpose: edited
-            ? (flexPurposes.get(p.lessonId) ?? null)
+            ? (flexPurposes.get(p.slotKey) ?? null)
             : byRule
               ? "exam-practice"
               : null,

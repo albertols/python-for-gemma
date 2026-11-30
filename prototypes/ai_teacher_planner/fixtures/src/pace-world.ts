@@ -96,5 +96,6 @@ export function paceWorld(): PlanInputs {
     exams: [],
     revisionWeeks: 2,
     drafting: null,
+    spread: null,
   };
 }

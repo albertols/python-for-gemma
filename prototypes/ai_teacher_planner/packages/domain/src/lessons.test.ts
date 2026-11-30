@@ -1,6 +1,6 @@
 import { paceWorld } from "@planner/fixtures";
 import { expect, test } from "vitest";
-import { expandLessons } from "./lessons.ts";
+import { expandLessons, extraLessonId, parseLessonId } from "./lessons.ts";
 import { TEACHER } from "./provenance.ts";
 import type { SowItem } from "./scheme.ts";
 
@@ -78,4 +78,76 @@ test("lessons follow the items' order, not the order they were given in", () => 
   expect(expandLessons(shuffled, [], "13 1", "core").map((l) => l.id)).toEqual(
     lessonIds,
   );
+});
+
+// M2c: extra lessons, and what every lesson id is
+const c28five: SowItem = {
+  ...(world.items.find((i) => i.id === "c1") as SowItem),
+  id: "c28",
+  order: 28,
+  lessons: 5,
+};
+
+test("an extra lesson's id, and what every lesson id is", () => {
+  expect(extraLessonId("c28", 1)).toBe("x:c28#1");
+  expect(parseLessonId("c28#3")).toEqual({
+    kind: "lesson",
+    itemId: "c28",
+    n: 3,
+  });
+  expect(parseLessonId("x:c28#1")).toEqual({
+    kind: "extra",
+    itemId: "c28",
+    n: 1,
+  });
+  expect(parseLessonId("flex:13 1:cp:revision#2")).toEqual({ kind: "spare" });
+  expect(parseLessonId("flex:13 1|2027-04-22|2")).toEqual({ kind: "spare" });
+  expect(
+    parseLessonId("draft:ial-business-u4:13/A level/Report 4: Long"),
+  ).toEqual({ kind: "other" });
+  // an official exam's id, or anything that is not item#n, is no lesson
+  expect(parseLessonId("x:wbs14")).toEqual({ kind: "other" });
+  expect(parseLessonId("c28")).toEqual({ kind: "other" });
+  expect(parseLessonId("c28#0")).toEqual({ kind: "other" });
+});
+
+test("extras follow the item's own lessons and count in its total", () => {
+  const l = expandLessons([c28five], [], "13 1", "core", new Map([["c28", 2]]));
+  expect(l.map((x) => x.id)).toEqual([
+    "c28#1",
+    "c28#2",
+    "c28#3",
+    "c28#4",
+    "c28#5",
+    "x:c28#1",
+    "x:c28#2",
+  ]);
+  expect(l[5]).toMatchObject({
+    itemId: "c28",
+    index: 6,
+    of: 7,
+    extra: { n: 1, of: 2 },
+  });
+  expect(l[0]).toMatchObject({ index: 1, of: 7 });
+  expect(l[0]?.extra).toBeUndefined();
+  expect(
+    expandLessons(
+      [c28five],
+      [{ groupId: "13 1", itemId: "c28", lessons: 0 }],
+      "13 1",
+      "core",
+      new Map([["c28", 2]]),
+    ),
+  ).toEqual([]);
+});
+
+test("with no extras, expandLessons gives exactly today's lessons", () => {
+  expect(
+    expandLessons(world.items, [], "13 1", "core", new Map()).map((l) => l.id),
+  ).toEqual(lessonIds);
+  expect(
+    expandLessons(world.items, [], "13 1", "core").every(
+      (l) => !("extra" in l),
+    ),
+  ).toBe(true);
 });

@@ -7,6 +7,7 @@ export * from "./dates.ts";
 export * from "./drafts.ts";
 export * from "./events.ts";
 export * from "./exams.ts";
+export * from "./extra-time.ts";
 export * from "./fit.ts";
 export * from "./history.ts";
 export * from "./lessons.ts";
