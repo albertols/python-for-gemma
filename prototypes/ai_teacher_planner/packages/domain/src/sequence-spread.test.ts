@@ -442,6 +442,102 @@ describe("pure and order-free", () => {
   });
 });
 
+describe("fix round 1", () => {
+  /** spreadWorld without Assessment 30, and her undated a4 (order 29.5) linked to Report 3. */
+  function linkedWorld(): PlanInputs {
+    const base = spreadWorld({ a30: null });
+    const report = base.drafting?.reports[2];
+    expect(report).toBeDefined();
+    const a4: SowItem = {
+      ...(base.items.find((i) => i.id === "c29") as SowItem),
+      id: "a4",
+      kind: "assessment",
+      order: 29.5,
+      lessons: 0,
+      title: "Linked test",
+      assessment: {
+        date: null,
+        type: "Test",
+        marks: 20,
+        durationMinutes: 30,
+        slotUse: "whole",
+        status: "planned",
+        covers: ["c27", "c28", "c29"],
+        forReport: reportKey(report as NonNullable<typeof report>),
+      },
+    };
+    return { ...base, items: [...base.items, a4] };
+  }
+
+  test("a new extra that would pass her report-linked assessment is held back, and the sentence names it", () => {
+    const x = sequence(linkedWorld());
+    for (const g of GROUPS) {
+      const at = x.assessments.find((a) => a.groupId === g && a.itemId === "a4")
+        ?.slotKey as string;
+      expect(at).toBeDefined();
+      // every lesson and extra of Topic 27 to 29 is before a4's slot
+      for (const p of contentInOrder(x, g)) {
+        const item = (parseLessonId(p.lessonId) as { itemId: string }).itemId;
+        if (["c27", "c28", "c29"].includes(item))
+          expect(bySlot(p.slotKey as string, at)).toBeLessThan(0);
+      }
+    }
+    // c29's second extra would pass a4 in every group: held back; budget 7, 7 given
+    expect(given(x)).toEqual({
+      c28: 2,
+      c29: 1,
+      c30: 1,
+      c32: 1,
+      c33: 1,
+      c34: 1,
+    });
+    expect(spreadOf(x)?.heldBack).toEqual([
+      {
+        itemId: "c29",
+        count: 1,
+        guard: { kind: "report", label: "Linked test", date: "2027-02-12" },
+        groupIds: GROUPS,
+      },
+    ]);
+    expect(
+      heldBackSentence(spreadOf(x)?.heldBack[0] as HeldBack, "Topic 29"),
+    ).toBe(
+      '1 extra lesson held back for Topic 29: it would make the assessment "Linked test" late for 13 1, 13 3 and 13 5.',
+    );
+  });
+
+  test("the buffer warning names only groups the kept extras pushed below it", () => {
+    // 13 3 has no Topic 28, in the head and in the replan: it has no extras at all
+    const zero = [{ groupId: "13 3", itemId: "c28", lessons: 0 }];
+    const head = sequence({ ...spreadWorld(), overrides: zero });
+    const later = sequence({
+      ...spreadWorld({ buffer: 16 }),
+      overrides: zero,
+      today: "2026-12-14",
+      previous: head,
+    });
+    expect(spreadOf(later)?.belowBuffer).toEqual([]);
+  });
+
+  test("a group already below the buffer without the kept extras is not named", () => {
+    // 14 Dec, buffer 12: 13 3 has 8 (10 without the kept extras: below 12 either way);
+    // 13 5 has 10, and 12 without them, so the kept extras pushed it below
+    const later = sequence({
+      ...spreadWorld({ buffer: 12 }),
+      today: "2026-12-14",
+      previous: s,
+    });
+    expect(spareCounts(later, end)).toEqual({
+      "13 1": 12,
+      "13 3": 8,
+      "13 5": 10,
+    });
+    expect(spreadOf(later)?.belowBuffer).toEqual([
+      { groupId: "13 5", spares: 10 },
+    ]);
+  });
+});
+
 describe("newlyLate", () => {
   const ref = sequence({ ...w, spread: null });
   const cpA30 = ref.checkpoints.find((c) => c.id === "cp:a30");

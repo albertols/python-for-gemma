@@ -260,7 +260,10 @@ interface Broken {
  *   labelled with the item's title;
  * - for her report-linked items in `trial.assessments` (drafting on): a lesson
  *   of an earlier item that `ref` placed before the item's slot, and `trial`
- *   does not, gives `report`, labelled with the item's title.
+ *   does not, or a lesson or extra of an earlier item that `trial` places after
+ *   the slot and `ref` did not already have after it (or unplaced), gives
+ *   `report`, labelled with the item's title. The item's slot is fixed by the
+ *   passes without extras, so a new extra could otherwise pass it unnoticed.
  *
  * Lateness that `ref` already has never counts (pre-flight finding 11). It
  * returns the first broken guard, with every group broken there, else null.
@@ -359,6 +362,12 @@ export function newlyLate(args: {
       return out;
     };
     const inTrial = placed(trial);
+    const inRef = placed(ref);
+    const unplacedInRef = new Set(
+      ref.overflow.flatMap((o) =>
+        o.lessonIds.map((id) => `${o.groupId}\u0000${id}`),
+      ),
+    );
     for (const a of [...trial.assessments].sort(
       (x, y) => cmp(x.groupId, y.groupId) || cmp(x.itemId, y.itemId),
     )) {
@@ -370,16 +379,32 @@ export function newlyLate(args: {
           .filter((i) => i.track === item.track && byOrder(i, item) < 0)
           .map((i) => i.id),
       );
+      const ofEarlier = (lessonId: LessonId) => {
+        const x = parseLessonId(lessonId);
+        return (
+          (x.kind === "lesson" || x.kind === "extra") && earlier.has(x.itemId)
+        );
+      };
+      // a lesson `ref` had before the item that `trial` places after it, or not at all
       const lost = ref.placements.some((p) => {
         if (p.groupId !== a.groupId || p.slotKey === null) return false;
-        const x = parseLessonId(p.lessonId);
-        if (x.kind !== "lesson" && x.kind !== "extra") return false;
-        if (!earlier.has(x.itemId) || !slotBefore(p.slotKey, a.slotKey))
+        if (!ofEarlier(p.lessonId) || !slotBefore(p.slotKey, a.slotKey))
           return false;
         const now = inTrial.get(`${p.groupId}\u0000${p.lessonId}`);
         return now === undefined || !slotBefore(now, a.slotKey);
       });
-      if (!lost) continue;
+      // a lesson or extra `trial` places after the item that `ref` did not already have after it
+      const passed = trial.placements.some((p) => {
+        if (p.groupId !== a.groupId || p.slotKey === null) return false;
+        if (!ofEarlier(p.lessonId) || slotBefore(p.slotKey, a.slotKey))
+          return false;
+        const was = inRef.get(`${p.groupId}\u0000${p.lessonId}`);
+        // one `ref` could not place at all was already late
+        if (was === undefined)
+          return !unplacedInRef.has(`${p.groupId}\u0000${p.lessonId}`);
+        return slotBefore(was, a.slotKey);
+      });
+      if (!lost && !passed) continue;
       const date = slotDate(a.slotKey);
       let k = checkpoints.findIndex(
         (c) => (c.perGroupDate?.[a.groupId] ?? c.date) >= date,
@@ -418,10 +443,10 @@ export interface HeldTry {
  * at least one, in scheme order, `kept` when it is in `kept`, with its row's
  * reason, else the head's reason, else "extra time". `heldBack`: the walk's held
  * tries grouped by item and guard, in scheme order (then the order found), with
- * the union of the groups. `belowBuffer`: when extras are kept, the groups that
- * teach a listed or kept item and have fewer spare lessons than her buffer in
- * `last` (Contract correction 4); empty when nothing is kept, since then the
- * buffer holds by the budget.
+ * the union of the groups. `belowBuffer`: the groups with fewer spare lessons
+ * than her buffer in `last` that would meet it without their kept extras still
+ * to teach, so only groups the kept extras pushed below it (Contract correction
+ * 4); empty when nothing is kept, since then the buffer holds by the budget.
  */
 export function spreadSummary(args: {
   inputs: PlanInputs;
@@ -490,21 +515,28 @@ export function spreadSummary(args: {
     .sort((a, b) => schemeOrder(a.h.itemId, b.h.itemId) || a.i - b.i)
     .map(({ h }) => ({ ...h, groupIds: [...h.groupIds].sort(cmp) }));
 
+  // Contract correction 4: only a group the kept extras push below the buffer
+  // is named, one with fewer spares than the buffer that would meet it
+  // without its kept extras still to teach (planned after the horizon).
   const belowBuffer: SpreadSummary["belowBuffer"] = [];
   if (kept.size > 0) {
-    const wanted = new Set([...rowOf.keys(), ...kept.keys()]);
     const spares = spareCounts(last, args.horizonEnd);
+    const end = horizonOf(args.horizonEnd);
+    const keptAhead = new Map<GroupId, number>();
+    for (const p of last.placements) {
+      const x = parseLessonId(p.lessonId);
+      if (x.kind !== "extra" || !kept.has(x.itemId)) continue;
+      if (p.state !== "planned" || p.slotKey === null) continue;
+      if (slotDate(p.slotKey) <= end) continue;
+      keptAhead.set(p.groupId, (keptAhead.get(p.groupId) ?? 0) + 1);
+    }
     for (const g of inputs.groups
       .filter((x) => x.courseId === inputs.courseId)
       .sort((a, b) => cmp(a.id, b.id))) {
-      const teaches = expandLessons(
-        inputs.items,
-        inputs.overrides,
-        g.id,
-        g.track,
-      ).some((l) => wanted.has(l.itemId));
       const n = spares[g.id] ?? 0;
-      if (teaches && n < buffer) belowBuffer.push({ groupId: g.id, spares: n });
+      const pushed = keptAhead.get(g.id) ?? 0;
+      if (n < buffer && n + pushed >= buffer)
+        belowBuffer.push({ groupId: g.id, spares: n });
     }
   }
   return { buffer, budget: args.budget, given, heldBack, belowBuffer };

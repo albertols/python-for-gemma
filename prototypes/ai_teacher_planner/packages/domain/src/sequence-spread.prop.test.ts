@@ -1,11 +1,13 @@
 import { SPREAD_ROWS, spreadWorld } from "@planner/fixtures";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
+import { reportKey } from "./assessment-rule.ts";
 import { addDays, type IsoDate } from "./dates.ts";
 import type { ExtraTimeRow } from "./extra-time.ts";
 import { freezeHorizonEnd, slotDate } from "./history.ts";
 import { expandLessons, parseLessonId } from "./lessons.ts";
 import { type PlanInputs, type PlanSnapshot, spreadOf } from "./plan.ts";
+import type { SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
 import {
   fillOrder,
@@ -40,6 +42,8 @@ interface Scenario {
   zero: { groupId: string; itemId: string }[];
   /** Days after 30 Nov 2026 for the replan (to 1 Feb 2027). */
   replan: number;
+  /** Her undated a4 (order 29.5, after Topic 29) linked to Report 3. */
+  linked: boolean;
   seed: number;
 }
 
@@ -65,6 +69,7 @@ const scenario: fc.Arbitrary<Scenario> = fc.record({
     { selector: (z) => `${z.groupId}|${z.itemId}`, maxLength: 3 },
   ),
   replan: fc.integer({ min: 0, max: 63 }),
+  linked: fc.boolean(),
   seed: fc.integer({ min: 0, max: 1_000_000 }),
 });
 
@@ -88,6 +93,30 @@ function build(sc: Scenario, buffer = sc.buffer): PlanInputs {
       sc.cancelled.includes(s.key) ? { ...s, status: "cancelled" } : s,
     ),
     overrides: sc.zero.map((z) => ({ ...z, lessons: 0 })),
+    items: sc.linked ? [...w.items, linkedA4(w)] : w.items,
+  };
+}
+
+function linkedA4(w: PlanInputs): SowItem {
+  const report = w.drafting?.reports[2];
+  if (!report) throw new Error("spreadWorld has Report 3");
+  return {
+    ...(w.items.find((i) => i.id === "c29") as SowItem),
+    id: "a4",
+    kind: "assessment",
+    order: 29.5,
+    lessons: 0,
+    title: "Linked test",
+    assessment: {
+      date: null,
+      type: "Test",
+      marks: 20,
+      durationMinutes: 30,
+      slotUse: "whole",
+      status: "planned",
+      covers: [],
+      forReport: reportKey(report),
+    },
   };
 }
 
@@ -141,6 +170,10 @@ function shuffle<T>(items: readonly T[], seed: number): T[] {
 }
 
 const run = { numRuns: 40 };
+const slotBefore = (a: string, b: string) =>
+  slotDate(a) < slotDate(b) ||
+  (slotDate(a) === slotDate(b) &&
+    Number(a.split("|")[2]) < Number(b.split("|")[2]));
 /** The two plans each property looks at: 30 Nov, and the replan on top of it. */
 function both(sc: Scenario): { w: PlanInputs; s: PlanSnapshot }[] {
   const w = build(sc);
@@ -298,6 +331,37 @@ describe("the spread's properties", () => {
               expect(before.has(`${o.groupId}|${o.checkpointId}|${id}`)).toBe(
                 true,
               );
+            }
+        }
+      }),
+      run,
+    ));
+
+  test("6b. no new extra passes her report-linked assessment", () =>
+    fc.assert(
+      fc.property(scenario, (sc) => {
+        if (!sc.linked) return;
+        for (const { w, s } of both(sc)) {
+          const ref = refOf(w);
+          const earlier = new Set(
+            w.items.filter((i) => i.order < 29.5).map((i) => i.id),
+          );
+          for (const a of s.assessments.filter((x) => x.itemId === "a4"))
+            for (const p of s.placements) {
+              const x = parseLessonId(p.lessonId);
+              if (p.groupId !== a.groupId || p.slotKey === null) continue;
+              if (x.kind !== "extra" || !earlier.has(x.itemId)) continue;
+              if (slotBefore(p.slotKey, a.slotKey)) continue;
+              // after it: only a kept extra that ref already had there
+              expect(
+                ref.placements.some(
+                  (r) =>
+                    r.groupId === p.groupId &&
+                    r.lessonId === p.lessonId &&
+                    r.slotKey !== null &&
+                    !slotBefore(r.slotKey, a.slotKey),
+                ),
+              ).toBe(true);
             }
         }
       }),
