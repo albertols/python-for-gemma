@@ -1,4 +1,5 @@
 import {
+  CHANGE_LOG_NOTE,
   type ChangePlan,
   changeCorrections,
   changeLabel,
@@ -36,7 +37,7 @@ export interface ApplyChangeBody {
 export interface ApplyChangeResult {
   /** The rows of a disruption it added; empty for any other change. */
   disruptions: StoredDisruption[];
-  /** How many lesson log entries it wrote for past lessons. */
+  /** How many changes it made to the lesson log of past lessons (entries written, or the planner's entries deleted). */
   corrections: number;
   /** The plans whose proposal became the head, with the new revision. */
   accepted: { planId: string; revisionId: string }[];
@@ -58,8 +59,8 @@ function storeChange(repos: Repos, r: ResolvedChange, now: Date): void {
 
 /**
  * Records a change she previewed, in one transaction (spec 10.8): the fact or
- * decision is stored, with the log entries it writes for past lessons (in
- * both modes: they are part of the fact). In "apply" mode each listed
+ * decision is stored, with what it does to the log of past lessons (in both
+ * modes: it is part of the fact; see `changeCorrections`). In "apply" mode each listed
  * proposal is then made again from the database and accepted as `acceptPlan`
  * does; if any is stale (the head moved on, or the plan is no longer the one
  * she saw), the answer is 409 and nothing is stored, not even the fact.
@@ -97,7 +98,15 @@ export function applyPlanChange(
         inputsAfter: loadPlanInputs(repos, packs, head.planId, today),
       };
       const entries = changeCorrections(plan);
-      repos.facts.append(entries);
+      repos.facts.removeNoted(
+        entries.filter((e) => e.outcome === "assumed"),
+        CHANGE_LOG_NOTE,
+      );
+      repos.facts.append(
+        entries.flatMap((e) =>
+          e.outcome === "assumed" ? [] : [{ ...e, outcome: e.outcome }],
+        ),
+      );
       corrections += entries.length;
     }
     const label = changeLabel(body.change);

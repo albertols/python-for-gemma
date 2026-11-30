@@ -82,7 +82,7 @@ const record = createRoute({
       ),
     },
     422: errorResponse(
-      "A lesson that is not waiting for her answer, or a note that is too long; nothing is written",
+      "A lesson that is not waiting for her answer, or a note that is too long or is the planner's own wording; nothing is written",
     ),
   },
 });

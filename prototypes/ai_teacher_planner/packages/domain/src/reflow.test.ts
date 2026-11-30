@@ -12,8 +12,19 @@ import { describe, expect, test } from "vitest";
 import { toCalendarDays } from "./calendar.ts";
 import { type DisruptionInput, disruptionsOf } from "./disruptions.ts";
 import { isHistory, slotDate } from "./history.ts";
-import type { CoverChoice, PlanInputs, PlanSnapshot } from "./plan.ts";
-import { type ChangePlan, type PlanChange, previewChange } from "./reflow.ts";
+import type {
+  CoverChoice,
+  LessonLogEntry,
+  PlanInputs,
+  PlanSnapshot,
+} from "./plan.ts";
+import {
+  CHANGE_LOG_NOTE,
+  type ChangePlan,
+  changeCorrections,
+  type PlanChange,
+  previewChange,
+} from "./reflow.ts";
 import { sequence } from "./sequence.ts";
 import { buildSlots } from "./slots.ts";
 import type { TimetableVersion } from "./timetable.ts";
@@ -311,5 +322,148 @@ describe("previewChange", () => {
     expect(candidate?.placements.filter(isHistory)).toEqual(
       head.placements.filter(isHistory),
     );
+  });
+
+  test("a change that touches no plan reports no teacher-led lessons lost, even when the head is out of date", () => {
+    // the absence was recorded with "decide later": the head has no cover yet
+    const recorded = after(paceWorld(), absent);
+    const trip: DisruptionInput = {
+      scope: "groups",
+      groupIds: ["IB S"],
+      from: "2026-11-16",
+      to: "2026-11-16",
+      periods: null,
+      reason: "Trip",
+    };
+    const both = withDisruptions(paceWorld(), [
+      ...disruptionsOf(absenceInput(), () => "abs"),
+      ...disruptionsOf(trip, () => "trip"),
+    ]);
+    const p = previewChange({
+      change: addDisruption(trip),
+      plans: [plan(first, recorded, both)],
+    });
+    expect(p.proposals).toEqual([]);
+    expect(p.affected).toEqual([]);
+    expect(p.teacherLedLost).toEqual({});
+  });
+});
+
+describe("log entries a change writes for past lessons", () => {
+  const today = "2026-11-23";
+  /** The six entries "record, decide later" writes for the past absence, as the repository stores them. */
+  const recordedLog = (): LessonLogEntry[] => {
+    const world = { ...paceWorld(), today };
+    return changeCorrections(plan(first, world, after(world, absent))).map(
+      (e, n) => ({ ...e, outcome: e.outcome as "cover", seq: n + 1 }),
+    );
+  };
+  const recordedWorld = (log: LessonLogEntry[]): PlanInputs => ({
+    ...after({ ...paceWorld(), today }, absent),
+    log,
+  });
+
+  test("they carry the planner's own note, so they never pass for her answers", () => {
+    const log = recordedLog();
+    expect(log).toHaveLength(6);
+    expect(log.every((e) => e.note === CHANGE_LOG_NOTE)).toBe(true);
+    expect(log.every((e) => e.outcome === "cover")).toBe(true);
+  });
+
+  test("a later lost choice turns the planner's cover entry into a skip, and the lesson is taught again", () => {
+    const before = recordedWorld(recordedLog());
+    const change: PlanChange = {
+      kind: "set-cover-choices",
+      coverChoices: [
+        { slotKey: "13 1|2026-11-18|2", choice: "lost", swapLessonId: null },
+      ],
+    };
+    const p = previewChange({
+      change,
+      plans: [plan(first, before, after(before, change))],
+    });
+    expect(p.corrections).toBe(1);
+    expect(p.logChanges).toEqual([
+      expect.objectContaining({
+        groupId: "13 1",
+        lessonId: "c2#2",
+        slotKey: "13 1|2026-11-18|2",
+        outcome: "skipped",
+        note: CHANGE_LOG_NOTE,
+      }),
+    ]);
+    expect(p.proposals).toHaveLength(1);
+    const candidate = p.proposals[0]?.candidate;
+    const c22 = candidate?.placements.filter(
+      (x) => x.groupId === "13 1" && x.lessonId === "c2#2",
+    );
+    expect(c22?.map((x) => x.state).sort()).toEqual(["planned", "skipped"]);
+    // and keep again turns the skip back into cover
+    const lostLog: LessonLogEntry[] = [
+      ...before.log,
+      { ...(p.logChanges[0] as LessonLogEntry), outcome: "skipped", seq: 7 },
+    ];
+    const lostWorld = { ...after(before, change), log: lostLog };
+    const keep: PlanChange = {
+      kind: "set-cover-choices",
+      coverChoices: [
+        { slotKey: "13 1|2026-11-18|2", choice: "keep", swapLessonId: null },
+      ],
+    };
+    const back = previewChange({
+      change: keep,
+      plans: [
+        plan(first, lostWorld, {
+          ...lostWorld,
+          coverChoices: keep.coverChoices,
+        }),
+      ],
+    });
+    expect(back.logChanges.map((e) => e.outcome)).toEqual(["cover"]);
+  });
+
+  test("her own answer is never touched", () => {
+    const log = recordedLog().map((e) =>
+      e.groupId === "13 1" ? { ...e, note: null } : e,
+    );
+    const before = recordedWorld(log);
+    const change: PlanChange = {
+      kind: "set-cover-choices",
+      coverChoices: [
+        { slotKey: "13 1|2026-11-18|2", choice: "lost", swapLessonId: null },
+      ],
+    };
+    const p = previewChange({
+      change,
+      plans: [plan(first, before, after(before, change))],
+    });
+    expect(p.corrections).toBe(0);
+    expect(p.proposals).toEqual([]);
+  });
+
+  test("removing the absence deletes the planner's entries, so the lessons are assumed again; her own answer stays", () => {
+    const log: LessonLogEntry[] = [
+      ...recordedLog().filter((e) => e.slotKey !== "13 3|2026-11-17|5"),
+      {
+        seq: 9,
+        groupId: "13 3",
+        lessonId: "c2#1",
+        slotKey: "13 3|2026-11-17|5",
+        outcome: "taught",
+        recordedOn: "2026-11-20",
+        note: null,
+      },
+    ];
+    const before = recordedWorld(log);
+    const p = previewChange({
+      change: { kind: "remove-disruption", batchId: "b1" },
+      plans: [plan(first, before, { ...paceWorld(), today, log })],
+    });
+    expect(p.corrections).toBe(5);
+    expect(p.logChanges.every((e) => e.outcome === "assumed")).toBe(true);
+    expect(p.logChanges.map((e) => e.slotKey)).not.toContain(
+      "13 3|2026-11-17|5",
+    );
+    expect(p.proposals).toEqual([]);
   });
 });

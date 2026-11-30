@@ -90,15 +90,33 @@ export interface ChangePreview {
   affected: AffectedLesson[];
   /** Teacher-led lessons missed in the candidate minus in the head, per group; groups with no change are left out. */
   teacherLedLost: Record<GroupId, number>;
-  /** How many lesson log entries the change writes for past lessons (`changeCorrections`). */
+  /** How many changes to the lesson log of past lessons it makes: `logChanges.length`. */
   corrections: number;
+  /** Those changes, so she sees them before anything is written (`changeCorrections`), in slot order. */
+  logChanges: CorrectionEntry[];
 }
 
-/** A log entry a change writes for a past lesson; the repository gives it its `seq`. */
-export type CorrectionEntry = Omit<LessonLogEntry, "seq"> & {
+/**
+ * The note on every lesson log entry a change writes (M3). It tells the
+ * planner's entries from her own answers: a later change may correct these,
+ * never hers. Her own check-in note may not be this text.
+ */
+export const CHANGE_LOG_NOTE = "Recorded with an absence or cancellation";
+
+/**
+ * A change to the lesson log of a past lesson: a new entry (`cover` or
+ * `skipped`, carrying `CHANGE_LOG_NOTE`; the repository gives it its `seq`),
+ * or `assumed`: the change's earlier entries for that lesson and slot are
+ * deleted, so the lesson is assumed again (the disruption behind them is gone).
+ */
+export interface CorrectionEntry {
+  groupId: GroupId;
+  lessonId: LessonId;
   slotKey: SlotKey;
-  outcome: "cover" | "skipped";
-};
+  outcome: "cover" | "skipped" | "assumed";
+  recordedOn: IsoDate;
+  note: typeof CHANGE_LOG_NOTE;
+}
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const periodOf = (key: SlotKey) => Number(key.split("|")[2] ?? 0);
@@ -182,13 +200,52 @@ function slotLoss(plan: ChangePlan) {
 }
 
 /**
- * The log entries a change writes for lessons already behind her (spec 10.8:
- * a past disruption is a fact about what happened). `base` is the plan made
- * from `inputsBefore` on the head. Each of her lessons (own or extra) dated
- * before today that is still `assumed` there, on a slot the change turns
- * cancelled or cover (or whose cover choice it changes), gets `cover` when the
- * cover was kept, else `skipped` (cancelled, lost, or given to another lesson).
- * A lesson she has already answered for is left as she said. In slot order.
+ * For each past placement of `base` (by group, lesson and slot), the log entry
+ * that settles it: the latest by `seq` among those `carryHistory` binds to it
+ * (an entry binds to the lesson's latest past placement dated on or before its
+ * slot, or its recording day when it has none).
+ */
+function settlingEntries(
+  base: PlanSnapshot,
+  log: readonly LessonLogEntry[],
+  today: IsoDate,
+): Map<string, LessonLogEntry> {
+  const past = new Map<string, { slotKey: SlotKey; lessonId: LessonId }[]>();
+  for (const p of base.placements) {
+    if (p.slotKey === null || slotDate(p.slotKey) >= today) continue;
+    const key = `${p.groupId}\u0000${p.lessonId}`;
+    past.set(key, [
+      ...(past.get(key) ?? []),
+      { slotKey: p.slotKey, lessonId: p.lessonId },
+    ]);
+  }
+  for (const list of past.values())
+    list.sort((a, b) => cmp(slotDate(a.slotKey), slotDate(b.slotKey)));
+  const out = new Map<string, LessonLogEntry>();
+  for (const e of [...log].sort((a, b) => a.seq - b.seq)) {
+    const own = past.get(`${e.groupId}\u0000${e.lessonId}`) ?? [];
+    const bound = e.slotKey === null ? e.recordedOn : slotDate(e.slotKey);
+    const target =
+      own.filter((p) => slotDate(p.slotKey) <= bound).at(-1) ?? own[0];
+    if (target)
+      out.set(`${e.groupId}\u0000${e.lessonId}\u0000${target.slotKey}`, e);
+  }
+  return out;
+}
+
+/**
+ * What a change does to the lesson log of lessons already behind her (spec
+ * 10.8: a past disruption is a fact about what happened). `base` is the plan
+ * made from `inputsBefore` on the head. Only her lessons (own or extra) dated
+ * before today are looked at.
+ * - A lesson still `assumed` there, on a slot the change turns cancelled or
+ *   cover (or whose cover choice it changes), gets `cover` when the cover was
+ *   kept, else `skipped` (cancelled, lost, or given to another lesson).
+ * - A lesson settled by the planner's own entry (`CHANGE_LOG_NOTE`) is set to
+ *   what its slot now says when that differs: `cover`, `skipped`, or
+ *   `assumed` (the entries are deleted) when the slot is open again.
+ * - A lesson she answered for herself is left as she said.
+ * In slot order.
  */
 function correctionsFrom(
   base: PlanSnapshot,
@@ -197,23 +254,43 @@ function correctionsFrom(
   if (plan.head === null) return [];
   const today = plan.inputsAfter.today;
   const lossOf = slotLoss(plan);
+  const settled = settlingEntries(base, plan.inputsBefore.log, today);
   const out: CorrectionEntry[] = [];
   for (const p of base.placements) {
-    if (p.state !== "assumed" || p.slotKey === null) continue;
-    if (slotDate(p.slotKey) >= today) continue;
+    if (p.slotKey === null || slotDate(p.slotKey) >= today) continue;
     const kind = parseLessonId(p.lessonId).kind;
     if (kind !== "lesson" && kind !== "extra") continue;
     const l = lossOf(p.slotKey);
-    if (l.statusAfter !== "cancelled" && l.statusAfter !== "cover") continue;
-    if (l.statusBefore === l.statusAfter && l.choiceBefore === l.choiceAfter)
-      continue;
+    const now: CorrectionEntry["outcome"] | null =
+      l.statusAfter === "open"
+        ? "assumed"
+        : l.statusAfter === undefined
+          ? null
+          : l.after === 1
+            ? "cover"
+            : "skipped";
+    const entry = settled.get(
+      `${p.groupId}\u0000${p.lessonId}\u0000${p.slotKey}`,
+    );
+    let outcome: CorrectionEntry["outcome"] | null = null;
+    if (p.state === "assumed" && entry === undefined) {
+      const changed =
+        l.statusBefore !== l.statusAfter || l.choiceBefore !== l.choiceAfter;
+      if (changed && (now === "cover" || now === "skipped")) outcome = now;
+    } else if (
+      entry?.note === CHANGE_LOG_NOTE &&
+      now !== null &&
+      now !== p.state
+    )
+      outcome = now;
+    if (outcome === null) continue;
     out.push({
       groupId: p.groupId,
       lessonId: p.lessonId,
       slotKey: p.slotKey,
-      outcome: l.after === 1 ? "cover" : "skipped",
+      outcome,
       recordedOn: today,
-      note: null,
+      note: CHANGE_LOG_NOTE,
     });
   }
   return out.sort(
@@ -232,15 +309,31 @@ export function changeCorrections(plan: ChangePlan): CorrectionEntry[] {
   );
 }
 
-/** The inputs with the entries appended to the log, numbered after every stored entry, as the repository would. */
+/**
+ * The inputs with the change's log changes made as the repository makes them:
+ * the planner's entries deleted for an `assumed` one, the others appended and
+ * numbered after every stored entry.
+ */
 function withLog(inputs: PlanInputs, entries: CorrectionEntry[]): PlanInputs {
   if (entries.length === 0) return inputs;
   const last = Math.max(0, ...inputs.log.map((e) => e.seq));
+  const gone = new Set(
+    entries
+      .filter((e) => e.outcome === "assumed")
+      .map((e) => `${e.groupId}\u0000${e.lessonId}\u0000${e.slotKey}`),
+  );
+  const written = entries.flatMap((e) =>
+    e.outcome === "assumed" ? [] : [{ ...e, outcome: e.outcome }],
+  );
   return {
     ...inputs,
     log: [
-      ...inputs.log,
-      ...entries.map((e, n) => ({ ...e, seq: last + n + 1 })),
+      ...inputs.log.filter(
+        (e) =>
+          e.note !== CHANGE_LOG_NOTE ||
+          !gone.has(`${e.groupId}\u0000${e.lessonId}\u0000${e.slotKey}`),
+      ),
+      ...written.map((e, n) => ({ ...e, seq: last + n + 1 })),
     ],
   };
 }
@@ -328,8 +421,9 @@ function affectedIn(change: PlanChange, plan: ChangePlan): AffectedLesson[] {
  * `sameExceptHistoryStates`, conflicts included) and the head is then no
  * longer up to date. So a plan the change cannot touch is not listed, and
  * neither is one where only history changes (a past absence with cover kept).
- * `teacherLedLost` compares the candidate with the head (the plan she is on,
- * which a recorded but undecided absence has not changed), per group.
+ * `teacherLedLost` compares each proposed candidate with its head (the plan she
+ * is on, which a recorded but undecided absence has not changed), per group;
+ * a plan with no proposal adds nothing.
  */
 export function previewChange(args: {
   change: PlanChange;
@@ -339,12 +433,12 @@ export function previewChange(args: {
   const proposals: Proposal[] = [];
   const affected: AffectedLesson[] = [];
   const lost = new Map<GroupId, number>();
-  let corrections = 0;
+  const logChanges: CorrectionEntry[] = [];
   const plans = [...args.plans].sort((a, b) => cmp(a.planId, b.planId));
   for (const plan of plans) {
     const base = sequence({ ...plan.inputsBefore, previous: plan.head });
     const entries = correctionsFrom(base, plan);
-    corrections += entries.length;
+    logChanges.push(...entries);
     const inputs = withLog(plan.inputsAfter, entries);
     const proposal = propose({
       planId: plan.planId,
@@ -353,19 +447,21 @@ export function previewChange(args: {
       inputs,
       label,
     });
+    affected.push(...affectedIn(args.change, plan));
     const touched = !sameExceptHistoryStates(base, proposal.candidate);
     if (
-      touched &&
-      (plan.head === null ||
-        !isUpToDate({
+      !touched ||
+      (plan.head !== null &&
+        isUpToDate({
           head: plan.head,
           fresh: proposal.candidate,
           slots: inputs.slots,
           flexEdits: inputs.flexEdits,
         }))
     )
-      proposals.push(proposal);
-    affected.push(...affectedIn(args.change, plan));
+      continue;
+    proposals.push(proposal);
+    // measured against the head: accepting also accepts what the head had not caught up with
     const missedBefore = teacherLedMissed(plan.head ?? base);
     const missedAfter = teacherLedMissed(proposal.candidate);
     for (const g of new Set([
@@ -386,6 +482,12 @@ export function previewChange(args: {
         cmp(a.kind, b.kind),
     ),
     teacherLedLost: Object.fromEntries([...lost].sort(([a], [b]) => cmp(a, b))),
-    corrections,
+    corrections: logChanges.length,
+    logChanges: logChanges.sort(
+      (a, b) =>
+        byKey(a.slotKey, b.slotKey) ||
+        cmp(a.groupId, b.groupId) ||
+        cmp(a.lessonId, b.lessonId),
+    ),
   };
 }

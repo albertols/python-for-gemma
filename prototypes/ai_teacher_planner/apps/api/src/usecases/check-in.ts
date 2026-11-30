@@ -1,4 +1,5 @@
 import {
+  CHANGE_LOG_NOTE,
   type CourseId,
   draftsOf,
   draftTitle,
@@ -187,6 +188,12 @@ export function recordCheckIn(
         e.outcome !== "skipped"
       ) {
         issues.push("An assessment is sat or not sat.");
+        continue;
+      }
+      if (note === CHANGE_LOG_NOTE) {
+        issues.push(
+          `The note for ${e.groupId} ${e.lessonId} is the planner's own wording. Write it in your own words.`,
+        );
         continue;
       }
       if (note !== null && [...note].length > LOG_NOTE_LIMIT) {

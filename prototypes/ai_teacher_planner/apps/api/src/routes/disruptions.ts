@@ -1,11 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import type { Repos } from "../repos/ports.ts";
-import {
-  createDisruption,
-  previewDisruption,
-  removeDisruption,
-} from "../usecases/disruptions.ts";
-import { guard } from "./require-access.ts";
+import type { Config } from "../config.ts";
+import type { PackStore, Repos } from "../repos/ports.ts";
+import { todayOf } from "../today.ts";
+import { applyPlanChange } from "../usecases/apply-change.ts";
+import { previewDisruption, storedBatch } from "../usecases/disruptions.ts";
+import { guard, type Principal } from "./require-access.ts";
 import { createRouter } from "./router.ts";
 import {
   disruptionInput,
@@ -80,20 +79,61 @@ const remove = createRoute({
   },
 });
 
-export function disruptionRoutes(deps: { repos: Repos; now: () => Date }) {
-  const { repos, now } = deps;
+/**
+ * The direct saves, with no preview: "record, decide later". They go through
+ * the change's own apply in record-only mode, so a past date leaves the same
+ * lesson log as `POST /api/changes/apply` would, and a plan never moves.
+ */
+export function disruptionRoutes(deps: {
+  config: Config;
+  repos: Repos;
+  packs: PackStore;
+  now: () => Date;
+}) {
+  const { config, repos, packs, now } = deps;
+  const record = (
+    principal: Principal,
+    change:
+      | { kind: "add-disruption"; input: z.infer<typeof disruptionInput> }
+      | { kind: "remove-disruption"; batchId: string },
+  ) => {
+    const at = now();
+    return applyPlanChange(
+      repos,
+      packs,
+      principal,
+      {
+        change:
+          change.kind === "add-disruption"
+            ? { ...change, coverChoices: [] }
+            : change,
+        mode: "record-only",
+        accept: [],
+      },
+      todayOf(config, at),
+      at,
+    );
+  };
+  const principalOf = (c: { get: (key: never) => unknown }) =>
+    c.get("principal" as never) as Principal;
   return createRouter()
     .openapi(list, (c) => c.json(repos.disruptions.list(), 200))
     .openapi(preview, (c) =>
       c.json({ hits: previewDisruption(repos, c.req.valid("json")) }, 200),
     )
     .openapi(create, (c) =>
-      c.json(createDisruption(repos, c.req.valid("json"), now()), 201),
-    )
-    .openapi(remove, (c) =>
       c.json(
-        { removed: removeDisruption(repos, c.req.valid("param").batchId) },
-        200,
+        record(principalOf(c), {
+          kind: "add-disruption",
+          input: c.req.valid("json"),
+        }).disruptions,
+        201,
       ),
-    );
+    )
+    .openapi(remove, (c) => {
+      const { batchId } = c.req.valid("param");
+      const removed = storedBatch(repos, batchId).length;
+      record(principalOf(c), { kind: "remove-disruption", batchId });
+      return c.json({ removed }, 200);
+    });
 }

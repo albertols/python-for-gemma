@@ -320,6 +320,15 @@ export interface FactRepo {
   log(groupIds: readonly string[]): LessonLogEntry[];
   /** Appends in the order given; the repository assigns each entry its `seq`. */
   append(entries: readonly NewLogEntry[]): void;
+  /**
+   * Deletes the entries for these lessons and slots whose note is exactly
+   * `note` (the planner's own entries, M3); her answers are never matched.
+   * Returns how many rows went.
+   */
+  removeNoted(
+    lessons: readonly { groupId: string; lessonId: string; slotKey: string }[],
+    note: string,
+  ): number;
 }
 
 /** An attached file as stored: the row, not the bytes. The bytes are `data/materials/<storedName>`. */

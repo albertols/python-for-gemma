@@ -88,5 +88,16 @@ export function createFactRepo(db: Database): FactRepo {
           );
       })();
     },
+    removeNoted(lessons, note) {
+      const remove = db.prepare(
+        "delete from lesson_log where group_id = ? and lesson_id = ? and slot_key = ? and note = ?",
+      );
+      let removed = 0;
+      db.transaction(() => {
+        for (const l of lessons)
+          removed += remove.run(l.groupId, l.lessonId, l.slotKey, note).changes;
+      })();
+      return removed;
+    },
   };
 }

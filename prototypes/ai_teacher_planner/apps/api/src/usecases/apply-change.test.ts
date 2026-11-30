@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { PlanChange } from "@planner/domain";
+import { CHANGE_LOG_NOTE, type PlanChange } from "@planner/domain";
 import { buildSyntheticWorkbook, syntheticSpecPdf } from "@planner/fixtures";
 import { afterAll, expect, test } from "vitest";
 import { ApiError } from "../errors.ts";
@@ -276,6 +276,156 @@ test("an absence entered for last week writes its cover entries in both modes, a
   );
   expect(week).toHaveLength(p.corrections);
   for (const x of week) expect(x.state).toBe("cover");
+});
+
+/** Her absence last week, Tuesday 17 and Wednesday 18 November 2026 (today is 20 November). */
+const lastWeek = (coverChoices: Json[] = []) => ({
+  ...absence(coverChoices),
+  input: { ...absence().input, from: "2026-11-17", to: "2026-11-18" },
+});
+/** The board's state of each lesson the preview named, on 17 and 18 November. */
+const statesOf = async (app: App, affected: Json[]) =>
+  Object.fromEntries(
+    (
+      await get(app, "/api/placements?from=2026-11-17&to=2026-11-18")
+    ).body.placements
+      .filter((x: Json) =>
+        affected.some(
+          (a: Json) =>
+            a.groupId === x.groupId &&
+            a.lessonId === x.lessonId &&
+            a.slotKey === x.slotKey,
+        ),
+      )
+      .map((x: Json) => [x.slotKey, x.state]),
+  );
+const LOST_13_1 = "13 1|2026-11-18|2";
+
+test("deciding later on a past absence, then marking a lesson lost: the planner's cover entry becomes a skip and the lesson is taught again", async () => {
+  const app = await planner();
+  const recorded = (await preview(app, lastWeek())).body;
+  expect(recorded.affected.map((a: Json) => a.slotKey)).toContain(LOST_13_1);
+  expect((await apply(app, lastWeek(), "record-only")).status).toBe(200);
+  const lesson = recorded.affected.find((a: Json) => a.slotKey === LOST_13_1);
+  const choose = {
+    kind: "set-cover-choices",
+    coverChoices: [{ slotKey: LOST_13_1, choice: "lost", swapLessonId: null }],
+  };
+  const p = (await preview(app, choose)).body;
+  expect(p.corrections).toBe(1);
+  expect(p.logChanges).toEqual([
+    expect.objectContaining({
+      groupId: "13 1",
+      lessonId: lesson.lessonId,
+      slotKey: LOST_13_1,
+      outcome: "skipped",
+      note: CHANGE_LOG_NOTE,
+    }),
+  ]);
+  expect(p.proposals).toHaveLength(1);
+  const res = await apply(app, choose, "apply", p.proposals);
+  expect(res.status).toBe(200);
+  expect(res.body.corrections).toBe(1);
+  const now = await status(app);
+  expect(now.head.snapshot).toEqual(p.proposals[0].candidate);
+  const states = now.head.snapshot.placements
+    .filter((x: Json) => x.groupId === "13 1" && x.lessonId === lesson.lessonId)
+    .map((x: Json) => x.state)
+    .sort();
+  expect(states).toEqual(["planned", "skipped"]);
+  expect((await statesOf(app, [lesson]))[LOST_13_1]).toBe("skipped");
+});
+
+test("a proposal that rests on the log entries a change writes is accepted with the preview's key", async () => {
+  // a past absence with 13 1's lesson lost: the skip is written in the same transaction as the accept
+  const app = await planner();
+  const change = lastWeek([
+    { slotKey: LOST_13_1, choice: "lost", swapLessonId: null },
+  ]);
+  const p = (await preview(app, change)).body;
+  expect(p.proposals).toHaveLength(1);
+  expect(p.logChanges.map((e: Json) => e.outcome)).toContain("skipped");
+  const res = await apply(app, change, "apply", p.proposals);
+  expect(res.status).toBe(200);
+  expect(res.body.corrections).toBe(p.corrections);
+  expect((await status(app)).head.snapshot).toEqual(p.proposals[0].candidate);
+});
+
+test("removing a past absence deletes the planner's entries, so the lessons are assumed again, and keeps a lesson she confirmed herself", async () => {
+  const app = await planner();
+  const p = (await preview(app, lastWeek())).body;
+  const [mine, ...rest] = p.affected;
+  // she confirms one of them in the check-in first
+  expect(
+    (
+      await send(app, "POST", "/api/checkin", {
+        entries: [
+          {
+            groupId: mine.groupId,
+            lessonId: mine.lessonId,
+            outcome: "taught",
+            note: null,
+          },
+        ],
+      })
+    ).status,
+  ).toBe(200);
+  expect((await apply(app, lastWeek(), "record-only")).status).toBe(200);
+  const recorded = await statesOf(app, p.affected);
+  expect(recorded[mine.slotKey]).toBe("taught");
+  for (const a of rest) expect(recorded[a.slotKey]).toBe("cover");
+  const [row] = (await get(app, "/api/disruptions")).body;
+  const remove = { kind: "remove-disruption", batchId: row.batchId };
+  const back = (await preview(app, remove)).body;
+  expect(back.corrections).toBe(rest.length);
+  expect(back.logChanges.map((e: Json) => [e.slotKey, e.outcome])).toEqual(
+    rest.map((a: Json) => [a.slotKey, "assumed"]),
+  );
+  const res = await apply(app, remove, "record-only");
+  expect(res.status).toBe(200);
+  expect(res.body.corrections).toBe(rest.length);
+  const after = await statesOf(app, p.affected);
+  expect(after[mine.slotKey]).toBe("taught");
+  for (const a of rest) expect(after[a.slotKey]).toBe("assumed");
+});
+
+test("the direct route records a past absence with the same entries as record only, and its removal deletes them", async () => {
+  const app = await planner();
+  const p = (await preview(app, lastWeek())).body;
+  const saved = await send(app, "POST", "/api/disruptions", lastWeek().input);
+  expect(saved.status).toBe(201);
+  const recorded = await statesOf(app, p.affected);
+  expect(Object.values(recorded)).toHaveLength(p.affected.length);
+  for (const a of p.affected) expect(recorded[a.slotKey]).toBe("cover");
+  const removed = await send(
+    app,
+    "DELETE",
+    `/api/disruptions/batch/${saved.body[0].batchId}`,
+  );
+  expect(removed.status).toBe(200);
+  expect(removed.body).toEqual({ removed: 1 });
+  for (const a of p.affected)
+    expect((await statesOf(app, p.affected))[a.slotKey]).toBe("assumed");
+});
+
+test("her own check-in note may not be the planner's note", async () => {
+  const app = await planner();
+  const [week] = (await get(app, "/api/checkin")).body.weeks;
+  const [lesson] = week.lessons;
+  const res = await send(app, "POST", "/api/checkin", {
+    entries: [
+      {
+        groupId: lesson.groupId,
+        lessonId: lesson.lessonId,
+        outcome: "taught",
+        note: CHANGE_LOG_NOTE,
+      },
+    ],
+  });
+  expect(res.status).toBe(422);
+  expect(res.body.error.issues).toEqual([
+    `The note for ${lesson.groupId} ${lesson.lessonId} is the planner's own wording. Write it in your own words.`,
+  ]);
 });
 
 test("cover goes only with her own absence, and the direct route takes her absence too", async () => {

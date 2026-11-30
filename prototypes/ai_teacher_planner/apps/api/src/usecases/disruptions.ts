@@ -116,7 +116,10 @@ export function disruptionBatch(
   return batch;
 }
 
-/** Saves at once, with no preview: with a plan, the plan goes out of date and its lessons are stranded until she decides. */
+/**
+ * Stores the rows and nothing else (no lesson log). The direct route records
+ * through the change's record-only apply instead (`routes/disruptions.ts`).
+ */
 export function createDisruption(
   repos: Repos,
   input: DisruptionInput,
@@ -137,16 +140,4 @@ export function storedBatch(repos: Repos, batchId: string): StoredDisruption[] {
       "There is no such cancellation to remove.",
     );
   return rows;
-}
-
-/** Removes one batch at once, with no preview. */
-export function removeDisruption(repos: Repos, batchId: string): number {
-  const removed = repos.disruptions.removeBatch(batchId);
-  if (removed === 0)
-    throw new ApiError(
-      404,
-      "no-such-batch",
-      "There is no such cancellation to remove.",
-    );
-  return removed;
 }
