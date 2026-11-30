@@ -9,6 +9,7 @@ import {
   saveExtraDraft,
   saveExtraSettings,
 } from "./extra-time.ts";
+import { loadPlanInputs } from "./plan-inputs.ts";
 
 const COURSE = "ial-business-u4";
 const TODAY = "2026-11-20";
@@ -220,4 +221,40 @@ test("lock with no draft is a 409, and a list with a fault is a 422 with every r
       now,
     ),
   ).toThrow(ApiError);
+});
+
+test("a new draft leaves the locked list as it was until she locks the new one", async () => {
+  const { repos, packs, ctx } = await planner();
+  const itemsOf = (rows: readonly { itemId: string }[] | undefined) =>
+    rows?.map((r) => r.itemId);
+  saveExtraDraft(
+    repos,
+    COURSE,
+    [{ itemId: "ch4", priority: 1, cap: 1, note: "A" }],
+    now,
+  );
+  const a = await lockExtraTime(ctx, TEACHER_PRINCIPAL, packs, COURSE);
+  const spreadA = a.spread;
+  expect(itemsOf(a.locked?.rows)).toEqual(["ch4"]);
+  // draft B, not locked
+  saveExtraDraft(
+    repos,
+    COURSE,
+    [{ itemId: "ch3", priority: 1, cap: 1, note: "B" }],
+    now,
+  );
+  const during = extraTimeView(repos, packs, COURSE, TODAY);
+  expect(itemsOf(during.draft?.rows)).toEqual(["ch3"]);
+  expect(itemsOf(during.locked?.rows)).toEqual(["ch4"]);
+  expect(during.spread).toEqual(spreadA);
+  expect(
+    itemsOf(loadPlanInputs(repos, packs, COURSE, TODAY).spread?.rows),
+  ).toEqual(["ch4"]);
+  // locking B replaces A
+  const b = await lockExtraTime(ctx, TEACHER_PRINCIPAL, packs, COURSE);
+  expect(itemsOf(b.locked?.rows)).toEqual(["ch3"]);
+  expect(b.spread).not.toEqual(spreadA);
+  expect(
+    itemsOf(loadPlanInputs(repos, packs, COURSE, TODAY).spread?.rows),
+  ).toEqual(["ch3"]);
 });
