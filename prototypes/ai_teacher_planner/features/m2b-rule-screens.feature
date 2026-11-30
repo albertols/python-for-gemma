@@ -46,3 +46,7 @@ Feature: My assessment rule on screen
     Then the open panel on it says "7 days before Report 4 (12 Mar)"
     And the page has no serious accessibility violations
     And the page has no serious accessibility violations in the light theme
+
+  Scenario: Spare lessons say Exam practice
+    Given the course has an accepted plan
+    Then an unrenamed spare lesson before the revision block shows "Exam practice" and its button still reads "Spare lesson"

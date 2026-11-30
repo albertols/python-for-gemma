@@ -120,8 +120,13 @@ test("the Excel route sends the fortnight as a workbook with the lessons the pla
   ).json()) as Json;
   expect(placed.placements.length).toBeGreaterThan(5);
   for (const p of placed.placements as Json[]) {
+    // an unedited spare lesson is "Exam practice" in the file, whatever the board's button says
     const label =
-      p.of && p.of > 1 ? `${p.title} (${p.index} of ${p.of})` : p.title;
+      p.purposeFrom === "rule"
+        ? "Exam practice"
+        : p.of && p.of > 1
+          ? `${p.title} (${p.index} of ${p.of})`
+          : p.title;
     expect(
       texts.some((t) => t.startsWith(`${p.groupId}\n`) && t.includes(label)),
     ).toBe(true);
@@ -333,7 +338,11 @@ test("the merged cells are exactly the timetable's doubles, and every board less
 
   // every lesson is in its own cell, once (a double's two halves share the merged cell)
   const label = (p: Json) =>
-    p.of && p.of > 1 ? `${p.title} (${p.index} of ${p.of})` : p.title;
+    p.purposeFrom === "rule"
+      ? "Exam practice"
+      : p.of && p.of > 1
+        ? `${p.title} (${p.index} of ${p.of})`
+        : p.title;
   const wanted = new Map<string, number>();
   for (const p of board) {
     const first =
@@ -377,7 +386,7 @@ test("an assessment that is in the past shows as assumed, like the board's past 
   expect(cell).toContain("Assumed, not confirmed");
 });
 
-test("both exports call a lesson of the revision block Revision and exam practice, and another spare lesson Spare lesson", async () => {
+test("both exports call a lesson of the revision block Revision and exam practice, and another unedited spare lesson Exam practice", async () => {
   const w = await world();
   const first = (
     w.repos.plans.head("ial-business-u4")?.snapshot.placements ?? []
@@ -406,10 +415,23 @@ test("both exports call a lesson of the revision block Revision and exam practic
     true,
   );
   expect(lines.some((l) => l.includes("Spare lesson"))).toBe(false);
-  // a spare lesson outside the block keeps its name: 13 3 on 26 Nov
+  // an unedited spare lesson outside the block is "Exam practice" by her rule: 13 3 on 26 Nov
+  const before = (await (
+    await w.app.request("/api/export/teams?groupId=13%203&weekOf=2026-11-23")
+  ).json()) as Json;
+  expect(before.text).toContain("Exam practice");
+  expect(before.text).not.toContain("Spare lesson");
+  expect(before.text).not.toContain("Revision and exam practice");
+});
+
+test("with the exam practice setting off, the export keeps Spare lesson", async () => {
+  const w = await world();
+  const rule = w.repos.rules.get("ial-business-u4");
+  if (!rule) throw new Error("no rule");
+  w.repos.rules.save({ ...rule, examPractice: false });
   const before = (await (
     await w.app.request("/api/export/teams?groupId=13%203&weekOf=2026-11-23")
   ).json()) as Json;
   expect(before.text).toContain("Spare lesson");
-  expect(before.text).not.toContain("Revision and exam practice");
+  expect(before.text).not.toContain("Exam practice");
 });

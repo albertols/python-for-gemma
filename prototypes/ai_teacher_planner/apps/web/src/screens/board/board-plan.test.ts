@@ -68,6 +68,7 @@ function viewsOf(world: PlanInputs): {
           kind: "flex",
           provenance: ENGINE,
           purpose: null,
+          purposeFrom: null,
           inRevisionBlock: false,
         },
       ];
@@ -84,6 +85,7 @@ function viewsOf(world: PlanInputs): {
         kind: item?.kind ?? "teaching",
         provenance: item?.provenance ?? ENGINE,
         purpose: null,
+        purposeFrom: null,
         inRevisionBlock: false,
       },
     ];
@@ -270,6 +272,7 @@ test("the cell's accessible name is unchanged and the lesson is in aria-describe
     kind: "teaching",
     provenance: ENGINE,
     purpose: null,
+    purposeFrom: null,
     inRevisionBlock: false,
   };
   const cell = cellAt(
@@ -429,6 +432,7 @@ test("a spare lesson's purpose is on the card's face", () => {
     kind: "flex",
     provenance: ENGINE,
     purpose: "support",
+    purposeFrom: null,
     inRevisionBlock: false,
   };
   const cell = cellAt(
@@ -445,6 +449,44 @@ test("a spare lesson's purpose is on the card's face", () => {
   );
   expect(face).toContain("Support activities");
   expect(face).toContain(">Spare lesson</button>");
+});
+
+test("a spare lesson with the rule's default purpose says Exam practice, and its button still reads Spare lesson", () => {
+  const view: PlacementView = {
+    courseId: "ial-business-u4",
+    groupId: "13 3",
+    lessonId: "flex:13 3:cp:a1#1",
+    slotKey: "13 3|2026-11-26|4",
+    date: "2026-11-26",
+    period: 4,
+    state: "planned",
+    pinned: false,
+    mergedInto: null,
+    viaCover: false,
+    itemId: null,
+    index: null,
+    of: null,
+    title: "Spare lesson",
+    kind: "flex",
+    provenance: ENGINE,
+    purpose: "exam-practice",
+    purposeFrom: "rule",
+    inRevisionBlock: false,
+  };
+  const cell = cellAt(
+    boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
+      cards: cardsFor([view], []),
+    }),
+    "2026-11-26",
+    4,
+  );
+  const face = html(cell).replace(
+    /<span id="[^"]+" hidden="">[^<]*<\/span>/,
+    "",
+  );
+  expect(face).toContain("Exam practice");
+  expect(face).toContain(">Spare lesson</button>");
+  expect(html(cell)).toContain("Spare lesson, Exam practice, planned");
 });
 
 /** A lesson of the revision block as GET /api/placements answers it. */
@@ -466,6 +508,7 @@ const revisionView = (over: Partial<PlacementView> = {}): PlacementView => ({
   kind: "flex",
   provenance: ENGINE,
   purpose: null,
+  purposeFrom: null,
   inRevisionBlock: true,
   ...over,
 });
@@ -665,6 +708,7 @@ test("an in-lesson draft is a chip on its lesson, and the lesson's card carries 
     kind: "teaching",
     provenance: ENGINE,
     purpose: null,
+    purposeFrom: null,
     inRevisionBlock: false,
   };
   const c = cardsFor([lesson], [draftView({ slotUse: "in-lesson" })]).get(

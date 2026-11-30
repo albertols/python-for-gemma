@@ -194,7 +194,9 @@ Then(
     const spare = page.locator(
       `td[data-date="${SPARE.date}"][data-period="${SPARE.period}"]`,
     );
-    await expect(spare).toHaveAccessibleDescription("Spare lesson, planned");
+    await expect(spare).toHaveAccessibleDescription(
+      "Spare lesson, Exam practice, planned",
+    );
     await expect(spare).toHaveAttribute("aria-label", /^13 3,/);
     // the next lesson of 13 3 after the spare one is its 20-mark test
     const own = cards.filter((c) => c.group === SPARE.group);

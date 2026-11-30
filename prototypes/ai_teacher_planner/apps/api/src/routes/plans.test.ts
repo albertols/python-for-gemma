@@ -191,12 +191,14 @@ test("lessons of the revision block come back as Revision and exam practice; oth
       expect(p).toMatchObject({
         inRevisionBlock: true,
         purpose: null,
+        purposeFrom: null,
         title: "Revision and exam practice",
       });
     for (const p of before)
       expect(p).toMatchObject({
         inRevisionBlock: false,
-        purpose: null,
+        purpose: "exam-practice",
+        purposeFrom: "rule",
         title: "Spare lesson",
       });
   }

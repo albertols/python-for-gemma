@@ -101,7 +101,11 @@ export function exportData(
     period: p.period as Period,
     room: roomOf(p.groupId, p.date, p.period),
     doubleWith: doubleOf(p.groupId, p.date, p.period),
-    title: labelled(p.title, p.index, p.of),
+    // an unedited spare lesson is "Exam practice" when her rule says so; the board keeps "Spare lesson" for the button
+    title:
+      p.purposeFrom === "rule"
+        ? "Exam practice"
+        : labelled(p.title, p.index, p.of),
     state: p.state,
     provenance: p.provenance,
   }));

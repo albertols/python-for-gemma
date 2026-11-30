@@ -30,8 +30,14 @@ export type PlacementView = Omit<Placement, "purpose"> & {
   title: string;
   kind: SowItem["kind"] | "flex";
   provenance: Provenance;
-  /** What she said a spare lesson is for (her edit only); null for a content lesson or a spare one she did not edit. */
+  /** What a spare lesson is for: her edit's purpose, else "exam-practice" by the course rule's default; null for a content lesson. */
   purpose: FlexEdit["purpose"];
+  /**
+   * Who the purpose is from: "teacher" when she edited this spare lesson (title
+   * or purpose, so her rename stops the default), "rule" when it is the
+   * course's Exam practice default, null otherwise.
+   */
+  purposeFrom: "teacher" | "rule" | null;
   /**
    * A lesson of the group's revision block: the engine's `Placement.purpose`,
    * the one source for it. Her own purpose never changes it (she can mark an
@@ -148,6 +154,7 @@ export function placementsIn(
     const flexEdits = repos.decisions.forCourse(courseId).flexEdits;
     const flexTitles = new Map(flexEdits.map((e) => [e.flexId, e.title]));
     const flexPurposes = new Map(flexEdits.map((e) => [e.flexId, e.purpose]));
+    const examPractice = repos.rules.get(courseId)?.examPractice === true;
     const groupIds = [
       ...new Set(head.snapshot.placements.map((p) => p.groupId)),
     ];
@@ -174,6 +181,9 @@ export function placementsIn(
           !flexTitles.has(p.lessonId)
         )
           continue;
+        // any edit of hers stops the rule's default; the revision block keeps its own name
+        const edited = flexPurposes.has(p.lessonId);
+        const byRule = !edited && examPractice && p.purpose !== "revision";
         placements.push({
           ...p,
           state: shown(p, date),
@@ -186,7 +196,12 @@ export function placementsIn(
           title: flexTitles.get(p.lessonId) ?? defaultFlexTitle(p),
           kind: "flex",
           provenance: ENGINE,
-          purpose: flexPurposes.get(p.lessonId) ?? null,
+          purpose: edited
+            ? (flexPurposes.get(p.lessonId) ?? null)
+            : byRule
+              ? "exam-practice"
+              : null,
+          purposeFrom: edited ? "teacher" : byRule ? "rule" : null,
           inRevisionBlock: p.purpose === "revision",
         });
         continue;
@@ -207,6 +222,7 @@ export function placementsIn(
         kind: item?.kind ?? "teaching",
         provenance: item?.provenance ?? ENGINE,
         purpose: null,
+        purposeFrom: null,
         inRevisionBlock: false,
       });
     }

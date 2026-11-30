@@ -265,3 +265,19 @@ Then("the open panel on it says {string}", async ({ page }, text: string) => {
   await expect(panel).toBeVisible();
   await expect(panel).toContainText(text);
 });
+
+Then(
+  "an unrenamed spare lesson before the revision block shows {string} and its button still reads {string}",
+  async ({ page }, shows: string, button: string) => {
+    await page.goto("/board?w1=2026-11-16");
+    // 13 3's spare lesson on 26 Nov is before its revision block
+    const spare = cellOf(page, "2026-11-26", 4);
+    await expect(
+      spare.getByRole("button", { name: button, exact: true }),
+    ).toBeVisible();
+    await expect(spare).toContainText(shows);
+    await expect(spare).toHaveAccessibleDescription(
+      `${button}, ${shows}, planned`,
+    );
+  },
+);

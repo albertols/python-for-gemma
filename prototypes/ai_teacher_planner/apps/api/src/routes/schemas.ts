@@ -377,6 +377,7 @@ export const placementView = z.object({
   purpose: z
     .enum(["exam-practice", "support", "independent-study", "revision"])
     .nullable(),
+  purposeFrom: z.enum(["teacher", "rule"]).nullable(),
   inRevisionBlock: z.boolean(),
 });
 export const assessmentView = z.object({

@@ -152,12 +152,14 @@ test("block membership and her purpose are kept apart: her title wins, and her p
   expect(plain).toMatchObject({
     title: "Revision and exam practice",
     purpose: null,
+    purposeFrom: null,
   });
   // 13 3's spare lesson on 26 Nov is an ordinary one
   const ordinary = "flex:13 3:cp:a-ch2#1";
   expect(all.find((p) => p.lessonId === ordinary)).toMatchObject({
     inRevisionBlock: false,
-    purpose: null,
+    purpose: "exam-practice",
+    purposeFrom: "rule",
   });
   repos.decisions.replace(COURSE, "flexEdits", [
     { flexId: renamed.lessonId, title: "Mock paper 1", purpose: null },
@@ -177,6 +179,7 @@ test("block membership and her purpose are kept apart: her title wins, and her p
     title: "Mock paper 1",
     inRevisionBlock: true,
     purpose: null,
+    purposeFrom: "teacher",
   });
   expect(view(plain.lessonId)).toMatchObject({
     title: "Revision and exam practice",
@@ -187,6 +190,7 @@ test("block membership and her purpose are kept apart: her title wins, and her p
     title: "Spare lesson",
     inRevisionBlock: false,
     purpose: "revision",
+    purposeFrom: "teacher",
   });
   // a content lesson is never in the block
   expect(placements.find((p) => p.kind !== "flex")?.inRevisionBlock).toBe(
@@ -298,4 +302,63 @@ test("the board's logged outcome does not depend on the order the log arrives in
     ),
     { numRuns: 100 },
   );
+});
+
+const ORDINARY = "flex:13 3:cp:a-ch2#1";
+const ordinaryOn26Nov = (repos: Awaited<ReturnType<typeof planned>>["repos"]) =>
+  placementsIn(repos, "2026-11-26", "2026-11-26", "2026-11-20").placements.find(
+    (p) => p.lessonId === ORDINARY,
+  );
+
+test("an unedited spare lesson is exam practice by her rule", async () => {
+  const { repos } = await planned();
+  expect(repos.rules.get(COURSE)?.examPractice).toBe(true);
+  expect(ordinaryOn26Nov(repos)).toMatchObject({
+    title: "Spare lesson",
+    purpose: "exam-practice",
+    purposeFrom: "rule",
+    inRevisionBlock: false,
+  });
+});
+
+test("a lesson of the revision block keeps Revision and exam practice", async () => {
+  const { repos } = await planned();
+  const { placements } = placementsIn(
+    repos,
+    "2026-11-20",
+    "2027-07-31",
+    "2026-11-20",
+  );
+  const block = placements.filter((p) => p.inRevisionBlock);
+  expect(block.length).toBeGreaterThan(0);
+  for (const p of block)
+    expect(p).toMatchObject({
+      title: "Revision and exam practice",
+      purpose: null,
+      purposeFrom: null,
+    });
+});
+
+test("her rename wins", async () => {
+  const { repos } = await planned();
+  repos.decisions.replace(COURSE, "flexEdits", [
+    { flexId: ORDINARY, title: "Past paper", purpose: null },
+  ]);
+  expect(ordinaryOn26Nov(repos)).toMatchObject({
+    title: "Past paper",
+    purpose: null,
+    purposeFrom: "teacher",
+  });
+});
+
+test("with the setting off, a spare lesson is a spare lesson", async () => {
+  const { repos } = await planned();
+  const rule = repos.rules.get(COURSE);
+  if (!rule) throw new Error("no rule");
+  repos.rules.save({ ...rule, examPractice: false });
+  expect(ordinaryOn26Nov(repos)).toMatchObject({
+    title: "Spare lesson",
+    purpose: null,
+    purposeFrom: null,
+  });
 });
