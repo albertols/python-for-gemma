@@ -20,6 +20,7 @@ import {
   DRAFT_LABEL,
   EXTRA_MARK,
   extraWhy,
+  NEEDS_DECISION,
   PURPOSE_LABEL,
   SPARE_WORD,
   STATE_LABEL,
@@ -49,6 +50,8 @@ export interface CardModel {
   provenance: Provenance;
   /** How many files are attached to its lessons: the paper clip's number. */
   clips?: number;
+  /** M3: the lesson's slot was cancelled, given cover or taken away after the plan was accepted, and she has not decided yet. */
+  stranded?: boolean;
   /** Set when the card holds an extra lesson (M2c): its number among the chapter's extras, how many there are, and why. */
   extra?: { n: number; of: number; reason: string };
   /** Set when the card holds an assessment drafted from her rule (a lesson's card when the draft is a chip on it). */
@@ -131,11 +134,13 @@ function lessonCard(slotKey: SlotKey, here: PlacementView[]): CardModel {
 /**
  * The board's cards by slot, from GET /api/placements. A merged pair is one
  * card; an in-lesson assessment is a chip on the card of its lesson; a
- * whole-slot assessment is a card of its own.
+ * whole-slot assessment is a card of its own. A lesson card on one of the
+ * `stranded` slots (the plans' `stranded` lessons) needs a decision.
  */
 export function cardsFor(
   placements: readonly PlacementView[],
   assessments: readonly AssessmentView[],
+  stranded: ReadonlySet<SlotKey> = new Set(),
 ): Map<SlotKey, CardModel> {
   const bySlot = new Map<SlotKey, PlacementView[]>();
   for (const p of placements) {
@@ -145,8 +150,13 @@ export function cardsFor(
     bySlot.set(p.slotKey, list);
   }
   const cards = new Map<SlotKey, CardModel>();
-  for (const [slotKey, here] of bySlot)
-    cards.set(slotKey, lessonCard(slotKey, here));
+  for (const [slotKey, here] of bySlot) {
+    const card = lessonCard(slotKey, here);
+    cards.set(
+      slotKey,
+      stranded.has(slotKey) ? { ...card, stranded: true } : card,
+    );
+  }
   for (const a of assessments) {
     const chip = { title: a.title, slotUse: a.slotUse };
     const rule = a.draft
@@ -242,13 +252,24 @@ export function declaredFor(
   );
 }
 
+/** What a stranded lesson waits for, by what happened to its slot. */
+const WAITING: Partial<Record<SlotStatus, string>> = {
+  cancelled: "not moved until you accept a new plan",
+  cover: "choose what the class did in the cover lesson",
+};
+
 /**
  * The lesson a cell holds, in words, for its aria-describedby: "Markets, 2 of
  * 4, planned". A lesson whose slot was cancelled after the plan was accepted
- * says it has not moved yet.
+ * says it has not moved yet; one that needs a decision says so, and what it
+ * waits for.
  */
 export function describeCard(card: CardModel, status: SlotStatus): string {
   const what = [card.title, card.sub].filter(Boolean).join(", ");
+  if (card.stranded) {
+    const waiting = WAITING[status];
+    return `${what}, ${status === "open" ? "" : `${status}, `}${NEEDS_DECISION}${waiting ? `: ${waiting}` : ""}`;
+  }
   const reason =
     card.rule && card.kind === "assessment"
       ? card.rule.reason

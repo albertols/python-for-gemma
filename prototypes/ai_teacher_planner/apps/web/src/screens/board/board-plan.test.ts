@@ -257,6 +257,83 @@ test("a head placement on a cancelled slot is drawn as cancelled", () => {
   );
 });
 
+/** paceWorld's slots with one slot hit after the plan was accepted. */
+function hitSlots(key: string, status: "cancelled" | "cover", text: string) {
+  return paceWorld().slots.map(
+    (s): Slot =>
+      s.key === key
+        ? {
+            ...s,
+            status,
+            reasons: [{ disruptionId: "d1", text, source: "teacher" }],
+          }
+        : s,
+  );
+}
+
+test("a stranded lesson's card says it needs a decision; the others do not", () => {
+  const key = "13 1|2026-11-18|2";
+  const v = viewsOf(paceWorld());
+  const cards = cardsFor(v.placements, v.assessments, new Set([key]));
+  expect(cards.get(key)?.stranded).toBe(true);
+  expect(
+    [...cards.values()].filter((c) => c.stranded).map((c) => c.slotKey),
+  ).toEqual([key]);
+  // without the set, nothing is stranded
+  expect([...planCards.values()].some((c) => c.stranded)).toBe(false);
+});
+
+test("a stranded lesson on a cancelled slot is drawn as needing a decision", () => {
+  const key = "13 1|2026-11-18|2";
+  const v = viewsOf(paceWorld());
+  const cards = cardsFor(v.placements, v.assessments, new Set([key]));
+  const lesson = cards.get(key);
+  const cell = cellAt(
+    boardFor(
+      FORTNIGHT,
+      days,
+      hitSlots(key, "cancelled", "Trip"),
+      [SEED_TIMETABLE],
+      () => [],
+      { cards },
+    ),
+    "2026-11-18",
+    2,
+  );
+  const out = html(cell);
+  expect(out).toContain("Needs a decision");
+  expect(described(out)).toBe(
+    `${lesson?.title}, ${lesson?.sub}, cancelled, Needs a decision: not moved until you accept a new plan`,
+  );
+});
+
+test("a stranded lesson on a cover slot says the class had cover and needs a decision", () => {
+  const key = "13 1|2026-11-18|2";
+  const v = viewsOf(paceWorld());
+  const cards = cardsFor(v.placements, v.assessments, new Set([key]));
+  const lesson = cards.get(key) as CardModel;
+  expect(describeCard(lesson, "cover")).toBe(
+    `${lesson.title}, ${lesson.sub}, cover, Needs a decision: choose what the class did in the cover lesson`,
+  );
+  const cell = cellAt(
+    boardFor(
+      FORTNIGHT,
+      days,
+      hitSlots(key, "cover", "Absent"),
+      [SEED_TIMETABLE],
+      () => [],
+      { cards },
+    ),
+    "2026-11-18",
+    2,
+  );
+  expect(html(cell)).toContain("Needs a decision");
+  // the same lesson, not stranded, on a cover slot reads as before
+  expect(describeCard({ ...lesson, stranded: false }, "cover")).toBe(
+    `${lesson.title}, ${lesson.sub}, planned`,
+  );
+});
+
 test("the cell's accessible name is unchanged and the lesson is in aria-describedby", () => {
   const view: PlacementView = {
     courseId: "ial-business-u4",

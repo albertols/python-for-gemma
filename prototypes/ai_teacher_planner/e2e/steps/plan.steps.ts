@@ -184,7 +184,8 @@ Then(
     await expect(monday).toHaveAttribute("data-status", "cancelled");
     await expect(monday).toContainText("Markets · 3 of 4");
     await expect(monday).toHaveAccessibleDescription(
-      "Markets, 3 of 4, cancelled, not moved until you accept a new plan",
+      // M3: a lesson on a slot cancelled after the plan was accepted is stranded
+      "Markets, 3 of 4, cancelled, Needs a decision: not moved until you accept a new plan",
     );
   },
 );

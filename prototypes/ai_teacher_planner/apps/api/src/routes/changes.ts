@@ -4,13 +4,11 @@ import type { Config } from "../config.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
 import { applyPlanChange } from "../usecases/apply-change.ts";
-import {
-  type ChangePreviewResult,
-  previewPlanChange,
-} from "../usecases/preview-change.ts";
+import { previewPlanChange } from "../usecases/preview-change.ts";
 import { guard, type Principal } from "./require-access.ts";
 import { createRouter } from "./router.ts";
 import {
+  changePreview,
   disruptionInput,
   errorResponse,
   eventClassificationInput,
@@ -108,14 +106,6 @@ function toPlanChange(body: z.infer<typeof planChange>): PlanChange {
     })),
   };
 }
-
-const changePreview = z
-  .custom<ChangePreviewResult>(() => true)
-  .openapi({
-    type: "object",
-    description:
-      "A ChangePreview (packages/domain reflow.ts): one proposal per plan the change re-plans, each with its candidateKey; the lessons it hits; teacher-led lessons lost per group; and how many log entries it writes for past lessons",
-  });
 
 const preview = createRoute({
   method: "post",

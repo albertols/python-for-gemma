@@ -1,18 +1,23 @@
+import type { SlotKey } from "@planner/domain";
 import {
   type RefObject,
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import {
   type CourseRow,
   type PlanStatusData,
+  useBoardSlots,
   useCourses,
   usePlanStatuses,
   useUndoPlan,
 } from "../api/queries.ts";
+import { NEEDS_DECISION } from "../lib/plan-words.ts";
+import { CoverChoicesDialog } from "./CoverChoices.tsx";
 import { ProposeButton } from "./ProposalDialog.tsx";
 import { Button } from "./ui/button.tsx";
 
@@ -95,23 +100,107 @@ export function usePlans(only?: string): {
   };
 }
 
+/** "5 lessons are marked Needs a decision." */
+export const strandedSentence = (n: number) =>
+  n === 1
+    ? `1 lesson is marked ${NEEDS_DECISION}.`
+    : `${n} lessons are marked ${NEEDS_DECISION}.`;
+
+/** The slots of every plan's stranded lessons: the board marks their cards. */
+export function strandedSlotsOf(
+  statuses: readonly (Pick<PlanStatusData, "stranded"> | undefined)[],
+): Set<SlotKey> {
+  return new Set(
+    statuses.flatMap((s) =>
+      (s?.stranded ?? []).flatMap((p) =>
+        p.slotKey === null ? [] : [p.slotKey],
+      ),
+    ),
+  );
+}
+
+/** The slots of the lessons that need a decision, in every plan; the same set until they change. */
+export function useStrandedSlots(): ReadonlySet<SlotKey> {
+  const { plans } = usePlans();
+  const keys = [...strandedSlotsOf(plans.map((p) => p.status))]
+    .sort()
+    .join("\n");
+  return useMemo(() => new Set(keys === "" ? [] : keys.split("\n")), [keys]);
+}
+
+/** The stranded lessons that sit on cover slots: her cover choices decide them. */
+function useOnCover(stranded: PlanStatusData["stranded"]) {
+  const dates = stranded
+    .flatMap((p) => (p.slotKey === null ? [] : [p.slotKey.split("|")[1] ?? ""]))
+    .sort();
+  const slots = useBoardSlots(dates[0] ?? null, dates.at(-1) ?? null);
+  const cover = new Set(
+    (slots.data ?? []).filter((s) => s.status === "cover").map((s) => s.key),
+  );
+  return stranded.filter((p) => p.slotKey !== null && cover.has(p.slotKey));
+}
+
 /** "1 lesson no longer has a lesson slot." */
 const withoutSlotSentence = (n: number) =>
   n === 1
     ? "1 lesson no longer has a lesson slot."
     : `${n} lessons no longer have a lesson slot.`;
 
-function OutOfDate({
+/** The button that reopens her cover choices for the lessons that had cover, and the dialog it opens. */
+function ChooseCover({
   course,
-  withoutSlot,
-  onAccepted,
+  status,
+  lessons,
+  onDone,
 }: {
   course: CourseRow;
-  /** Head lessons and assessments whose slot is gone: they have no cell on the board. */
-  withoutSlot: number;
+  status: PlanStatusData;
+  lessons: PlanStatusData["stranded"];
+  onDone: (text: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button ref={button} type="button" onClick={() => setOpen(true)}>
+        Choose what each class did
+      </Button>
+      {open ? (
+        <CoverChoicesDialog
+          course={course}
+          status={status}
+          lessons={lessons}
+          onClose={() => {
+            setOpen(false);
+            button.current?.focus();
+          }}
+          onDone={(text) => {
+            setOpen(false);
+            onDone(text);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function OutOfDate({
+  course,
+  status,
+  onAccepted,
+  onDone,
+}: {
+  course: CourseRow;
+  status: PlanStatusData;
   onAccepted: (label: string) => void;
+  /** After her cover choices are stored, with what to say. */
+  onDone: (text: string) => void;
 }) {
   const id = useId();
+  /** Head lessons and assessments whose slot is gone: they have no cell on the board. */
+  const withoutSlot = status.withoutSlot.length;
+  const stranded = status.stranded;
+  const onCover = useOnCover(stranded);
   return (
     <section
       aria-labelledby={id}
@@ -124,13 +213,24 @@ function OutOfDate({
         {course.title}: the calendar, the scheme or the positions changed after
         this plan was accepted. Nothing moves until you accept a new plan.
       </p>
+      {stranded.length > 0 ? (
+        <p className="mt-1 font-medium">{strandedSentence(stranded.length)}</p>
+      ) : null}
       {withoutSlot > 0 ? (
         <p className="mt-1 font-medium">{withoutSlotSentence(withoutSlot)}</p>
       ) : null}
-      <div className="mt-3">
+      <div className="mt-3 flex flex-wrap gap-3">
         <ProposeButton courseId={course.id} onAccepted={onAccepted}>
           See what changes
         </ProposeButton>
+        {onCover.length > 0 ? (
+          <ChooseCover
+            course={course}
+            status={status}
+            lessons={onCover}
+            onDone={onDone}
+          />
+        ) : null}
       </div>
     </section>
   );
@@ -172,7 +272,8 @@ function UndoButton({
 /**
  * Where a screen shows its plans' state: "Undo last change" (the board),
  * "The plan is out of date" with "See what changes" for each course a new plan
- * would change, and one status line that says what an accept or an undo did
+ * would change, how many of its lessons need a decision and, for those that
+ * had cover, "Choose what each class did", and one status line that says what an accept or an undo did
  * and takes the focus, since the button that did it is gone by then. If a
  * plan's status cannot be loaded, the line says so instead of showing nothing.
  */
@@ -208,14 +309,17 @@ export function PlanArea({
           className={failed && !announce.text ? "text-danger" : ""}
         />
       </div>
-      {stale.map((p) => (
-        <OutOfDate
-          key={p.course.id}
-          course={p.course}
-          withoutSlot={p.status?.withoutSlot.length ?? 0}
-          onAccepted={accepted}
-        />
-      ))}
+      {stale.map((p) =>
+        p.status ? (
+          <OutOfDate
+            key={p.course.id}
+            course={p.course}
+            status={p.status}
+            onAccepted={accepted}
+            onDone={(text) => announce.say(text)}
+          />
+        ) : null,
+      )}
     </div>
   );
 }

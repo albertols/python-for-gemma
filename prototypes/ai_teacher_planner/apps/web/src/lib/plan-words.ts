@@ -70,3 +70,6 @@ export function todayAssessmentWords(a: {
     whole: `${a.title} (assessment, whole lesson)${source}`,
   };
 }
+
+/** M3: a lesson whose slot was hit after the plan was accepted, waiting for her choice. */
+export const NEEDS_DECISION = "Needs a decision";

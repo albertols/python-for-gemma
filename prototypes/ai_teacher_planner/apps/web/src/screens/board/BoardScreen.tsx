@@ -12,7 +12,7 @@ import {
   useLessonNoteSummary,
   useTimetable,
 } from "../../api/queries.ts";
-import { PlanArea } from "../../components/PlanNotices.tsx";
+import { PlanArea, useStrandedSlots } from "../../components/PlanNotices.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import {
   EmptyState,
@@ -109,6 +109,7 @@ export function BoardScreen() {
   const slots = useBoardSlots(range?.from ?? null, range?.to ?? null);
   const placements = useBoardPlacements(range?.from ?? null, range?.to ?? null);
   const clips = useLessonNoteSummary();
+  const stranded = useStrandedSlots();
   const plan = useMemo(() => {
     if (!placements.data) return null;
     const counts = new Map(
@@ -118,12 +119,16 @@ export function BoardScreen() {
     );
     return {
       cards: withClips(
-        cardsFor(placements.data.placements, placements.data.assessments),
+        cardsFor(
+          placements.data.placements,
+          placements.data.assessments,
+          stranded,
+        ),
         counts,
       ),
       declared: declaredFor(placements.data.declared),
     };
-  }, [placements.data, clips.data]);
+  }, [placements.data, clips.data, stranded]);
 
   const failed = [config, fortnights, timetable, days, slots, events].find(
     (q) => q.isError,

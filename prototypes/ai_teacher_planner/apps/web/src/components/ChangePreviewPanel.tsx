@@ -1,0 +1,277 @@
+import type { AffectedLesson, CorrectionEntry } from "@planner/domain";
+import { useId } from "react";
+import { ApiError } from "../api/client.ts";
+import {
+  type ApplyChangeResult,
+  type ChangeBody,
+  type ChangePreviewData,
+  useApplyChange,
+  useChangePreview,
+  useSchemes,
+} from "../api/queries.ts";
+import { fullDay } from "../lib/dates.ts";
+import { type LessonNames, namesFrom, ProposalDiff } from "./ProposalDiff.tsx";
+import { Button } from "./ui/button.tsx";
+
+export const STALE_CHANGE =
+  "A plan changed while this was open. Nothing was stored.";
+
+/** The planner's own words for a refusal, or that it could not be reached. */
+function messageOf(error: unknown): string {
+  if (error instanceof ApiError)
+    return [error.message, ...error.issues].join(" ");
+  return "The planner could not be reached.";
+}
+
+/**
+ * A change from preview to store: the preview of `change` (null while she is
+ * still filling it in), and `store`, which sends exactly what she saw. "apply"
+ * accepts every proposal of the preview, "record-only" none. A refusal because
+ * a plan changed meanwhile is `stale`; `recompute` asks for the new preview.
+ * `stored` is the change as it is stored when it differs from the previewed
+ * one only in words that change no plan (a disruption's reason, left out of
+ * the preview so typing it does not re-plan).
+ */
+export function useChangeFlow(
+  change: ChangeBody | null,
+  onStored: (mode: "apply" | "record-only", result: ApplyChangeResult) => void,
+  stored: ChangeBody | null = change,
+) {
+  const preview = useChangePreview(change);
+  const apply = useApplyChange();
+  const stale =
+    apply.error instanceof ApiError && apply.error.code === "stale-proposal";
+  const failure = preview.error ?? (stale ? null : apply.error);
+  return {
+    /** The preview for the change as it stands, once it has come back. */
+    preview:
+      change !== null && !preview.isPlaceholderData ? preview.data : undefined,
+    /** The last preview, kept on screen while a newer one is on its way. */
+    shown: change !== null ? preview.data : undefined,
+    busy: preview.isFetching || preview.isPlaceholderData,
+    saving: apply.isPending,
+    stale,
+    error: failure ? messageOf(failure) : null,
+    reset: () => apply.reset(),
+    recompute: () => {
+      apply.reset();
+      void preview.refetch();
+    },
+    store(mode: "apply" | "record-only") {
+      const data = preview.data;
+      if (stored === null || !data || preview.isPlaceholderData) return;
+      apply.mutate(
+        {
+          change: stored,
+          mode,
+          accept:
+            mode === "apply"
+              ? data.proposals.map((p) => ({
+                  planId: p.planId,
+                  baseRevisionId: p.baseRevisionId,
+                  candidateKey: p.candidateKey,
+                }))
+              : [],
+        },
+        { onSuccess: (result) => onStored(mode, result) },
+      );
+    },
+  };
+}
+
+/** "Thursday 26 November, period 3". */
+function whenOf(slotKey: string): string {
+  const [, date = "", period = ""] = slotKey.split("|");
+  return `${fullDay(date)}, period ${period}`;
+}
+
+/** One lesson the change hits, with its topic: "13 3, Thursday 26 November, period 3: Markets". */
+export function hitSentence(a: AffectedLesson): string {
+  const what =
+    a.kind === "draft"
+      ? `${a.itemTitle} (a drafted assessment: it moves to another lesson)`
+      : a.itemTitle;
+  return `${a.groupId}, ${whenOf(a.slotKey)}: ${what}`;
+}
+
+const OUTCOME_WORDS: Record<CorrectionEntry["outcome"], string> = {
+  cover: "logged as cover",
+  skipped: "logged as not taught",
+  assumed: "assumed taught again",
+};
+
+/** A past lesson the change corrects in the log: "13 3, Tuesday 17 November, period 5: logged as cover". */
+function correctionSentence(c: CorrectionEntry): string {
+  return `${c.groupId}, ${whenOf(c.slotKey)}: ${OUTCOME_WORDS[c.outcome]}`;
+}
+
+/**
+ * What a change would do, before anything is stored, and the three ways out:
+ * "Record and apply" (the fact or decision, and every proposal shown here),
+ * "Record, decide later" (the fact or decision only: the lessons it hits wait,
+ * marked "Needs a decision") and "Cancel" (nothing). It shows, in this order,
+ * the lessons hit with their topics, the teacher-led lessons lost per group,
+ * past lessons it corrects in the log, and one diff per plan it changes.
+ * Used by "A lesson was lost" and by every later screen that previews a
+ * change (calendar events, catch-up options).
+ */
+export function ChangePreviewPanel({
+  preview,
+  onApply,
+  onRecordOnly,
+  onCancel,
+  titleOf = (planId) => planId,
+  busy = false,
+  saving = false,
+  disabled = false,
+  stale = false,
+  error = null,
+  onRecompute,
+}: {
+  preview: ChangePreviewData;
+  onApply: () => void;
+  onRecordOnly: () => void;
+  onCancel: () => void;
+  /** The plan's name, from its course. */
+  titleOf?: (planId: string) => string;
+  /** A newer preview is on its way: what is shown may not be what would be stored. */
+  busy?: boolean;
+  /** The store is on its way: the panel stays until the planner answers, so its result is never lost. */
+  saving?: boolean;
+  /** The change cannot be stored as it stands (nothing chosen yet, nothing hit). */
+  disabled?: boolean;
+  /** The store was refused: a plan changed after this preview. */
+  stale?: boolean;
+  /** Why the store was refused, other than staleness. */
+  error?: string | null;
+  onRecompute?: () => void;
+}) {
+  const ids = useId();
+  const planIds = preview.proposals.map((p) => p.planId);
+  const schemes = useSchemes(planIds);
+  const names = new Map<string, LessonNames>(
+    planIds.map((id, i) => {
+      const data = schemes[i]?.data;
+      return [id, namesFrom(data?.items ?? [], data?.overrides ?? [])];
+    }),
+  );
+  const lost = Object.entries(preview.teacherLedLost).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const off = busy || saving;
+  return (
+    <section aria-labelledby={`${ids}-title`} className="space-y-4">
+      <h3 id={`${ids}-title`} className="text-lg font-semibold">
+        What it would change
+      </h3>
+      <p className="text-muted-foreground">
+        Nothing is stored until you choose.
+      </p>
+
+      <section aria-label="Lessons hit">
+        <h4 className="font-semibold">Lessons hit</h4>
+        {preview.affected.length === 0 ? (
+          <p>No lesson in your plans is hit.</p>
+        ) : (
+          <ul className="list-disc pl-5">
+            {preview.affected.map((a) => (
+              <li key={`${a.slotKey}-${a.lessonId}`}>{hitSentence(a)}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {lost.length > 0 ? (
+        <section aria-label="Teacher-led lessons lost">
+          <h4 className="font-semibold">Teacher-led lessons lost</h4>
+          <ul className="list-disc pl-5">
+            {lost.map(([groupId, n]) => (
+              <li key={groupId}>{`${groupId}: ${n}`}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {preview.corrections > 0 ? (
+        <section aria-label="Past lessons corrected">
+          <p className="font-medium">
+            {`It also corrects ${preview.corrections === 1 ? "1 past lesson" : `${preview.corrections} past lessons`} in the lesson log.`}
+          </p>
+          {preview.logChanges.length > 0 ? (
+            <ul className="list-disc pl-5">
+              {preview.logChanges.map((c) => (
+                <li key={`${c.slotKey}-${c.lessonId}`}>
+                  {correctionSentence(c)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+
+      {preview.proposals.length === 0 ? (
+        <p>No plan changes.</p>
+      ) : (
+        preview.proposals.map((p) => (
+          <section
+            key={p.planId}
+            aria-label={`Changes to ${titleOf(p.planId)}`}
+            className="rounded-md border border-border p-3"
+          >
+            <h4 className="mb-2 font-semibold">
+              Changes to {titleOf(p.planId)}
+            </h4>
+            <ProposalDiff
+              proposal={p}
+              names={names.get(p.planId) ?? namesFrom([], [])}
+            />
+          </section>
+        ))
+      )}
+
+      {stale ? (
+        <div className="rounded-md border-l-4 border-danger bg-muted p-3">
+          <p role="alert" className="font-medium">
+            {STALE_CHANGE}
+          </p>
+          {onRecompute ? (
+            <Button
+              type="button"
+              className="mt-2"
+              disabled={off}
+              onClick={onRecompute}
+            >
+              Show the new preview
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="font-medium text-danger">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <Button
+          type="button"
+          variant="primary"
+          disabled={off || disabled || stale}
+          onClick={onApply}
+        >
+          Record and apply
+        </Button>
+        <Button
+          type="button"
+          disabled={off || disabled || stale}
+          onClick={onRecordOnly}
+        >
+          Record, decide later
+        </Button>
+        <Button type="button" disabled={saving} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </section>
+  );
+}

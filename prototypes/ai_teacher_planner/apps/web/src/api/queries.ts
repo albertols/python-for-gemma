@@ -7,6 +7,7 @@ import {
   type SowItem,
 } from "@planner/domain";
 import {
+  keepPreviousData,
   QueryClient,
   useMutation,
   useQueries,
@@ -721,17 +722,23 @@ export type ImportPreview = InferResponseType<
   200
 >;
 
+const schemeQuery = (courseId: string) => ({
+  queryKey: ["scheme", courseId],
+  queryFn: () =>
+    call<RawSchemeData>(() =>
+      api.api.scheme[":courseId"].$get({ param: { courseId } }),
+    ).then(
+      (data): SchemeData => ({ ...data, items: data.items.map(exactItem) }),
+    ),
+});
+
 export function useScheme(courseId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["scheme", courseId],
-    enabled,
-    queryFn: () =>
-      call<RawSchemeData>(() =>
-        api.api.scheme[":courseId"].$get({ param: { courseId } }),
-      ).then(
-        (data): SchemeData => ({ ...data, items: data.items.map(exactItem) }),
-      ),
-  });
+  return useQuery({ ...schemeQuery(courseId), enabled });
+}
+
+/** The schemes of several courses at once: a change's preview names the lessons of every plan it touches. */
+export function useSchemes(courseIds: readonly string[]) {
+  return useQueries({ queries: courseIds.map((id) => schemeQuery(id)) });
 }
 
 /** What the engine is given to plan the course today. The scheme screen works its totals from this. */
@@ -979,6 +986,67 @@ export function useUndoPlan(courseId: string) {
         api.api.plans[":courseId"].undo.$post({ param: { courseId } }),
       ),
     onSuccess: () => invalidatePlan(qc, courseId),
+  });
+}
+
+// ---- M3: a change she previews, then records and applies or decides later ----
+
+export type ChangeBody = InferRequestType<
+  typeof api.api.changes.preview.$post
+>["json"];
+/**
+ * The preview as the API sends it. Its proposals are the engine's `Proposal`
+ * with the candidate's key, as for a plan's own proposal (`PlanProposal`): the
+ * JSON type of an optional field would say `| undefined`, which the engine's
+ * types do not allow.
+ */
+export type ChangePreviewData = Omit<
+  InferResponseType<typeof api.api.changes.preview.$post, 200>,
+  "proposals"
+> & { proposals: PlanProposal[] };
+export type ApplyChangeBody = InferRequestType<
+  typeof api.api.changes.apply.$post
+>["json"];
+export type ApplyChangeResult = InferResponseType<
+  typeof api.api.changes.apply.$post,
+  200
+>;
+
+/**
+ * What a change would do to every plan. Nothing is stored. While a new answer
+ * is on its way the last one stays on screen (`isPlaceholderData`), so the
+ * preview does not flash as she chooses.
+ */
+export function useChangePreview(change: ChangeBody | null) {
+  return useQuery({
+    queryKey: ["change-preview", change],
+    enabled: change !== null,
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      call<ChangePreviewData>(() =>
+        api.api.changes.preview.$post({ json: change as ChangeBody }),
+      ),
+  });
+}
+
+/**
+ * Stores the change: "apply" accepts the proposals she saw, "record-only"
+ * stores the fact or decision and accepts nothing. Refused with 409
+ * stale-proposal, storing nothing, when a plan changed after the preview.
+ * Either way the lessons, the plans and every screen built on them are
+ * fetched again.
+ */
+export function useApplyChange() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (json: ApplyChangeBody) =>
+      call<ApplyChangeResult>(() => api.api.changes.apply.$post({ json })),
+    onSuccess: () => {
+      invalidateLessons(qc);
+      void qc.removeQueries({ queryKey: ["change-preview"] });
+      void qc.invalidateQueries({ queryKey: ["courses"] });
+      void qc.invalidateQueries({ queryKey: ["plan-inputs"] });
+    },
   });
 }
 

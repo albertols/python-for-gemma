@@ -2,6 +2,7 @@ import { weekdayOf } from "@planner/domain";
 import { useId } from "react";
 import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
 import { fullDay } from "../../lib/dates.ts";
+import { NEEDS_DECISION } from "../../lib/plan-words.ts";
 import { groupColour } from "../../theme/group-colours.ts";
 import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
@@ -109,6 +110,16 @@ export function SlotCell({
               {declaredBand(declared)}
             </span>
           </span>
+        ) : null}
+        {card?.stranded ? (
+          // the words are in the description; drawn, they carry the meaning without colour
+          <strong
+            aria-hidden="true"
+            data-stranded
+            className="mt-0.5 block rounded-sm border border-current px-1 text-xs font-semibold"
+          >
+            {NEEDS_DECISION}
+          </strong>
         ) : null}
         {slot.status === "open" ? null : (
           <span aria-hidden="true" className="block text-xs italic">

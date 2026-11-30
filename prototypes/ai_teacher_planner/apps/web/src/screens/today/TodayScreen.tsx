@@ -14,7 +14,7 @@ import {
 } from "../../api/queries.ts";
 import { GroupBadge } from "../../components/GroupBadge.tsx";
 import { LessonNotes } from "../../components/LessonNotes.tsx";
-import { PlanArea } from "../../components/PlanNotices.tsx";
+import { PlanArea, useStrandedSlots } from "../../components/PlanNotices.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import {
   EmptyState,
@@ -22,7 +22,11 @@ import {
   Loading,
 } from "../../components/ui/states.tsx";
 import { fullDayWithYear } from "../../lib/dates.ts";
-import { extraWhy, todayAssessmentWords } from "../../lib/plan-words.ts";
+import {
+  extraWhy,
+  NEEDS_DECISION,
+  todayAssessmentWords,
+} from "../../lib/plan-words.ts";
 import { possibleOf } from "../../lib/possible.ts";
 import { CancelLessonsDialog } from "./CancelLessonsDialog.tsx";
 import { CheckIn } from "./CheckIn.tsx";
@@ -149,6 +153,7 @@ function Lessons({ today }: { today: TodayData }) {
       i,
     ]),
   );
+  const stranded = useStrandedSlots();
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string) =>
     setOpened((now) => {
@@ -251,6 +256,11 @@ function Lessons({ today }: { today: TodayData }) {
                           {todayAssessmentWords(assessment).chip}
                         </span>
                       ) : null}
+                      {stranded.has(slot.key) ? (
+                        <strong className="ml-2 rounded-sm border border-current px-1 text-sm font-semibold">
+                          {NEEDS_DECISION}
+                        </strong>
+                      ) : null}
                       {slot.status === "cancelled" ? (
                         <span className="ml-2 text-sm text-muted-foreground">
                           not moved until you accept a new plan
@@ -297,7 +307,7 @@ function Lessons({ today }: { today: TodayData }) {
   );
 }
 
-/** The button that opens the cancel dialog, and the sentence that says what it did. */
+/** The button that opens "A lesson was lost", and the sentence that says what it stored. */
 function CancelLessons({ today }: { today: string }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
@@ -322,8 +332,8 @@ function CancelLessons({ today }: { today: string }) {
           setOpen(false);
           button.current?.focus();
         }}
-        onDone={(n) => {
-          setDone(`${n === 1 ? "1 lesson" : `${n} lessons`} cancelled.`);
+        onDone={(text) => {
+          setDone(text);
           setOpen(false);
           button.current?.focus();
         }}

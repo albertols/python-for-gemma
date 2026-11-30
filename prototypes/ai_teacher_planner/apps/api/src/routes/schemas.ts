@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import type { SkillId } from "@planner/ai";
 import {
+  CHANGE_LOG_NOTE,
   type CurriculumPack,
   isIsoDate,
   type ParityReport,
@@ -250,6 +251,40 @@ export const proposal = passThrough<Proposal & { candidateKey: string }>(
 export const curriculumPack = passThrough<CurriculumPack>(
   "A CurriculumPack (packages/domain pack.ts)",
 );
+
+// ---- M3: a change's preview ----
+
+/**
+ * POST /api/changes/preview: a ChangePreview (packages/domain reflow.ts), one
+ * proposal per plan the change re-plans, each with the key the apply sends back.
+ */
+export const changePreview = z.object({
+  proposals: z.array(proposal),
+  /** The head lessons on slots the change hits, past ones included, in slot order. */
+  affected: z.array(
+    z.object({
+      groupId: z.string(),
+      lessonId: z.string(),
+      slotKey: z.string(),
+      itemTitle: z.string(),
+      kind: z.enum(["lesson", "draft"]),
+    }),
+  ),
+  /** Teacher-led lessons lost per group; groups with no change are left out. */
+  teacherLedLost: z.record(z.string(), z.number().int()),
+  /** How many lesson log entries of past lessons it writes. */
+  corrections: z.number().int(),
+  logChanges: z.array(
+    z.object({
+      groupId: z.string(),
+      lessonId: z.string(),
+      slotKey: z.string(),
+      outcome: z.enum(["cover", "skipped", "assumed"]),
+      recordedOn: isoDate,
+      note: z.literal(CHANGE_LOG_NOTE),
+    }),
+  ),
+});
 
 // ---- M3: parity ----
 

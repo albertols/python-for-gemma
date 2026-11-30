@@ -470,6 +470,27 @@ test("the OpenAPI document lists every route above", async () => {
   );
 });
 
+test("the OpenAPI document spells out a change preview, so the web gets its type", async () => {
+  const doc = (await get(await buildTestApp(), "/openapi.json")).body;
+  const schema =
+    doc.paths["/api/changes/preview"].post.responses["200"].content[
+      "application/json"
+    ].schema;
+  const resolved = schema.$ref
+    ? doc.components.schemas[schema.$ref.split("/").at(-1)]
+    : schema;
+  expect(Object.keys(resolved.properties ?? {}).sort()).toEqual([
+    "affected",
+    "corrections",
+    "logChanges",
+    "proposals",
+    "teacherLedLost",
+  ]);
+  expect(
+    Object.keys(resolved.properties.affected.items.properties).sort(),
+  ).toEqual(["groupId", "itemTitle", "kind", "lessonId", "slotKey"]);
+});
+
 test("today on a labelled holiday has kind holiday, no lessons and the calendar's text", async () => {
   const app = await imported("2026-12-08");
   const today = await get(app, "/api/today");

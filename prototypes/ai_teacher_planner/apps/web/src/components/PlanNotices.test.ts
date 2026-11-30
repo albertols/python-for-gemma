@@ -1,0 +1,35 @@
+import type { Placement } from "@planner/domain";
+import { expect, test } from "vitest";
+import { strandedSentence, strandedSlotsOf } from "./PlanNotices.tsx";
+
+const stranded = (groupId: string, slotKey: string | null): Placement => ({
+  groupId,
+  lessonId: "ch3#3",
+  slotKey,
+  state: "planned",
+  pinned: false,
+  mergedInto: null,
+  viaCover: false,
+});
+
+test("the banner counts the lessons that need a decision", () => {
+  expect(strandedSentence(1)).toBe("1 lesson is marked Needs a decision.");
+  expect(strandedSentence(5)).toBe("5 lessons are marked Needs a decision.");
+});
+
+test("the slots of every plan's stranded lessons, once each", () => {
+  expect(
+    [
+      ...strandedSlotsOf([
+        { stranded: [stranded("13 3", "13 3|2026-11-24|5")] },
+        undefined,
+        {
+          stranded: [
+            stranded("13 5", "13 5|2026-11-24|2"),
+            stranded("13 5", null),
+          ],
+        },
+      ]),
+    ].sort(),
+  ).toEqual(["13 3|2026-11-24|5", "13 5|2026-11-24|2"]);
+});
