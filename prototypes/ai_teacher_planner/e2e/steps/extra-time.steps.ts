@@ -131,3 +131,29 @@ Then(
     expect(above).toBe(true);
   },
 );
+
+When(
+  "I change the priority of {string} to {int} with the keyboard",
+  async ({ page }, title: string, priority: number) => {
+    const select = card(page).getByLabel(`Priority for ${title}`, {
+      exact: true,
+    });
+    await expect(select).toBeVisible();
+    await select.focus();
+    // type-ahead picks the option that starts with the digit, with no pop-up to open
+    await page.keyboard.type(String(priority));
+    await expect(select).toHaveValue(String(priority));
+  },
+);
+
+Then(
+  "the priority of {string} is still focused and the card says {string}",
+  async ({ page }, title: string, words: string) => {
+    await expect(
+      card(page).getByRole("status").filter({ hasText: words }),
+    ).toBeVisible();
+    await expect(
+      card(page).getByLabel(`Priority for ${title}`, { exact: true }),
+    ).toBeFocused();
+  },
+);

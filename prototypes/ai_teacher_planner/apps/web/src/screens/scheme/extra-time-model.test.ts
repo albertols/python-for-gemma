@@ -169,5 +169,5 @@ test("the chapters she can still add: teaching, core, not listed, in scheme orde
 
 test("the sentence that tells the totals apart from the plan", () =>
   expect(EXTRA_NOT_IN_TOTALS).toBe(
-    'The totals above leave out extra lessons, which take spare lessons. An extra that runs late is named in the proposal, not shown above as "do not fit".',
+    "Extra lessons come out of your spare lessons, so the totals above do not count them. If an extra lesson would run late, the proposal tells you; it is not shown above as 'do not fit'.",
   ));

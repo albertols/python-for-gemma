@@ -54,7 +54,7 @@ export const NO_POSITIONS = "Say where each group is to see the spread.";
  * late is counted in the proposal's overflow but never in a group's "do not fit".
  */
 export const EXTRA_NOT_IN_TOTALS =
-  'The totals above leave out extra lessons, which take spare lessons. An extra that runs late is named in the proposal, not shown above as "do not fit".';
+  "Extra lessons come out of your spare lessons, so the totals above do not count them. If an extra lesson would run late, the proposal tells you; it is not shown above as 'do not fit'.";
 
 const lessons = (n: number) =>
   n === 1 ? "1 extra lesson" : `${n} extra lessons`;

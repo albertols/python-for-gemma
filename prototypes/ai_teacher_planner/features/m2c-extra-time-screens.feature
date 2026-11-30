@@ -28,3 +28,10 @@ Feature: Extra time on screen
     When I open the scheme of work
     And I press "Draft again" on the "Needs more time" card
     Then the new draft is shown above the locked list, which still reads "Locked on"
+
+  Scenario: I change a row with the keyboard and stay where I was
+    Given the course has an accepted plan and no extra-time list
+    When I open the scheme of work
+    And I press "Draft the list" on the "Needs more time" card
+    And I change the priority of "Markets" to 2 with the keyboard
+    Then the priority of "Markets" is still focused and the card says "The draft is saved."

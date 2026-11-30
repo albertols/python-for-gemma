@@ -133,7 +133,15 @@ function DraftRows({
   timeZone: string;
 }) {
   const save = useSaveExtraDraft(courseId);
-  const send = (next: ExtraTimeRowView[]) => save.mutate(next.map(toInput));
+  const base = useId();
+  const [saved, setSaved] = useState(false);
+  // The controls are never disabled: a disabled select would drop the keyboard focus it
+  // has just used. A change that arrives while a save is running is ignored instead.
+  const send = (next: ExtraTimeRowView[]) => {
+    if (save.isPending) return;
+    setSaved(false);
+    save.mutate(next.map(toInput), { onSuccess: () => setSaved(true) });
+  };
   const change = (itemId: string, patch: Partial<ExtraDraftRow>) =>
     send(rows.map((r) => (r.itemId === itemId ? { ...r, ...patch } : r)));
   return (
@@ -154,13 +162,13 @@ function DraftRows({
                 <strong>{rowLine(r)}</strong>
               </div>
               <div className="mt-2 flex flex-wrap items-end gap-3">
-                <label className="flex flex-col text-sm">
-                  <span>
+                <div className="flex flex-col text-sm">
+                  <label htmlFor={`${base}-${r.itemId}-priority`}>
                     Priority<span className="sr-only"> for {r.title}</span>
-                  </span>
+                  </label>
                   <select
+                    id={`${base}-${r.itemId}-priority`}
                     value={r.priority}
-                    disabled={save.isPending}
                     className={FIELD}
                     onChange={(e) =>
                       change(r.itemId, {
@@ -174,14 +182,14 @@ function DraftRows({
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="flex flex-col text-sm">
-                  <span>
+                </div>
+                <div className="flex flex-col text-sm">
+                  <label htmlFor={`${base}-${r.itemId}-cap`}>
                     Extra lessons<span className="sr-only"> for {r.title}</span>
-                  </span>
+                  </label>
                   <select
+                    id={`${base}-${r.itemId}-cap`}
                     value={r.cap}
-                    disabled={save.isPending}
                     className={FIELD}
                     onChange={(e) =>
                       change(r.itemId, { cap: Number(e.target.value) as 1 | 2 })
@@ -190,10 +198,10 @@ function DraftRows({
                     <option value={1}>1</option>
                     <option value={2}>2</option>
                   </select>
-                </label>
+                </div>
                 <Button
                   type="button"
-                  disabled={save.isPending}
+                  aria-disabled={save.isPending}
                   onClick={() =>
                     send(rows.filter((x) => x.itemId !== r.itemId))
                   }
@@ -206,6 +214,7 @@ function DraftRows({
           ))}
         </ul>
       )}
+      <p role="status">{saved && !save.error ? "The draft is saved." : ""}</p>
       {save.error ? <SaveFailure error={save.error} /> : null}
     </div>
   );
