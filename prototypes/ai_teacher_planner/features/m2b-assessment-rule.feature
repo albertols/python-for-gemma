@@ -1,8 +1,8 @@
-@engine @e2e @e2e-later
+@engine @e2e
 Feature: Assessments drafted from my rule
 
   # M2b. The engine steps run in packages/domain (assessment-rule.steps.test.ts)
-  # on ruleWorld. Task 2b.9 writes the browser steps and removes @e2e-later.
+  # on ruleWorld. The browser steps are in e2e/steps/assessment-rule.steps.ts.
   # Every scenario has its own Given: each one starts from fresh data.
   Scenario: A report with no assessment of mine gets one in each group's own lesson
     Given my Year 13 reports and rule, and no assessment of mine between 23 February and 12 March

@@ -1,5 +1,5 @@
-// The browser steps of features/m2b-rule-screens.feature. Task 2b.8 and 2b.9 add the steps of the other two M2b features here.
-import { expect, type Page } from "@playwright/test";
+// The browser steps of features/m2b-rule-screens.feature and features/m2b-assessment-rule.feature (her-year is engine only).
+import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import { expectNoSeriousViolations } from "../support/axe.ts";
 import { Given, Then, When } from "../support/fixtures.ts";
 import {
@@ -22,21 +22,25 @@ Given(
   },
 );
 
+/** The seed's head holds no drafts: a proposal brings them in, and she accepts it. */
+async function acceptAProposal(request: APIRequestContext): Promise<void> {
+  const proposal = await request.post(`/api/plans/${COURSE}/proposals`);
+  expect(proposal.ok()).toBe(true);
+  const { baseRevisionId, candidateKey } = (await proposal.json()) as {
+    baseRevisionId: string | null;
+    candidateKey: string;
+  };
+  const accepted = await request.post(`/api/plans/${COURSE}/accept`, {
+    data: { baseRevisionId, candidateKey },
+  });
+  expect(accepted.ok()).toBe(true);
+}
+
 Given(
   "the course has an accepted plan and Year 13 report deadlines and I accepted the drafts",
   async ({ request }) => {
     await resetTo(request, "m2b-reports");
-    // the seed's head holds no drafts: a proposal brings them in, and she accepts it
-    const proposal = await request.post(`/api/plans/${COURSE}/proposals`);
-    expect(proposal.ok()).toBe(true);
-    const { baseRevisionId, candidateKey } = (await proposal.json()) as {
-      baseRevisionId: string | null;
-      candidateKey: string;
-    };
-    const accepted = await request.post(`/api/plans/${COURSE}/accept`, {
-      data: { baseRevisionId, candidateKey },
-    });
-    expect(accepted.ok()).toBe(true);
+    await acceptAProposal(request);
     expect(PINNED_TODAY).toBe("2026-11-20");
   },
 );
@@ -279,5 +283,113 @@ Then(
     await expect(spare).toHaveAccessibleDescription(
       `${button}, ${shows}, planned`,
     );
+  },
+);
+
+// ---- features/m2b-assessment-rule.feature ----
+
+Given(
+  "my Year 13 reports and rule, and no assessment of mine between 23 February and 12 March",
+  async ({ request }) => {
+    await resetTo(request, "m2b-reports");
+    await acceptAProposal(request);
+  },
+);
+
+When("the planner plans", async ({ page }) => {
+  await page.goto(`/scheme/${COURSE}`);
+  await expect(card(page)).toBeVisible();
+});
+
+Then(
+  "13 1, 13 3 and 13 5 each get {string} in their latest lesson 7 to 14 days before 12 March",
+  async ({ page }, title: string) => {
+    const lines = draftBox(page, title).last().getByRole("listitem");
+    await expect(lines).toHaveCount(3);
+    for (const [n, group] of ["13 1", "13 3", "13 5"].entries()) {
+      await expect(lines.nth(n)).toContainText(new RegExp(`^${group} · `));
+      const text = (await lines.nth(n).textContent()) ?? "";
+      const days = Number(
+        /(\d+) days? before Report 4 \(12 Mar\)/.exec(text)?.[1],
+      );
+      expect(days).toBeGreaterThanOrEqual(7);
+      expect(days).toBeLessThanOrEqual(14);
+    }
+  },
+);
+
+Then("13 3's says {string}", async ({ page }, said: string) => {
+  await expect(
+    drafted(page)
+      .getByRole("listitem")
+      .filter({ hasText: /^13 3 · / }),
+  ).toContainText(said);
+});
+
+When(
+  "I choose {string} for Report {int}",
+  async ({ page }, button: string, n: number) => {
+    await page.goto(`/scheme/${COURSE}`);
+    await drafted(page)
+      .getByRole("button", { name: new RegExp(`^${button} for Report ${n}:`) })
+      .click();
+  },
+);
+
+/** Accept a new proposal, then read the fortnight of 1 March on the board. */
+async function boardAfterPlanning(
+  page: Page,
+  request: APIRequestContext,
+): Promise<void> {
+  await acceptAProposal(request);
+  await page.goto("/board?w1=2027-03-01");
+  await expect(page.getByRole("table").first()).toBeVisible();
+}
+
+Then(
+  "nothing is drafted for Report {int} in any group",
+  async ({ page, request }, n: number) => {
+    await expect(
+      drafted(page).getByRole("heading", {
+        name: `Assessment for Report ${n}`,
+      }),
+    ).toHaveCount(0);
+    await boardAfterPlanning(page, request);
+    const cells = page.locator('td[data-kind="lesson"]');
+    await expect(
+      cells.filter({ hasText: `Assessment for Report ${n}` }),
+    ).toHaveCount(0);
+  },
+);
+
+When("I make the Report {int} draft mine", async ({ page }, n: number) => {
+  await page.goto(`/scheme/${COURSE}`);
+  await drafted(page)
+    .getByRole("button", { name: new RegExp(`^Make it mine for Report ${n}:`) })
+    .click();
+  await expect(
+    page
+      .getByRole("table", { name: "Scheme of work" })
+      .getByRole("row", { name: /^Assessment for Report 4\b/ }),
+  ).toBeVisible();
+});
+
+Then(
+  "my assessment for Report {int} is in the same three lessons and nothing is drafted beside it",
+  async ({ page, request }, n: number) => {
+    const title = `Assessment for Report ${n}`;
+    await expect(
+      drafted(page).getByRole("heading", { name: title }),
+    ).toHaveCount(0);
+    await boardAfterPlanning(page, request);
+    const mine = page
+      .locator('td[data-kind="lesson"]')
+      .filter({ hasText: title });
+    await expect(mine).toHaveCount(3);
+    await expect(
+      page.locator('td[data-kind="lesson"]').filter({
+        hasText: "Assessment (from your rule)",
+      }),
+    ).toHaveCount(0);
   },
 );
