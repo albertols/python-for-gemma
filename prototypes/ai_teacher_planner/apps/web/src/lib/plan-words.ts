@@ -33,3 +33,30 @@ export const PURPOSE_LABEL: Record<NonNullable<FlexEdit["purpose"]>, string> = {
   "independent-study": "Independent study",
   revision: "Revision and exam practice",
 };
+
+/** The second line of a drafted assessment's card, and its label on Today. */
+export const DRAFT_LABEL = "Assessment (from your rule)";
+
+/** The disclosure on a draft's card: why the planner put it there. */
+export const WHY_HERE = "Why is this here?";
+
+/** The two answers to a draft: keep it as her own, or leave it out for this report. */
+export const MAKE_IT_MINE = "Make it mine";
+export const NOT_THIS_TIME = "Not this time";
+
+/** What a drafted assessment's check-in row can say, and the question it asks. */
+export const SAT_AS_PLANNED = "Sat as planned";
+export const NOT_SAT = "Not sat";
+
+/** Today's words for an assessment in a lesson's place: its title, and where it came from. */
+export function todayAssessmentWords(a: {
+  title: string;
+  slotUse: "whole" | "in-lesson";
+  fromRule: boolean;
+}): { chip: string; whole: string } {
+  const source = a.fromRule ? ` · ${DRAFT_LABEL}` : "";
+  return {
+    chip: `with ${a.title}${source}`,
+    whole: `${a.title} (assessment, whole lesson)${source}`,
+  };
+}

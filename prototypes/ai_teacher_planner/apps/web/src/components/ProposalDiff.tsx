@@ -126,6 +126,9 @@ export function conflictSentence(c: Conflict, names: LessonNames): string {
     case "hl-prerequisite":
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} needs "${names.item(c.prerequisiteItemId)}" first, which ${c.finishesOn ? `finishes on ${longDate(c.finishesOn)}` : "is not planned yet"}.`;
     case "draft-no-lesson":
+      // her own item linked to a report: the report may be past or undated, so no period is named
+      if (!c.itemId.startsWith("draft:"))
+        return `${c.groupId}: no lesson to put "${names.item(c.itemId)}" in for ${shortReportName(reportNameOf(c.reportKey))}, so it is not placed.`;
       return `${c.groupId}: no lesson in ${shortReportName(reportNameOf(c.reportKey))}'s period for its assessment, so nothing is drafted.`;
     case "report-gone":
       return `${c.groupId}: "${names.item(c.itemId)}" is linked to ${reportNameOf(c.reportKey)}, which the calendar no longer has. Give it a date or link it again.`;
@@ -209,8 +212,43 @@ export function changesByGroup(diff: PlanDiff): {
   };
 }
 
+/** "Chapter 33 to Chapter 36 (4 topics)": the covers of a draft, as the scheme screen says them. */
+function coversWords(ids: readonly string[], names: LessonNames): string {
+  const titles = ids.map((id) => names.item(id));
+  if (titles.length === 0) return "nothing yet";
+  if (titles.length === 1) return titles[0] as string;
+  if (titles.length === 2) return `${titles[0]} and ${titles[1]}`;
+  return `${titles[0]} to ${titles.at(-1)} (${titles.length} topics)`;
+}
+
+/** A draft's change in a line: "Assessment for Report 4: new, Friday 5 March, period 6: 7 days before Report 4 (12 Mar)". */
+function draftSentence(
+  e: PlanDiffEntry & { draft: NonNullable<PlanDiffEntry["draft"]> },
+  names: LessonNames,
+): string {
+  const { title, reason, replacedBy, covers } = e.draft;
+  const cause = e.slotGone
+    ? "its lesson slot no longer exists"
+    : e.hitByDisruption
+      ? "its lesson was cancelled"
+      : null;
+  if (replacedBy !== null) return `${title}: now yours`;
+  if (covers) return `${title}: now covers ${coversWords(covers.after, names)}`;
+  switch (e.change) {
+    case "added":
+      return `${title}: new, ${whenOf(e.to)}: ${reason}`;
+    case "removed":
+      return cause
+        ? `${title}: ${cause}, so it is no longer drafted`
+        : `${title}: no longer drafted`;
+    default:
+      return `${title}: ${cause ? `${cause}, so it ` : ""}moved, ${whenOf(e.from)} → ${whenOf(e.to)}`;
+  }
+}
+
 /** One change with its old and new date: "Markets 3 of 4: Monday 23 November, period 5 → Wednesday 25 November, period 2". */
 export function changeSentence(e: PlanDiffEntry, names: LessonNames): string {
+  if (e.draft) return draftSentence({ ...e, draft: e.draft }, names);
   const hit = e.slotGone
     ? "its lesson slot no longer exists. "
     : e.hitByDisruption

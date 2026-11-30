@@ -1,9 +1,11 @@
 import type { LessonLogEntry } from "@planner/domain";
 import { fullDay } from "../../lib/dates.ts";
-import { STATE_LABEL } from "../../lib/plan-words.ts";
+import { NOT_SAT, SAT_AS_PLANNED, STATE_LABEL } from "../../lib/plan-words.ts";
 
 /** One lesson waiting for her answer (a row of GET /api/checkin). */
 export interface WaitingLesson {
+  /** A drafted assessment is answered "sat as planned" or "not sat" only. */
+  kind: "lesson" | "draft";
   courseId: string;
   groupId: string;
   lessonId: string;
@@ -35,6 +37,25 @@ export const OTHER_OUTCOMES: readonly {
   { value: "skipped", label: STATE_LABEL.skipped },
   { value: "homework", label: STATE_LABEL.homework },
 ];
+
+/**
+ * The answers a drafted assessment takes: it was sat, or it was not. The planner
+ * refuses any other ("An assessment is sat or not sat."). A lesson has none of these
+ * as a row of its own: it is confirmed with its week or answered "Not as planned".
+ */
+export function answersFor(
+  l: WaitingLesson,
+): { value: "taught" | "skipped"; label: string }[] | null {
+  if (l.kind !== "draft") return null;
+  return [
+    { value: "taught", label: SAT_AS_PLANNED },
+    { value: "skipped", label: NOT_SAT },
+  ];
+}
+
+/** "Assessment for Report 4: sat as planned?" */
+export const draftQuestion = (l: WaitingLesson): string =>
+  `${l.title}: ${SAT_AS_PLANNED.toLowerCase()}?`;
 
 /** The oldest weeks, and how many are left out (the weeks arrive oldest first). */
 export function weeksToShow(weeks: readonly WaitingWeek[]): {
@@ -84,7 +105,15 @@ export function answerSentence(
   outcome: LessonLogEntry["outcome"],
   outOfDate: boolean,
 ): string {
-  const said = `${lesson.groupId}, ${lessonLabel(lesson)}: saved as ${outcome === "homework" ? "set as homework" : outcome}.`;
+  const words =
+    lesson.kind === "draft"
+      ? outcome === "taught"
+        ? SAT_AS_PLANNED.toLowerCase()
+        : NOT_SAT.toLowerCase()
+      : outcome === "homework"
+        ? "set as homework"
+        : outcome;
+  const said = `${lesson.groupId}, ${lessonLabel(lesson)}: saved as ${words}.`;
   return outOfDate
     ? `${said} The plan is now out of date: the notice above offers See what changes.`
     : said;

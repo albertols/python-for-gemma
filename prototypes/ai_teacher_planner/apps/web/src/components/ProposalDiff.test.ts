@@ -419,6 +419,143 @@ test("a change gives the old and the new date", () => {
   );
 });
 
+const R4 = "13/A level/Report 4: Long";
+const draftEntry = (
+  over: Partial<PlanDiffEntry>,
+  draft: NonNullable<PlanDiffEntry["draft"]> = {
+    title: "Assessment for Report 4",
+    reason: "7 days before Report 4 (12 Mar)",
+    replacedBy: null,
+  },
+): PlanDiffEntry =>
+  entry({
+    groupId: "13 1",
+    lessonId: draftId("ial-business-u4", R4),
+    draft,
+    ...over,
+  });
+
+test("a draft in the proposal: new, moved, no longer drafted, now yours", () => {
+  expect(
+    changeSentence(
+      draftEntry({
+        change: "added",
+        from: null,
+        fromState: null,
+        to: "13 1|2027-03-05|6",
+      }),
+      names,
+    ),
+  ).toBe(
+    "Assessment for Report 4: new, Friday 5 March, period 6: 7 days before Report 4 (12 Mar)",
+  );
+  expect(
+    changeSentence(
+      draftEntry({ from: "13 1|2027-03-03|2", to: "13 1|2027-03-05|6" }),
+      names,
+    ),
+  ).toBe(
+    "Assessment for Report 4: moved, Wednesday 3 March, period 2 → Friday 5 March, period 6",
+  );
+  expect(
+    changeSentence(
+      draftEntry({ change: "removed", from: "13 1|2027-03-05|6", to: null }),
+      names,
+    ),
+  ).toBe("Assessment for Report 4: no longer drafted");
+  expect(
+    changeSentence(
+      draftEntry(
+        { change: "state", from: "13 1|2027-03-05|6", to: "13 1|2027-03-05|6" },
+        {
+          title: "Assessment for Report 4",
+          reason: "7 days before Report 4 (12 Mar)",
+          replacedBy: "a4",
+        },
+      ),
+      names,
+    ),
+  ).toBe("Assessment for Report 4: now yours");
+});
+
+test("a draft that was in the lost slot says so, and still names the draft", () => {
+  expect(
+    changeSentence(
+      draftEntry({
+        from: "13 1|2027-03-03|2",
+        to: "13 1|2027-03-05|6",
+        hitByDisruption: true,
+      }),
+      names,
+    ),
+  ).toBe(
+    "Assessment for Report 4: its lesson was cancelled, so it moved, Wednesday 3 March, period 2 → Friday 5 March, period 6",
+  );
+});
+
+test("a draft whose covers changed is a line of its own, in the scheme's words", () => {
+  const scheme2 = namesFrom(
+    [
+      ...scheme,
+      ...["c33", "c34", "c35", "c36"].map((id, n) => ({
+        ...(scheme[0] as (typeof scheme)[number]),
+        id,
+        title: `Chapter ${33 + n}`,
+      })),
+    ],
+    [],
+  );
+  const covers = (after: string[]) =>
+    draftEntry(
+      {
+        change: "covers",
+        from: "13 1|2027-03-05|6",
+        to: "13 1|2027-03-05|6",
+      },
+      {
+        title: "Assessment for Report 4",
+        reason: "7 days before Report 4 (12 Mar)",
+        replacedBy: null,
+        covers: { before: ["c33", "c34"], after },
+      },
+    );
+  expect(changeSentence(covers(["c33", "c34", "c35", "c36"]), scheme2)).toBe(
+    "Assessment for Report 4: now covers Chapter 33 to Chapter 36 (4 topics)",
+  );
+  expect(changeSentence(covers(["c36"]), scheme2)).toBe(
+    "Assessment for Report 4: now covers Chapter 36",
+  );
+  expect(changeSentence(covers([]), scheme2)).toBe(
+    "Assessment for Report 4: now covers nothing yet",
+  );
+});
+
+test("her own item linked to a report that has no lesson gets its own sentence, with no period in it", () => {
+  const linked = namesFrom(
+    [
+      {
+        ...undated,
+        id: "a4",
+        title: "Assessment for Report 4",
+        assessment: undated.assessment && {
+          ...undated.assessment,
+          date: null,
+          forReport: R4,
+        },
+      },
+    ],
+    [],
+  );
+  const sentence = conflictSentence(
+    { kind: "draft-no-lesson", groupId: "13 1", reportKey: R4, itemId: "a4" },
+    linked,
+  );
+  expect(sentence).toBe(
+    '13 1: no lesson to put "Assessment for Report 4" in for Report 4, so it is not placed.',
+  );
+  expect(sentence).not.toContain("period");
+});
+
 function noChanges(): Proposal {
   return {
     planId: "ial-business-u4",

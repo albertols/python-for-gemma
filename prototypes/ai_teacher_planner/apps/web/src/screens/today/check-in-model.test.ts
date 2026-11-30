@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import {
   answerSentence,
+  answersFor,
   confirmSentence,
+  draftQuestion,
   groupsOf,
   lessonLabel,
   MAX_WEEKS,
@@ -17,6 +19,7 @@ const lesson = (
   date: string,
   title = "Demand",
 ): WaitingLesson => ({
+  kind: "lesson",
   index: Number(lessonId.split("#")[1]),
   of: 3,
   courseId: "ial-business-u4",
@@ -103,4 +106,37 @@ test("each lesson is named by its number and period, so the halves of a double d
       of: null,
     }),
   ).toBe("Past paper, Thursday 12 November, period 5");
+});
+
+const draft: WaitingLesson = {
+  kind: "draft",
+  courseId: "ial-business-u4",
+  groupId: "13 1",
+  lessonId: "draft:ial-business-u4:13/A level/Report 4: Long",
+  slotKey: "13 1|2027-03-05|6",
+  date: "2027-03-05",
+  title: "Assessment for Report 4",
+  index: null,
+  of: null,
+};
+
+test("a draft asks 'Assessment for Report 4: sat as planned?' and offers only sat as planned or not sat", () => {
+  expect(draftQuestion(draft)).toBe("Assessment for Report 4: sat as planned?");
+  expect(answersFor(draft)).toEqual([
+    { value: "taught", label: "Sat as planned" },
+    { value: "skipped", label: "Not sat" },
+  ]);
+});
+
+test("a lesson can be answered cover, skipped or homework, with 'not as planned'", () => {
+  expect(answersFor(lesson("13 1", "ch1#1", "2026-11-16"))).toBeNull();
+});
+
+test("a draft's saved sentence says sat as planned or not sat, never 'taught' or 'skipped'", () => {
+  expect(answerSentence(draft, "skipped", false)).toBe(
+    "13 1, Assessment for Report 4, Friday 5 March, period 6: saved as not sat.",
+  );
+  expect(answerSentence(draft, "taught", false)).toBe(
+    "13 1, Assessment for Report 4, Friday 5 March, period 6: saved as sat as planned.",
+  );
 });

@@ -2,7 +2,13 @@
 import { expect, type Page } from "@playwright/test";
 import { expectNoSeriousViolations } from "../support/axe.ts";
 import { Given, Then, When } from "../support/fixtures.ts";
-import { COURSE, PINNED_TODAY, resetTo, TEST } from "../support/plan.ts";
+import {
+  COURSE,
+  PINNED_TODAY,
+  proposalDialog,
+  resetTo,
+  TEST,
+} from "../support/plan.ts";
 
 const card = (page: Page) =>
   page.getByRole("region", { name: "Assessment rule", exact: true });
@@ -201,3 +207,50 @@ Then(
     await expect(drafted(page).getByRole("listitem")).toHaveCount(0);
   },
 );
+
+Then(
+  "the proposal lists {string} for {int} {int}",
+  async ({ page }, line: string, a: number, b: number) => {
+    const group = proposalDialog(page).getByRole("region", {
+      name: `Changes for ${a} ${b}`,
+    });
+    await expect(
+      group.getByRole("listitem").filter({ hasText: line }),
+    ).toHaveCount(1);
+  },
+);
+
+/** The cell a draft is in: Friday 5 March 2027, period 6, is 13 1's. */
+const cellOf = (page: Page, date: string, period: number) =>
+  page.locator(`td[data-date="${date}"][data-period="${period}"]`);
+
+Then(
+  "the board on {int} March {int} shows {int} {int}'s {string} with {string}",
+  async (
+    { page },
+    day: number,
+    year: number,
+    g: number,
+    h: number,
+    title: string,
+    label: string,
+  ) => {
+    // the fortnight that holds the day: the Monday of its week
+    const date = `${year}-03-${String(day).padStart(2, "0")}`;
+    await expect(proposalDialog(page)).toBeHidden();
+    await page.goto(`/board?w1=${year}-03-01`);
+    const draft = cellOf(page, date, 6);
+    await expect(draft).toHaveAttribute(
+      "aria-label",
+      new RegExp(`^${g} ${h},`),
+    );
+    await expect(draft).toContainText(title);
+    await expect(draft).toContainText(label);
+  },
+);
+
+When("I open {string} on it", async ({ page }, name: string) => {
+  await cellOf(page, "2027-03-05", 6)
+    .getByRole("button", { name, exact: true })
+    .click();
+});

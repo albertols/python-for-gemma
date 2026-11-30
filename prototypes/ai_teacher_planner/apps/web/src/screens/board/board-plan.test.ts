@@ -11,15 +11,20 @@ import {
   SYNTHETIC_TERMS,
   syntheticRows,
 } from "@planner/fixtures";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { AssessmentView, PlacementView } from "../../api/queries.ts";
-import { spareWordsOf } from "../../components/LessonCard.tsx";
+import { LessonCard, spareWordsOf } from "../../components/LessonCard.tsx";
 import {
+  DRAFT_LABEL,
+  MAKE_IT_MINE,
+  NOT_THIS_TIME,
   REVISION_EXPLANATION,
   SPARE_EXPLANATION,
   STATE_LABEL,
+  WHY_HERE,
 } from "../../lib/plan-words.ts";
 import { boardFor } from "./board-model.ts";
 import {
@@ -578,4 +583,149 @@ test("a card carries the number of files attached to its lessons, added up for a
   const markup = html(cell);
   expect(markup).toMatch(/data-clips[^>]*>.*2<\/span>/s);
   expect(described(markup)).toMatch(/, 2 files attached$/);
+});
+
+const R4 = "13/A level/Report 4: Long";
+type DraftBits = NonNullable<AssessmentView["draft"]>;
+const draftBits = (over: Partial<DraftBits> = {}): DraftBits => ({
+  reportKey: R4,
+  reason: "7 days before Report 4 (12 Mar)",
+  notice: null,
+  state: "planned",
+  covers: ["Prices", "Markets"],
+  ...over,
+});
+const draftView = (over: Partial<AssessmentView> = {}): AssessmentView => ({
+  groupId: "13 1",
+  itemId: "draft:ial-business-u4:13/A level/Report 4: Long",
+  slotKey: "13 1|2027-03-05|6",
+  slotUse: "whole",
+  courseId: "ial-business-u4",
+  date: "2027-03-05",
+  period: 6,
+  title: "Assessment for Report 4",
+  provenance: ENGINE,
+  draft: draftBits(),
+  ...over,
+});
+
+test("a whole-lesson draft is its own card, from the rule", () => {
+  expect(cardsFor([], [draftView()]).get("13 1|2027-03-05|6")).toMatchObject({
+    title: "Assessment for Report 4",
+    sub: DRAFT_LABEL,
+    kind: "assessment",
+    state: "planned",
+    rule: {
+      courseId: "ial-business-u4",
+      reportKey: R4,
+      reason: "7 days before Report 4 (12 Mar)",
+      notice: null,
+      covers: ["Prices", "Markets"],
+    },
+  });
+  expect(DRAFT_LABEL).toBe("Assessment (from your rule)");
+});
+
+test("a draft's card takes the draft's state, so a sat draft is outlined as taught", () => {
+  const sat = draftView({
+    draft: draftBits({ state: "taught" }),
+  });
+  expect(cardsFor([], [sat]).get("13 1|2027-03-05|6")).toMatchObject({
+    state: "taught",
+  });
+});
+
+test("a draft she made hers is an ordinary assessment card, with no rule", () => {
+  const hers = draftView({
+    itemId: "a4",
+    draft: null,
+  });
+  const c = cardsFor([], [hers]).get("13 1|2027-03-05|6");
+  expect(c?.sub).toBe("Assessment, whole lesson");
+  expect(c?.rule).toBeUndefined();
+});
+
+test("an in-lesson draft is a chip on its lesson, and the lesson's card carries the rule", () => {
+  const lesson: PlacementView = {
+    courseId: "ial-business-u4",
+    groupId: "13 1",
+    lessonId: "ch3#2",
+    slotKey: "13 1|2027-03-05|6",
+    date: "2027-03-05",
+    period: 6,
+    state: "planned",
+    pinned: false,
+    mergedInto: null,
+    viaCover: false,
+    itemId: "ch3",
+    index: 2,
+    of: 4,
+    title: "Markets",
+    kind: "teaching",
+    provenance: ENGINE,
+    purpose: null,
+    inRevisionBlock: false,
+  };
+  const c = cardsFor([lesson], [draftView({ slotUse: "in-lesson" })]).get(
+    "13 1|2027-03-05|6",
+  );
+  expect(c).toMatchObject({
+    title: "Markets",
+    kind: "teaching",
+    assessment: { title: "Assessment for Report 4", slotUse: "in-lesson" },
+    rule: { reportKey: R4 },
+  });
+});
+
+test("describeCard reads the label and the reason", () => {
+  const c = cardsFor([], [draftView()]).get("13 1|2027-03-05|6") as CardModel;
+  expect(describeCard(c, "open")).toBe(
+    "Assessment for Report 4, Assessment (from your rule), 7 days before Report 4 (12 Mar)",
+  );
+});
+
+function draftMarkup(card: CardModel, defaultOpen: boolean) {
+  return renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(LessonCard, { card, status: "open", defaultOpen }),
+    ),
+  );
+}
+
+test("a draft's card says its label, outlines its state, and offers Why is this here? with the reason, notice and covers", () => {
+  const c = cardsFor(
+    [],
+    [
+      draftView({
+        draft: draftBits({
+          notice:
+            "No lesson for 13 1 between 26 Feb and 5 Mar; placed on 25 Feb",
+        }),
+      }),
+    ],
+  ).get("13 1|2027-03-05|6") as CardModel;
+  const closed = draftMarkup(c, false);
+  expect(closed).toContain("Assessment for Report 4");
+  expect(closed).toContain(DRAFT_LABEL);
+  expect(closed).toContain(WHY_HERE);
+  expect(closed).not.toContain("7 days before");
+  const open = draftMarkup(c, true);
+  expect(open).toContain("7 days before Report 4 (12 Mar)");
+  expect(open).toContain("placed on 25 Feb");
+  expect(open).toContain("Covers Prices and Markets");
+  expect(open).toContain(MAKE_IT_MINE);
+  expect(open).toContain(NOT_THIS_TIME);
+});
+
+test("a draft that is behind her offers no Make it mine or Not this time", () => {
+  const gone = cardsFor(
+    [],
+    [draftView({ draft: draftBits({ state: "assumed" }) })],
+  ).get("13 1|2027-03-05|6") as CardModel;
+  const open = draftMarkup(gone, true);
+  expect(open).toContain("7 days before Report 4 (12 Mar)");
+  expect(open).not.toContain(MAKE_IT_MINE);
+  expect(open).not.toContain(NOT_THIS_TIME);
 });

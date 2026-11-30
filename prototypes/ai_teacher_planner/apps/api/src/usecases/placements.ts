@@ -59,6 +59,7 @@ export type AssessmentView = AssessmentPlacement & {
     reason: string;
     notice: string | null;
     state: DraftState;
+    /** The titles of the lessons it covers, as the scheme has them. */
     covers: string[];
   } | null;
 };
@@ -261,7 +262,7 @@ export function placementsIn(
           reason: draftReason(d),
           notice: draftNotice(d),
           state,
-          covers: [...d.covers],
+          covers: d.covers.map((id) => items.get(id)?.title ?? id),
         },
       });
     }

@@ -14,7 +14,9 @@ import { Loading } from "../../components/ui/states.tsx";
 import { fullDay } from "../../lib/dates.ts";
 import {
   answerSentence,
+  answersFor,
   confirmSentence,
+  draftQuestion,
   groupsOf,
   lessonLabel,
   moreWeeksSentence,
@@ -35,6 +37,52 @@ type SaveFn = (
 const lessonKey = (l: WaitingLesson) => `${l.groupId}\u0000${l.lessonId}`;
 
 type Outcome = CheckInBody["entries"][number]["outcome"];
+
+/** A drafted assessment: was it sat? Two answers, and nothing else, as the planner takes no other. */
+function DraftAnswer({
+  lesson,
+  busy,
+  onSave,
+}: {
+  lesson: WaitingLesson;
+  busy: boolean;
+  onSave: SaveFn;
+}) {
+  const [, date = "", period = ""] = lesson.slotKey.split("|");
+  return (
+    <span className="inline-flex flex-wrap items-center gap-3">
+      <span>
+        {draftQuestion(lesson)}{" "}
+        <span className="text-muted-foreground">
+          {fullDay(date)}, period {period}
+        </span>
+      </span>
+      {(answersFor(lesson) ?? []).map((a) => (
+        <Button
+          key={a.value}
+          type="button"
+          disabled={busy}
+          aria-label={`${a.label}: ${lesson.groupId}, ${lessonLabel(lesson)}`}
+          onClick={() =>
+            void onSave(
+              [
+                {
+                  groupId: lesson.groupId,
+                  lessonId: lesson.lessonId,
+                  outcome: a.value,
+                  note: null,
+                },
+              ],
+              { sentence: (out) => answerSentence(lesson, a.value, out) },
+            )
+          }
+        >
+          {a.label}
+        </Button>
+      ))}
+    </span>
+  );
+}
 
 /** What did not go as planned for one lesson: cover, skipped or set as homework, and a note. */
 function OtherAnswer({
@@ -246,21 +294,27 @@ function WeekSection({
                 const key = lessonKey(l);
                 return (
                   <li key={key}>
-                    <span>{lessonLabel(l)}</span>
-                    <Button
-                      type="button"
-                      className="ml-3"
-                      aria-expanded={open === key}
-                      aria-label={`Not as planned: ${l.groupId}, ${lessonLabel(l)}`}
-                      ref={(el) => {
-                        if (el) openers.set(key, el);
-                        else openers.delete(key);
-                      }}
-                      onClick={() => setOpen(open === key ? null : key)}
-                    >
-                      Not as planned
-                    </Button>
-                    {open === key ? (
+                    {answersFor(l) ? (
+                      <DraftAnswer lesson={l} busy={busy} onSave={onSave} />
+                    ) : (
+                      <span>{lessonLabel(l)}</span>
+                    )}
+                    {answersFor(l) ? null : (
+                      <Button
+                        type="button"
+                        className="ml-3"
+                        aria-expanded={open === key}
+                        aria-label={`Not as planned: ${l.groupId}, ${lessonLabel(l)}`}
+                        ref={(el) => {
+                          if (el) openers.set(key, el);
+                          else openers.delete(key);
+                        }}
+                        onClick={() => setOpen(open === key ? null : key)}
+                      >
+                        Not as planned
+                      </Button>
+                    )}
+                    {open === key && !answersFor(l) ? (
                       <OtherAnswer
                         lesson={l}
                         busy={busy}

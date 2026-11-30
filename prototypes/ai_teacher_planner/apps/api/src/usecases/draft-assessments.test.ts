@@ -130,7 +130,7 @@ test("the board's data shows a draft as an assessment from the rule", async () =
       reason: "7 days before Report 4 (12 Mar)",
       notice: null,
       state: "planned",
-      covers: ["ch4"],
+      covers: ["Prices"],
     },
   });
 });

@@ -39,7 +39,7 @@ const DELIVERED_STATES: ReadonlySet<PlacementState> = new Set([
 export interface PlanDiffEntry {
   groupId: GroupId;
   lessonId: LessonId;
-  change: "moved" | "added" | "removed" | "state" | "correction";
+  change: "moved" | "added" | "removed" | "state" | "correction" | "covers";
   from: SlotKey | null;
   to: SlotKey | null;
   fromState: PlacementState | null;
@@ -47,8 +47,17 @@ export interface PlanDiffEntry {
   hitByDisruption: boolean;
   /** The lesson's old slot is not in `slots` at all (the timetable or a week label changed). Implies `hitByDisruption`. */
   slotGone: boolean;
-  /** Set when the entry is a draft (M2b): `lessonId` is the draft id. `replacedBy` names her item that took its slot. */
-  draft?: { title: string; reason: string; replacedBy: string | null };
+  /**
+   * Set when the entry is a draft (M2b): `lessonId` is the draft id. `replacedBy` names her
+   * item that took its slot. `covers` is set only when the draft stays where it is and the
+   * lessons it covers change (a scheme change moves them; covers are recomputed every run).
+   */
+  draft?: {
+    title: string;
+    reason: string;
+    replacedBy: string | null;
+    covers?: { before: string[]; after: string[] };
+  };
 }
 export interface PlanDiff {
   entries: PlanDiffEntry[];
@@ -336,6 +345,25 @@ function diffDrafts(
         hitByDisruption: hit(at),
         slotGone: gone(at),
         draft: words(aLive, null),
+      });
+    } else if (
+      bLive &&
+      bLive.covers.join("\u0000") !== aLive.covers.join("\u0000")
+    ) {
+      entries.push({
+        groupId: aLive.groupId,
+        lessonId: aLive.draftId,
+        change: "covers",
+        from: bLive.slotKey,
+        to: aLive.slotKey,
+        fromState: "planned",
+        toState: "planned",
+        hitByDisruption: false,
+        slotGone: false,
+        draft: {
+          ...words(aLive, null),
+          covers: { before: [...bLive.covers], after: [...aLive.covers] },
+        },
       });
     }
   }

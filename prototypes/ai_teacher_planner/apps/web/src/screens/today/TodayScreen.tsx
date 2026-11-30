@@ -22,6 +22,7 @@ import {
   Loading,
 } from "../../components/ui/states.tsx";
 import { fullDayWithYear } from "../../lib/dates.ts";
+import { todayAssessmentWords } from "../../lib/plan-words.ts";
 import { possibleOf } from "../../lib/possible.ts";
 import { CancelLessonsDialog } from "./CancelLessonsDialog.tsx";
 import { CheckIn } from "./CheckIn.tsx";
@@ -241,7 +242,7 @@ function Lessons({ today }: { today: TodayData }) {
                       {lesson.title}
                       {assessment ? (
                         <span className="ml-2 rounded-full border border-border px-1.5 text-sm">
-                          with {assessment.title}
+                          {todayAssessmentWords(assessment).chip}
                         </span>
                       ) : null}
                       {slot.status === "cancelled" ? (
@@ -264,7 +265,7 @@ function Lessons({ today }: { today: TodayData }) {
                     </>
                   ) : assessment ? (
                     // a whole-slot assessment fills the lesson, as on the board
-                    `${assessment.title} (assessment, whole lesson)`
+                    todayAssessmentWords(assessment).whole
                   ) : (
                     <span className="text-muted-foreground">
                       No lesson planned

@@ -1,10 +1,13 @@
 import type {
+  CourseId,
+  DraftState,
   GroupId,
   IsoDate,
   Lesson,
   LessonId,
   PlacementState,
   Provenance,
+  ReportKey,
   SlotKey,
   SlotStatus,
 } from "@planner/domain";
@@ -14,6 +17,7 @@ import type {
   PlacementView,
 } from "../../api/queries.ts";
 import {
+  DRAFT_LABEL,
   PURPOSE_LABEL,
   SPARE_WORD,
   STATE_LABEL,
@@ -43,7 +47,25 @@ export interface CardModel {
   provenance: Provenance;
   /** How many files are attached to its lessons: the paper clip's number. */
   clips?: number;
+  /** Set when the card holds an assessment drafted from her rule (a lesson's card when the draft is a chip on it). */
+  rule?: {
+    courseId: CourseId;
+    reportKey: ReportKey;
+    reason: string;
+    notice: string | null;
+    /** The titles of the lessons it covers. */
+    covers: string[];
+    /** The draft's own state: she can answer it only while it is planned. */
+    state: DraftState;
+  };
 }
+
+/** What a drafted assessment's state says, as a reader hears it. */
+const DRAFT_STATE_WORDS: Partial<Record<PlacementState, string>> = {
+  assumed: "assumed sat",
+  taught: "sat as planned",
+  skipped: "not sat",
+};
 
 /** "2 of 4", "2 and 3 of 3", or "4 of 4 and 1 of 3" when the pair spans two items. */
 function subOf(lessons: readonly PlacementView[]): string {
@@ -112,9 +134,23 @@ export function cardsFor(
     cards.set(slotKey, lessonCard(slotKey, here));
   for (const a of assessments) {
     const chip = { title: a.title, slotUse: a.slotUse };
+    const rule = a.draft
+      ? {
+          courseId: a.courseId,
+          reportKey: a.draft.reportKey,
+          reason: a.draft.reason,
+          notice: a.draft.notice,
+          covers: a.draft.covers,
+          state: a.draft.state,
+        }
+      : null;
     const lesson = cards.get(a.slotKey);
     if (lesson && a.slotUse === "in-lesson") {
-      cards.set(a.slotKey, { ...lesson, assessment: chip });
+      cards.set(a.slotKey, {
+        ...lesson,
+        assessment: chip,
+        ...(rule ? { rule } : {}),
+      });
       continue;
     }
     cards.set(a.slotKey, {
@@ -123,12 +159,17 @@ export function cardsFor(
       groupId: a.groupId,
       lessonIds: [],
       title: a.title,
-      sub: a.slotUse === "whole" ? "Assessment, whole lesson" : "Assessment",
-      state: "planned",
+      sub: rule
+        ? DRAFT_LABEL
+        : a.slotUse === "whole"
+          ? "Assessment, whole lesson"
+          : "Assessment",
+      state: a.draft?.state ?? "planned",
       kind: "assessment",
       pinned: false,
       assessment: chip,
       provenance: a.provenance,
+      ...(rule ? { rule } : {}),
     });
   }
   return cards;
@@ -193,13 +234,22 @@ export function declaredFor(
  */
 export function describeCard(card: CardModel, status: SlotStatus): string {
   const what = [card.title, card.sub].filter(Boolean).join(", ");
+  const reason =
+    card.rule && card.kind === "assessment" ? card.rule.reason : "";
   if (status === "cancelled")
     return `${what}, cancelled, not moved until you accept a new plan`;
   const parts = [what];
+  if (reason) parts.push(reason);
   if (card.kind !== "assessment")
     parts.push(STATE_LABEL[card.state].toLowerCase());
+  else if (card.rule && card.state !== "planned")
+    parts.push(DRAFT_STATE_WORDS[card.state] ?? card.state);
   if (card.assessment && card.kind !== "assessment")
-    parts.push(`with ${card.assessment.title} in the lesson`);
+    parts.push(
+      card.rule
+        ? `with ${card.assessment.title} in the lesson, ${DRAFT_LABEL}: ${card.rule.reason}`
+        : `with ${card.assessment.title} in the lesson`,
+    );
   if (card.pinned) parts.push("pinned");
   if (card.clips)
     parts.push(

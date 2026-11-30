@@ -7,6 +7,7 @@ import type { WaitingWeek } from "./check-in-model.ts";
 const week = (weekOf: string, groups: string[]): WaitingWeek => ({
   weekOf,
   lessons: groups.map((g) => ({
+    kind: "lesson" as const,
     courseId: "ial-business-u4",
     groupId: g,
     lessonId: "ch1#1",
@@ -106,4 +107,32 @@ test("while the lessons load, the section says so", () => {
   expect(renderToStaticMarkup(createElement(CheckInLoading))).toContain(
     "Loading the check-in",
   );
+});
+
+test("a draft row asks whether it was sat and offers only Sat as planned and Not sat", () => {
+  const out = html([
+    {
+      weekOf: "2027-03-01",
+      lessons: [
+        {
+          kind: "draft",
+          courseId: "ial-business-u4",
+          groupId: "13 1",
+          lessonId: "draft:ial-business-u4:13/A level/Report 4: Long",
+          slotKey: "13 1|2027-03-05|6",
+          date: "2027-03-05",
+          title: "Assessment for Report 4",
+          index: null,
+          of: null,
+        },
+      ],
+    },
+  ]);
+  expect(out).toContain("Assessment for Report 4: sat as planned?");
+  expect(out).toContain("Sat as planned");
+  expect(out).toContain("Not sat");
+  // no way into the cover, skipped or homework form, which the planner would refuse
+  expect(out).not.toContain("Not as planned");
+  expect(out).not.toContain("Set as homework");
+  expect(out).not.toContain("Cover");
 });

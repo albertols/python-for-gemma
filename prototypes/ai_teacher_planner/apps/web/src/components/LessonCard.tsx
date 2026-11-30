@@ -1,6 +1,7 @@
 import type { PlacementState, SlotStatus } from "@planner/domain";
 import type { CSSProperties } from "react";
 import {
+  DRAFT_LABEL,
   PURPOSE_LABEL,
   REVISION_EXPLANATION,
   SPARE_EXPLANATION,
@@ -9,6 +10,7 @@ import {
 } from "../lib/plan-words.ts";
 import type { CardModel } from "../screens/board/board-plan.ts";
 import { AiBadge } from "./AiBadge.tsx";
+import { DraftWhy } from "./DraftWhy.tsx";
 import { Disclosure } from "./ui/disclosure.tsx";
 
 /** The card's small lines: two of them and the group's line fit one period's height. */
@@ -78,9 +80,12 @@ export function LessonCard({
   card,
   status,
   popoverOnLeft = false,
+  defaultOpen = false,
 }: {
   card: CardModel;
   status: SlotStatus;
+  /** Opens a draft's "Why is this here?" at the start (for a picture or a test). */
+  defaultOpen?: boolean;
   /** The spare lesson's panel opens leftwards, for the last days of the week. */
   popoverOnLeft?: boolean;
 }) {
@@ -127,7 +132,9 @@ export function LessonCard({
           <span className="truncate" data-state-label>
             {STATE_MARK[card.state]}
             {card.kind === "assessment"
-              ? "Assessment"
+              ? card.rule
+                ? DRAFT_LABEL
+                : "Assessment"
               : STATE_LABEL[card.state]}
           </span>
         )}
@@ -156,6 +163,13 @@ export function LessonCard({
           </span>
         ) : null}
       </span>
+      {card.rule ? (
+        <DraftWhy
+          rule={card.rule}
+          onLeft={popoverOnLeft}
+          defaultOpen={defaultOpen}
+        />
+      ) : null}
       {ai ? <AiBadge review={ai.review} /> : null}
     </>
   );

@@ -35,3 +35,13 @@ Feature: My assessment rule on screen
     Given Year 13 report deadlines, and only 13 1 has a position
     When I open the scheme of work
     Then the "Assessment rule" card says "No plan can be made yet" and names 13 3 and 13 5, and "Drafted from your rule" says "Lock the pack and say where each group is to see the drafts."
+
+  Scenario: A draft in the proposal and on the board
+    Given the course has an accepted plan and Year 13 report deadlines
+    When I press "See what changes" on the board
+    Then the proposal lists "Assessment for Report 4: new, Friday 5 March, period 6: 7 days before Report 4 (12 Mar)" for 13 1
+    When I accept the proposal
+    Then the board on 5 March 2027 shows 13 1's "Assessment for Report 4" with "Assessment (from your rule)"
+    When I open "Why is this here?" on it
+    Then I see "7 days before Report 4 (12 Mar)"
+    And the page has no serious accessibility violations

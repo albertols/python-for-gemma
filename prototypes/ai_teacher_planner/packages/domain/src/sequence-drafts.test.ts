@@ -534,6 +534,35 @@ describe("diff and up to date", () => {
     });
   });
 
+  test("a draft whose covers changed on the same slot is listed, with the old and new covers", () => {
+    const before = draftsOf(s).find((d) => d.groupId === "13 1");
+    const changed: PlanSnapshot = {
+      ...s,
+      drafts: draftsOf(s).map((d) =>
+        d.groupId === "13 1" ? { ...d, covers: ["c1"] } : d,
+      ),
+    };
+    const entries = diffSnapshots(s, changed, w.slots).entries.filter(
+      (e) => e.draft,
+    );
+    expect(entries).toEqual([
+      expect.objectContaining({
+        groupId: "13 1",
+        lessonId: idOf(R4),
+        change: "covers",
+        from: REPORT_4[0],
+        to: REPORT_4[0],
+        draft: {
+          title: "Assessment for Report 4",
+          reason: "7 days before Report 4 (12 Mar)",
+          replacedBy: null,
+          covers: { before: before?.covers, after: ["c1"] },
+        },
+      }),
+    ]);
+    expect(diffSnapshots(s, s, w.slots).entries).toEqual([]);
+  });
+
   test("isUpToDate is false when a draft would appear, and true once it is accepted", () => {
     const head = sequence({ ...w, drafting: null });
     const fresh = sequence({ ...w, previous: head });
