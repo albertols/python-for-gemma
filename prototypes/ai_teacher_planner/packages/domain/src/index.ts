@@ -20,6 +20,7 @@ export * from "./permissions.ts";
 export * from "./plan.ts";
 export * from "./provenance.ts";
 export * from "./reflow.ts";
+export * from "./reimport.ts";
 export * from "./reminders.ts";
 export * from "./revisions.ts";
 export * from "./scheme.ts";

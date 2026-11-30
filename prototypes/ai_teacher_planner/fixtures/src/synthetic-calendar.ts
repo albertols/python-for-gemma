@@ -6,7 +6,11 @@ import {
 } from "@planner/domain";
 import ExcelJS from "exceljs";
 import { RULE_REPORTS } from "./rule-world.ts";
-import { syntheticRows } from "./synthetic-calendar-model.ts";
+import {
+  syntheticRows,
+  withClosure,
+  withReworded,
+} from "./synthetic-calendar-model.ts";
 
 // Writes the synthetic model into a workbook laid out like the school's
 // calendar, noise and all. Nothing here is copied from a real file.
@@ -28,6 +32,19 @@ export interface SyntheticWorkbookOptions {
   year13Reports?: boolean;
   /** Rename one report in the Year 13 rows, as a later calendar would (a re-import). */
   renameReport?: { from: string; to: string };
+  /** Close the school on this date, as a later calendar would (a re-import): the day loses its label (`withClosure`). */
+  closeOn?: IsoDate;
+  /** Reword every event cell that reads `from`, as a later calendar would (a re-import; `withReworded`). */
+  rewordEvent?: { from: string; to: string };
+}
+
+/** The model's rows as this workbook writes them. */
+function rowsOf(options: SyntheticWorkbookOptions): CalendarRow[] {
+  let rows = syntheticRows();
+  if (options.closeOn !== undefined) rows = withClosure(options.closeOn, rows);
+  if (options.rewordEvent !== undefined)
+    rows = withReworded(options.rewordEvent.from, options.rewordEvent.to, rows);
+  return rows;
 }
 
 const MONTHS = [
@@ -178,7 +195,7 @@ function addCalendarSheet(
 
   let mergeFrom: number | null = null;
   let mergeTo = 0;
-  for (const row of syntheticRows().filter(
+  for (const row of rowsOf(options).filter(
     (x) => options.rowsUntil === undefined || x.date <= options.rowsUntil,
   )) {
     const p = parts(row.date);

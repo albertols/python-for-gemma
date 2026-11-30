@@ -15,6 +15,7 @@ import {
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type {
+  CalendarImport,
   Decisions,
   PackStore,
   Repos,
@@ -41,12 +42,41 @@ export interface ResolvedChange {
   terms: Term[] | null;
   /** Per course, the full new list of each kind of decision it changes. */
   decisions: Map<CourseId, Partial<Decisions>>;
+  /** The import that replaces the stored calendar (calendar-reimport). Her own layer is not in it. */
+  calendar: CalendarImport | null;
 }
 
 /** A change's preview, with the key of each candidate that the apply sends back. */
 export type ChangePreviewResult = Omit<ChangePreview, "proposals"> & {
   proposals: (ChangePreview["proposals"][number] & { candidateKey: string })[];
 };
+
+/** A change that stores nothing yet. */
+function nothingYet(change: PlanChange): ResolvedChange {
+  return {
+    change,
+    addRows: [],
+    removeBatch: null,
+    classifications: [],
+    timetable: null,
+    terms: null,
+    decisions: new Map(),
+    calendar: null,
+  };
+}
+
+/**
+ * A re-import of the workbook as a change: the new import replaces the stored
+ * calendar, its report windows and parents' evenings. Her corrections,
+ * decisions, confirmations and cancellations live in their own tables and are
+ * not part of it. The import is read through the gateway by its use case.
+ */
+export function reimportChange(imported: CalendarImport): ResolvedChange {
+  return {
+    ...nothingYet({ kind: "calendar-reimport", rows: imported.rows }),
+    calendar: imported,
+  };
+}
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Each kind sorted by its key, as the decision repository lists them. */
@@ -204,15 +234,7 @@ export function resolveChange(
   now: Date,
   check: "save" | "preview",
 ): ResolvedChange {
-  const out: ResolvedChange = {
-    change,
-    addRows: [],
-    removeBatch: null,
-    classifications: [],
-    timetable: null,
-    terms: null,
-    decisions: new Map(),
-  };
+  const out = nothingYet(change);
   switch (change.kind) {
     case "add-disruption":
       out.addRows = disruptionBatch(repos, change.input, now, check);
@@ -254,14 +276,37 @@ export function resolveChange(
     case "decisions":
       out.decisions.set(change.courseId, decisionsFor(repos, change));
       break;
+    case "calendar-reimport":
+      // its rows come from the workbook, read through the gateway (`reimportChange`), never from a request
+      throw new ApiError(
+        422,
+        "reimport-from-the-file",
+        "Re-import the calendar from Setup: the planner reads the file itself.",
+      );
   }
   return out;
 }
 
 /** The stored state as it would read with the change stored: the same loaders then give the inputs after it. */
 export function withChange(repos: Repos, r: ResolvedChange): Repos {
+  const imported = r.calendar;
   return {
     ...repos,
+    calendar:
+      imported === null
+        ? repos.calendar
+        : {
+            ...repos.calendar,
+            latestImport: () => ({
+              id: (repos.calendar.latestImport()?.id ?? 0) + 1,
+              ...imported.file,
+            }),
+            rows: () => [...imported.rows].sort((a, b) => cmp(a.date, b.date)),
+            windows: () =>
+              [...imported.windows].sort((a, b) => cmp(a.id, b.id)),
+            evenings: () =>
+              [...imported.evenings].sort((a, b) => cmp(a.id, b.id)),
+          },
     disruptions: {
       ...repos.disruptions,
       list: () =>
@@ -307,6 +352,16 @@ export function withChange(repos: Repos, r: ResolvedChange): Repos {
   };
 }
 
+/** Refuses unless she may change the report calendar. */
+export function requireCalendarAccess(principal: Principal): void {
+  if (!can(principal.role, "report-calendar", "edit"))
+    throw new ApiError(
+      403,
+      "forbidden",
+      "You are not allowed to change report calendar.",
+    );
+}
+
 /** Disruptions, calendar confirmations and re-imports are the report calendar's too. */
 export function requireChangeAccess(
   principal: Principal,
@@ -315,13 +370,9 @@ export function requireChangeAccess(
   const calendar =
     change.kind === "add-disruption" ||
     change.kind === "remove-disruption" ||
-    change.kind === "classify-events";
-  if (calendar && !can(principal.role, "report-calendar", "edit"))
-    throw new ApiError(
-      403,
-      "forbidden",
-      "You are not allowed to change report calendar.",
-    );
+    change.kind === "classify-events" ||
+    change.kind === "calendar-reimport";
+  if (calendar) requireCalendarAccess(principal);
 }
 
 /** Every plan with a head whose pack is locked (only those can be planned), by plan id. */
@@ -346,7 +397,26 @@ export function previewPlanChange(
   now: Date,
 ): ChangePreviewResult {
   requireChangeAccess(principal, change);
-  const after = withChange(repos, resolveChange(repos, change, now, "preview"));
+  return previewResolved(
+    repos,
+    packs,
+    principal,
+    resolveChange(repos, change, now, "preview"),
+    today,
+  );
+}
+
+/** `previewPlanChange` for a change already resolved (a re-import, whose import its use case reads). */
+export function previewResolved(
+  repos: Repos,
+  packs: PackStore,
+  principal: Principal,
+  resolved: ResolvedChange,
+  today: IsoDate,
+): ChangePreviewResult {
+  const change = resolved.change;
+  requireChangeAccess(principal, change);
+  const after = withChange(repos, resolved);
   const plans: ChangePlan[] = headsToPlan(repos, packs).map((head) => ({
     planId: head.planId,
     baseRevisionId: head.id,

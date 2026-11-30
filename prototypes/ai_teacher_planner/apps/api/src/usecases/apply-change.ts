@@ -50,6 +50,7 @@ function storeChange(repos: Repos, r: ResolvedChange, now: Date): void {
   for (const k of r.classifications) repos.events.upsert(k, now.toISOString());
   if (r.timetable !== null) repos.timetable.saveVersion(r.timetable);
   if (r.terms !== null) repos.settings.saveTerms(r.terms);
+  if (r.calendar !== null) repos.calendar.replaceCalendar(r.calendar);
   for (const [courseId, decisions] of r.decisions)
     for (const kind of Object.keys(decisions) as (keyof Decisions)[]) {
       const rows = decisions[kind];
@@ -74,6 +75,32 @@ export function applyPlanChange(
   now: Date,
   newId: () => string = () => `r:${crypto.randomUUID()}`,
 ): ApplyChangeResult {
+  return applyResolved(
+    repos,
+    packs,
+    principal,
+    body,
+    () => resolveChange(repos, body.change, now, "save"),
+    today,
+    now,
+    newId,
+  );
+}
+
+/**
+ * `applyPlanChange` with the change resolved by `resolve`, inside the
+ * transaction (a re-import resolves to the import its use case read).
+ */
+export function applyResolved(
+  repos: Repos,
+  packs: PackStore,
+  principal: Principal,
+  body: ApplyChangeBody,
+  resolve: () => ResolvedChange,
+  today: IsoDate,
+  now: Date,
+  newId: () => string = () => `r:${crypto.randomUUID()}`,
+): ApplyChangeResult {
   requireChangeAccess(principal, body.change);
   if (body.mode === "record-only" && body.accept.length > 0)
     throw new ApiError(
@@ -82,7 +109,7 @@ export function applyPlanChange(
       "Recording a change to decide later accepts no plan.",
     );
   return repos.transaction(() => {
-    const resolved = resolveChange(repos, body.change, now, "save");
+    const resolved = resolve();
     const before = headsToPlan(repos, packs).map((head) => ({
       head,
       inputs: loadPlanInputs(repos, packs, head.planId, today),

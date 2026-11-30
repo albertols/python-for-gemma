@@ -1,5 +1,5 @@
 import { draftTitle } from "./assessment-rule.ts";
-import type { Term } from "./calendar.ts";
+import type { CalendarRow, Term } from "./calendar.ts";
 import type { IsoDate } from "./dates.ts";
 import {
   affectedBy,
@@ -34,9 +34,11 @@ import type { CourseId, GroupId, TimetableVersion } from "./timetable.ts";
 /**
  * One change she can preview before it is stored (M3): a fact (a disruption,
  * its removal, event confirmations, the timetable, the terms) or a decision
- * (cover choices, pins, merges, homework, holds). The API stores it; the
- * engine only needs it for the proposal's label and for what it hits.
- * `decisions` names its course: decisions are kept per course.
+ * (cover choices, pins, merges, homework, holds), or a re-import of the
+ * calendar (its new rows; her confirmations and corrections are not part of
+ * it, so it never rewrites them). The API stores it; the engine only needs it
+ * for the proposal's label and for what it hits. `decisions` names its
+ * course: decisions are kept per course.
  */
 export type PlanChange =
   | {
@@ -49,6 +51,7 @@ export type PlanChange =
   | { kind: "set-cover-choices"; coverChoices: CoverChoice[] }
   | { kind: "set-timetable"; version: TimetableVersion }
   | { kind: "set-terms"; terms: Term[] }
+  | { kind: "calendar-reimport"; rows: CalendarRow[] }
   | {
       kind: "decisions";
       courseId: CourseId;
@@ -147,6 +150,8 @@ export function changeLabel(change: PlanChange): string {
       return `Timetable from ${change.version.validFrom}`;
     case "set-terms":
       return "Term dates changed";
+    case "calendar-reimport":
+      return "Calendar re-imported";
     case "decisions":
       return "Plan decisions";
   }

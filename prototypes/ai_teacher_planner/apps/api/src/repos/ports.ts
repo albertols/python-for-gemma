@@ -53,17 +53,20 @@ export interface StoredImport {
   findings: ImportFinding[];
 }
 
+/** Everything one import of the workbook stores, together. */
+export interface CalendarImport {
+  file: Omit<StoredImport, "id">;
+  rows: CalendarRow[];
+  windows: StoredReportWindow[];
+  evenings: StoredParentsEvening[];
+}
+
 export interface CalendarRepo {
   latestImport(): StoredImport | null;
   /** Sorted by date. */
   rows(): CalendarRow[];
   /** Replaces the stored calendar, report windows and parents' evenings wholesale. */
-  replaceCalendar(input: {
-    file: Omit<StoredImport, "id">;
-    rows: CalendarRow[];
-    windows: StoredReportWindow[];
-    evenings: StoredParentsEvening[];
-  }): void;
+  replaceCalendar(input: CalendarImport): void;
   /** Sorted by id. */
   windows(): StoredReportWindow[];
   /** Sorted by id. */

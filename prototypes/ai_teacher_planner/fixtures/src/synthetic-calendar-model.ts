@@ -1,6 +1,7 @@
 import {
   type CalendarRow,
   eachDay,
+  type IsoDate,
   mondayOf,
   type Term,
   weekdayOf,
@@ -76,6 +77,54 @@ function byYearOn(date: string): CalendarRow["byYear"] {
   if (date === "2026-12-02") out[12] = cells("Geography trip");
   if (date === "2027-03-04") out[12] = cells("Extended essay day");
   return out;
+}
+
+/**
+ * The rows with the school closed on `date`, as a later calendar would have it
+ * (M3 re-import): the day loses its week label and says "School closed".
+ */
+export function withClosure(
+  date: IsoDate,
+  rows: readonly CalendarRow[] = syntheticRows(),
+): CalendarRow[] {
+  return rows.map((row) =>
+    row.date === date
+      ? {
+          ...row,
+          rawLabel: null,
+          weekLabel: null,
+          secondaryEvent: "School closed",
+          hash: `${row.hash}:closed`,
+        }
+      : row,
+  );
+}
+
+/** The rows with every event cell that reads `from` reworded to `to`, as a later calendar would have it (M3 re-import). */
+export function withReworded(
+  from: string,
+  to: string,
+  rows: readonly CalendarRow[] = syntheticRows(),
+): CalendarRow[] {
+  const reword = (text: string | null) => (text === from ? to : text);
+  return rows.map((row) => {
+    const byYear: CalendarRow["byYear"] = {};
+    for (const [year, c] of Object.entries(row.byYear))
+      byYear[Number(year) as YearGroup] = {
+        events: reword(c.events),
+        communication: reword(c.communication),
+        assessments: reword(c.assessments),
+        assessmentsALevel: reword(c.assessmentsALevel),
+        assessmentsIb: reword(c.assessmentsIb),
+      };
+    const next = {
+      ...row,
+      secondaryEvent: reword(row.secondaryEvent),
+      byYear,
+    };
+    const changed = JSON.stringify(next) !== JSON.stringify(row);
+    return changed ? { ...next, hash: `${row.hash}:reworded` } : row;
+  });
 }
 
 export function syntheticRows(): CalendarRow[] {

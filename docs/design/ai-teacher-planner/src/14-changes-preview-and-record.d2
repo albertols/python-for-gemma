@@ -18,14 +18,15 @@ title: |md
 
 direction: right
 
-change: "A change she enters\nabsence or cancellation, its removal,\nevent confirmations, cover choices,\ntimetable, terms, plan decisions\n(a catch-up option is one)" {class: concept}
+change: "A change she enters\nabsence or cancellation, its removal,\nevent confirmations, cover choices,\ntimetable, terms, plan decisions\n(a catch-up option is one),\na calendar re-import" {class: concept}
+file: "Calendar file\nread again through the gateway;\nrows diffed by hash, new wordings;\nher own layer is never in it" {class: warn}
 stored: "Stored facts and decisions\ndisruptions, confirmations,\ntimetable, terms, plan decisions" {class: win}
 overlay: "Stored state with the\nchange laid over it\nread only" {class: concept}
 loader: "loadPlanInputs\nthe same loader before\nand after the change" {class: concept}
 preview: "previewChange\none proposal per plan touched;\nlessons and drafts hit, teacher-led\nlessons lost, log entries to write" {class: concept}
 corrections: "Past lessons it hits\nlogged cover or skipped (marked as the\nplanner's), re-set or deleted by a later\nchange; her own answers left alone" {class: concept}
 gate: "Her choice\nRecord and apply · Record,\ndecide later · Cancel (nothing stored)" {class: warn}
-apply: "One transaction\nstore the change and its log entries;\nre-make each accepted plan and\ncompare its key, else 409: nothing kept" {class: warn}
+apply: "One transaction\nstore the change and its log entries;\nre-make each accepted plan and\ncompare its key, else 409: nothing kept;\na re-import whose file changed: 409" {class: warn}
 log: "Lesson log\nher answers are\nnever rewritten" {class: win}
 head: "Head revision\nmoves only for accepted\nproposals; undo = parent" {
   class: win
@@ -35,6 +36,7 @@ direct: "Direct saves\ntimetable, terms, cancellation,\ncalendar import: record 
 stranded: "Stranded lessons\nderived: head lessons whose slot is\ncancelled, gone or not yet covered;\nthe plan is out of date" {class: concept}
 
 change -> overlay: "preview\n(stores nothing)" {class: flow}
+file -> change: "new rows" {class: flow}
 stored -> overlay: {class: flow}
 overlay -> loader: "inputs after" {class: flow}
 stored -> loader: "inputs before" {class: flow}

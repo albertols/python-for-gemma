@@ -23,7 +23,12 @@ export {
   buildSyntheticWorkbook,
   type SyntheticWorkbookOptions,
 } from "./synthetic-calendar.ts";
-export { SYNTHETIC_TERMS, syntheticRows } from "./synthetic-calendar-model.ts";
+export {
+  SYNTHETIC_TERMS,
+  syntheticRows,
+  withClosure,
+  withReworded,
+} from "./synthetic-calendar-model.ts";
 export { syntheticPack } from "./synthetic-pack.ts";
 export {
   buildSyntheticPlanningSheet,

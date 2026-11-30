@@ -163,7 +163,7 @@ export function createApp(deps: AppDeps) {
         200,
       );
     })
-    .route("/", calendarRoutes({ config, repos, gateway, now }))
+    .route("/", calendarRoutes({ config, repos, packs, gateway, now }))
     .route("/", timetableRoutes({ repos, ai, uploads }))
     .route("/", slotRoutes({ repos }))
     .route("/", disruptionRoutes({ config, repos, packs, now }))

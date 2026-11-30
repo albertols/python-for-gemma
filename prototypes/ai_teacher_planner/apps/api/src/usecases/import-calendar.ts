@@ -1,7 +1,11 @@
 import {
+  type CalendarChange,
   canCorrectLabel,
   checkLabels,
+  diffCalendar,
+  type EventCandidate,
   type IsoDate,
+  newCandidates,
   staleClassifications,
   termSpanning,
   toCalendarDays,
@@ -22,12 +26,27 @@ import {
   type ResourceGateway,
 } from "../gateway/resource-gateway.ts";
 import type {
+  CalendarImport,
+  PackStore,
   Repos,
   StoredParentsEvening,
   StoredReportWindow,
 } from "../repos/ports.ts";
+import type { Principal } from "../routes/require-access.ts";
+import {
+  type ApplyChangeBody,
+  type ApplyChangeResult,
+  applyResolved,
+} from "./apply-change.ts";
 import { longDate } from "./calendar-events.ts";
 import { loadPlanning } from "./planning.ts";
+import {
+  type ChangePreviewResult,
+  previewResolved,
+  reimportChange,
+  requireCalendarAccess,
+  withChange,
+} from "./preview-change.ts";
 
 export interface ReportIssue {
   /** The id of the stored report window or parents' evening. */
@@ -239,30 +258,22 @@ async function readWorkbook(
 
 const rawOrNull = (raw: string) => (raw === "" ? null : raw);
 
-/**
- * Reads the workbook through the gateway. When it is sound, replaces the
- * stored calendar, report windows and parents' evenings in one transaction.
- */
-export async function importCalendar(deps: {
+/** The workbook as read through the gateway: what one import would store, or the findings that stop it. */
+export type ReadImport =
+  | { ok: false; fileHash: string; findings: ImportFinding[] }
+  | { ok: true; fileHash: string; imported: CalendarImport };
+
+/** Reads the workbook through the gateway and works out what importing it would store. Stores nothing. */
+async function readImport(deps: {
   gateway: ResourceGateway;
   repos: Repos;
   now: () => Date;
-}): Promise<ImportSummary> {
+}): Promise<ReadImport> {
   const { gateway, repos, now } = deps;
   const { name, bytes } = await readWorkbook(gateway);
   const read = await readCalendarWorkbook(bytes);
   if (!read.ok || read.academicYear === null)
-    return {
-      ok: false,
-      shown: read.findings,
-      outsideYear: [],
-      resolved: [],
-      staleCorrections: [],
-      staleEvents: [],
-      counts: { W1: 0, W2: 0 },
-      reportIssues: [],
-      importedAt: null,
-    };
+    return { ok: false, fileHash: read.fileHash, findings: read.findings };
 
   const year = read.academicYear;
   // Needs the terms, which the workbook reader does not know.
@@ -295,19 +306,178 @@ export async function importCalendar(deps: {
       raw: rawOrNull(e.date.raw),
     }),
   );
-
-  repos.calendar.replaceCalendar({
-    file: {
-      fileName: name,
-      fileHash: read.fileHash,
-      importedAt: now().toISOString(),
-      findings,
+  return {
+    ok: true,
+    fileHash: read.fileHash,
+    imported: {
+      file: {
+        fileName: name,
+        fileHash: read.fileHash,
+        importedAt: now().toISOString(),
+        findings,
+      },
+      rows: read.rows,
+      windows,
+      evenings,
     },
-    rows: read.rows,
-    windows,
-    evenings,
-  });
+  };
+}
+
+/**
+ * Reads the workbook through the gateway. When it is sound, replaces the
+ * stored calendar, report windows and parents' evenings in one transaction.
+ * This is the first import, and the "record, decide later" re-import: a plan
+ * it changes goes out of date and lists its stranded lessons.
+ */
+export async function importCalendar(deps: {
+  gateway: ResourceGateway;
+  repos: Repos;
+  now: () => Date;
+}): Promise<ImportSummary> {
+  const { repos } = deps;
+  const read = await readImport(deps);
+  if (!read.ok)
+    return {
+      ok: false,
+      shown: read.findings,
+      outsideYear: [],
+      resolved: [],
+      staleCorrections: [],
+      staleEvents: [],
+      counts: { W1: 0, W2: 0 },
+      reportIssues: [],
+      importedAt: null,
+    };
+  repos.calendar.replaceCalendar(read.imported);
   const summary = importSummary(repos);
   if (summary === null) throw new Error("The import was not stored.");
   return summary;
+}
+
+/** What a re-import would change, before anything is stored (spec 10.13). */
+export interface ReimportPreview {
+  /** False when the workbook has an error: nothing can be stored, and the old calendar stays. */
+  ok: boolean;
+  /** The file it read; the apply sends it back, and is refused if the file has changed since. */
+  fileHash: string;
+  /** What Setup's import report will show once it is stored, her decisions applied; the reader's own findings when not ok. */
+  findings: ImportFinding[];
+  /** The days the new file reads differently from the stored calendar. */
+  changes: CalendarChange[];
+  /** Wordings she could confirm that the stored calendar did not have. */
+  newEvents: EventCandidate[];
+  /** What it does to every plan. */
+  preview: ChangePreviewResult;
+}
+
+const NO_PREVIEW: ChangePreviewResult = {
+  proposals: [],
+  affected: [],
+  teacherLedLost: {},
+  corrections: 0,
+  logChanges: [],
+};
+
+/** A re-import compares with the stored calendar: the first import goes through `importCalendar`. */
+function requireStoredCalendar(repos: Repos): void {
+  if (repos.calendar.latestImport() === null)
+    throw new ApiError(
+      409,
+      "no-calendar",
+      "Import the calendar first. There is no calendar yet to compare a new file with.",
+    );
+}
+
+interface ReimportDeps {
+  gateway: ResourceGateway;
+  repos: Repos;
+  packs: PackStore;
+  now: () => Date;
+}
+
+/**
+ * Reads the workbook again and shows what storing it would change: the days
+ * it changes, the new wordings, the import report it would give, and the
+ * proposal for each plan its slot changes touch. Stores nothing.
+ */
+export async function previewReimport(
+  deps: ReimportDeps,
+  principal: Principal,
+  today: IsoDate,
+): Promise<ReimportPreview> {
+  const { repos, packs } = deps;
+  requireCalendarAccess(principal);
+  requireStoredCalendar(repos);
+  const read = await readImport(deps);
+  if (!read.ok)
+    return {
+      ok: false,
+      fileHash: read.fileHash,
+      findings: read.findings,
+      changes: [],
+      newEvents: [],
+      preview: NO_PREVIEW,
+    };
+  const resolved = reimportChange(read.imported);
+  const after = withChange(repos, resolved);
+  const summary = importSummary(after);
+  if (summary === null) throw new Error("The import was not overlaid.");
+  return {
+    ok: true,
+    fileHash: read.fileHash,
+    findings: summary.shown,
+    changes: diffCalendar(repos.calendar.rows(), read.imported.rows),
+    newEvents: newCandidates(
+      loadPlanning(repos).candidates,
+      loadPlanning(after).candidates,
+    ),
+    preview: previewResolved(repos, packs, principal, resolved, today),
+  };
+}
+
+export interface ApplyReimportBody {
+  /** The file she previewed (`ReimportPreview.fileHash`). */
+  fileHash: string;
+  mode: ApplyChangeBody["mode"];
+  accept: ApplyChangeBody["accept"];
+}
+
+/**
+ * Stores the re-import she previewed, as `applyPlanChange` stores a change:
+ * the new calendar and, in "apply" mode, the proposals she accepted, in one
+ * transaction (409 and nothing stored when a proposal is stale). Refused
+ * when the file is no longer the one she previewed, or has an error.
+ */
+export async function applyReimport(
+  deps: ReimportDeps,
+  principal: Principal,
+  body: ApplyReimportBody,
+  today: IsoDate,
+): Promise<ApplyChangeResult> {
+  const { repos, packs, now } = deps;
+  requireCalendarAccess(principal);
+  requireStoredCalendar(repos);
+  const read = await readImport(deps);
+  if (read.fileHash !== body.fileHash)
+    throw new ApiError(
+      409,
+      "calendar-changed",
+      "The calendar file changed after you looked at it. Look at the changes again before you apply them.",
+    );
+  if (!read.ok)
+    throw new ApiError(
+      422,
+      "calendar-has-errors",
+      "This calendar file has errors, so nothing was saved. The calendar you had is still in use.",
+    );
+  const resolved = reimportChange(read.imported);
+  return applyResolved(
+    repos,
+    packs,
+    principal,
+    { change: resolved.change, mode: body.mode, accept: body.accept },
+    () => resolved,
+    today,
+    now(),
+  );
 }

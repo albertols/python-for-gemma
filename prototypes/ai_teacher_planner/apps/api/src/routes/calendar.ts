@@ -2,23 +2,31 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Config } from "../config.ts";
 import { ApiError } from "../errors.ts";
 import type { ResourceGateway } from "../gateway/resource-gateway.ts";
-import type { Repos } from "../repos/ports.ts";
+import type { PackStore, Repos } from "../repos/ports.ts";
+import { todayOf } from "../today.ts";
 import {
   removeLabelCorrection,
   removeResolution,
   setLabelCorrection,
   setResolution,
 } from "../usecases/corrections.ts";
-import { importCalendar, importSummary } from "../usecases/import-calendar.ts";
+import {
+  applyReimport,
+  importCalendar,
+  importSummary,
+  previewReimport,
+  type ReimportPreview,
+} from "../usecases/import-calendar.ts";
 import { loadPlanning } from "../usecases/planning.ts";
 import { checkedTerms } from "../usecases/terms.ts";
-import { guard } from "./require-access.ts";
+import { guard, type Principal } from "./require-access.ts";
 import { createRouter } from "./router.ts";
 import {
   calendarDay,
   dateRangeQuery,
   errorResponse,
   isoDate,
+  storedDisruption,
   term,
   weekLabel,
 } from "./schemas.ts";
@@ -78,6 +86,75 @@ const postImport = createRoute({
   responses: {
     200: { description: "What the import found", content: json(summary) },
     422: errorResponse("No workbook, or more than one"),
+  },
+});
+const reimportPreview = z
+  .custom<ReimportPreview>(() => true)
+  .openapi({
+    type: "object",
+    description:
+      "{ ok, fileHash, findings, changes, newEvents, preview }: the days the file changes (CalendarChange, packages/domain reimport.ts), the wordings it adds, the import report it would give, and its ChangePreview (with each candidateKey). ok false: the file has an error and nothing can be stored",
+  });
+const postReimportPreview = createRoute({
+  method: "post",
+  path: "/api/calendar/import/preview",
+  ...guard("lesson-plans", "edit"),
+  responses: {
+    200: {
+      description:
+        "What re-importing the calendar file would change. Nothing is stored",
+      content: json(reimportPreview),
+    },
+    403: errorResponse("A re-import needs the report calendar too"),
+    409: errorResponse(
+      "no-calendar: nothing imported yet; the first import is POST /api/calendar/import",
+    ),
+    422: errorResponse("No workbook, or more than one"),
+  },
+});
+const postReimportApply = createRoute({
+  method: "post",
+  path: "/api/calendar/import/apply",
+  ...guard("lesson-plans", "edit"),
+  request: {
+    body: {
+      content: json(
+        z.object({
+          fileHash: z.string().min(1),
+          mode: z.enum(["apply", "record-only"]),
+          accept: z.array(
+            z.object({
+              planId: z.string(),
+              baseRevisionId: z.string().nullable(),
+              candidateKey: z.string().min(1),
+            }),
+          ),
+        }),
+      ),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "Stored in one transaction: the new calendar, its log entries for past lessons, and (apply) the accepted plans. Her corrections, confirmations and cancellations are kept",
+      content: json(
+        z.object({
+          disruptions: z.array(storedDisruption),
+          corrections: z.number(),
+          accepted: z.array(
+            z.object({ planId: z.string(), revisionId: z.string() }),
+          ),
+        }),
+      ),
+    },
+    403: errorResponse("A re-import needs the report calendar too"),
+    409: errorResponse(
+      "calendar-changed: the file is not the one previewed; stale-proposal: a plan changed after the preview; no-calendar. Nothing is stored",
+    ),
+    422: errorResponse(
+      "calendar-has-errors, or no workbook, or more than one. Nothing is stored",
+    ),
   },
 });
 const getImport = createRoute({
@@ -254,13 +331,37 @@ function summaryOrThrow(repos: Repos) {
 export function calendarRoutes(deps: {
   config: Config;
   repos: Repos;
+  packs: PackStore;
   gateway: ResourceGateway;
   now: () => Date;
 }) {
-  const { repos, gateway, now } = deps;
+  const { config, repos, packs, gateway, now } = deps;
+  const principalOf = (c: { get: (key: never) => unknown }) =>
+    c.get("principal" as never) as Principal;
   return createRouter()
     .openapi(postImport, async (c) =>
       c.json(await importCalendar({ gateway, repos, now }), 200),
+    )
+    .openapi(postReimportPreview, async (c) =>
+      c.json(
+        await previewReimport(
+          { gateway, repos, packs, now },
+          principalOf(c),
+          todayOf(config, now()),
+        ),
+        200,
+      ),
+    )
+    .openapi(postReimportApply, async (c) =>
+      c.json(
+        await applyReimport(
+          { gateway, repos, packs, now },
+          principalOf(c),
+          c.req.valid("json"),
+          todayOf(config, now()),
+        ),
+        200,
+      ),
     )
     .openapi(getImport, (c) => c.json(importSummary(repos), 200))
     .openapi(putWindowDate, (c) => {
