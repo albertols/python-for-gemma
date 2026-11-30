@@ -40,6 +40,16 @@ export const DRAFT_LABEL = "Assessment (from your rule)";
 /** The disclosure on a draft's card: why the planner put it there. */
 export const WHY_HERE = "Why is this here?";
 
+/** "3 of 3 · extra": an extra lesson's second line, which reads like her own lesson's "2 of 3". */
+export const EXTRA_MARK = "extra";
+export const extraSub = (
+  index: number,
+  of: number | null,
+  extra = true,
+): string => `${index} of ${of}${extra ? ` · ${EXTRA_MARK}` : ""}`;
+/** What "Why is this here?" says on an extra lesson, and what a reader hears after its name. */
+export const extraWhy = (reason: string): string => `Extra lesson: ${reason}`;
+
 /** The two answers to a draft: keep it as her own, or leave it out for this report. */
 export const MAKE_IT_MINE = "Make it mine";
 export const NOT_THIS_TIME = "Not this time";

@@ -2,12 +2,16 @@ import {
   type CourseId,
   draftsOf,
   draftTitle,
+  type ExtraNote,
+  extraNote,
+  extraTotals,
   type GroupId,
   type IsoDate,
   type LessonLogEntry,
   LOG_NOTE_LIMIT,
   lessonsFor,
   mondayOf,
+  parseLessonId,
   type SlotKey,
   sequence,
 } from "@planner/domain";
@@ -26,9 +30,11 @@ export interface CheckInLesson {
   slotKey: SlotKey;
   date: IsoDate;
   title: string;
-  /** "Demand 2 of 3": the lesson's number and the item's count for this group. Null for a spare lesson. */
+  /** "Demand 2 of 3": the lesson's number and the item's count for this group, extras included. Null for a spare lesson. */
   index: number | null;
   of: number | null;
+  /** Set on an extra lesson (M2c): "Prices 3 of 3 · extra". */
+  extra?: ExtraNote;
 }
 export interface CheckInWeek {
   /** The Monday. */
@@ -70,11 +76,20 @@ function assumedLessons(
       ),
     );
     const fresh = sequence(inputs);
+    const totals = extraTotals(fresh);
     for (const p of fresh.placements) {
       if (p.state !== "assumed" || p.slotKey === null) continue;
-      const [itemId = "", n = ""] = p.lessonId.split("#");
+      const id = parseLessonId(p.lessonId);
+      const spare = id.kind === "spare";
+      const [itemId = "", n = ""] =
+        id.kind === "lesson" || id.kind === "extra"
+          ? [id.itemId, String(id.n)]
+          : p.lessonId.split("#");
       const item = itemsById.get(itemId);
-      const spare = p.lessonId.startsWith("flex:");
+      const own = item ? lessonsFor(item, inputs.overrides, p.groupId) : 0;
+      const total = item && own > 0 ? (totals.get(itemId)?.count ?? 0) : 0;
+      const extra =
+        id.kind === "extra" ? extraNote(totals, itemId, id.n) : null;
       out.push({
         kind: "lesson",
         courseId,
@@ -85,9 +100,9 @@ function assumedLessons(
         title: spare
           ? (flexTitles.get(p.slotKey) ?? defaultFlexTitle(p))
           : (item?.title ?? itemId),
-        index: spare || !item ? null : Number(n),
-        of:
-          spare || !item ? null : lessonsFor(item, inputs.overrides, p.groupId),
+        index: spare || !item ? null : extra ? own + extra.n : Number(n),
+        of: spare || !item ? null : own + total,
+        ...(extra ? { extra } : {}),
       });
     }
     for (const d of draftsOf(fresh)) {

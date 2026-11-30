@@ -18,6 +18,8 @@ import type {
 } from "../../api/queries.ts";
 import {
   DRAFT_LABEL,
+  EXTRA_MARK,
+  extraWhy,
   PURPOSE_LABEL,
   SPARE_WORD,
   STATE_LABEL,
@@ -47,6 +49,8 @@ export interface CardModel {
   provenance: Provenance;
   /** How many files are attached to its lessons: the paper clip's number. */
   clips?: number;
+  /** Set when the card holds an extra lesson (M2c): its number among the chapter's extras, how many there are, and why. */
+  extra?: { n: number; of: number; reason: string };
   /** Set when the card holds an assessment drafted from her rule (a lesson's card when the draft is a chip on it). */
   rule?: {
     courseId: CourseId;
@@ -67,15 +71,24 @@ const DRAFT_STATE_WORDS: Partial<Record<PlacementState, string>> = {
   skipped: "not sat",
 };
 
-/** "2 of 4", "2 and 3 of 3", or "4 of 4 and 1 of 3" when the pair spans two items. */
+/**
+ * "2 of 4", "2 and 3 of 3", or "4 of 4 and 1 of 3" when the pair spans two
+ * items; an extra lesson says so: "3 of 3 · extra".
+ */
 function subOf(lessons: readonly PlacementView[]): string {
+  const mark = (v: PlacementView) => (v.extra ? ` · ${EXTRA_MARK}` : "");
   const part = (v: PlacementView) =>
-    v.of === null ? `lesson ${v.index}` : `${v.index} of ${v.of}`;
+    (v.of === null ? `lesson ${v.index}` : `${v.index} of ${v.of}`) + mark(v);
   const [first, second] = lessons;
   if (!first) return "";
   if (!second) return part(first);
-  if (first.itemId === second.itemId && first.of !== null)
-    return `${first.index} and ${second.index} of ${first.of}`;
+  // two of her lessons, or two extras, of one item read "2 and 3 of 3"; one of each says both
+  if (
+    first.itemId === second.itemId &&
+    first.of !== null &&
+    Boolean(first.extra) === Boolean(second.extra)
+  )
+    return `${first.index} and ${second.index} of ${first.of}${mark(first)}`;
   return `${part(first)} and ${part(second)}`;
 }
 
@@ -93,6 +106,7 @@ function lessonCard(slotKey: SlotKey, here: PlacementView[]): CardModel {
   const word = revision ? PURPOSE_LABEL.revision : SPARE_WORD;
   const purpose = first.purpose ? PURPOSE_LABEL[first.purpose] : null;
   const titles = [...new Set(ordered.map((v) => v.title))];
+  const extra = ordered.find((v) => v.extra)?.extra;
   return {
     id: `${first.groupId}:${ordered.map((v) => v.lessonId).join("+")}`,
     slotKey,
@@ -110,6 +124,7 @@ function lessonCard(slotKey: SlotKey, here: PlacementView[]): CardModel {
     pinned: ordered.some((v) => v.pinned),
     assessment: null,
     provenance: first.provenance,
+    ...(extra ? { extra } : {}),
   };
 }
 
@@ -235,7 +250,11 @@ export function declaredFor(
 export function describeCard(card: CardModel, status: SlotStatus): string {
   const what = [card.title, card.sub].filter(Boolean).join(", ");
   const reason =
-    card.rule && card.kind === "assessment" ? card.rule.reason : "";
+    card.rule && card.kind === "assessment"
+      ? card.rule.reason
+      : card.extra
+        ? extraWhy(card.extra.reason)
+        : "";
   if (status === "cancelled")
     return `${what}, cancelled, not moved until you accept a new plan`;
   const parts = [what];

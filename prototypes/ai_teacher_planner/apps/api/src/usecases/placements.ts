@@ -7,6 +7,9 @@ import {
   draftsOf,
   draftTitle,
   ENGINE,
+  type ExtraNote,
+  extraNote,
+  extraTotals,
   type FlexEdit,
   type GroupId,
   type IsoDate,
@@ -14,6 +17,7 @@ import {
   lessonsFor,
   type Placement,
   type Provenance,
+  parseLessonId,
   type ReportKey,
   type SowItem,
 } from "@planner/domain";
@@ -23,9 +27,11 @@ export type PlacementView = Omit<Placement, "purpose"> & {
   courseId: CourseId;
   date: IsoDate;
   period: number;
-  /** Null for a spare lesson. */
+  /** Null for a spare lesson; for an extra lesson, the item it is extra time for (never `x:…`). */
   itemId: string | null;
+  /** The lesson's number among the item's lessons: her own first, then its extras (an extra is 3 of 3 on an item of 2 and 1). */
   index: number | null;
+  /** The item's lessons for this group, her own and its extras: "1 of 3" on her lessons too. */
   of: number | null;
   title: string;
   kind: SowItem["kind"] | "flex";
@@ -44,6 +50,12 @@ export type PlacementView = Omit<Placement, "purpose"> & {
    * ordinary spare lesson for revision, or give a block lesson another purpose).
    */
   inRevisionBlock: boolean;
+  /**
+   * Set on an extra lesson (M2c): its number among the item's extras, how many
+   * extras the item has, and why (the locked list's reason, or the head's when
+   * the spread has been switched off after it was taught or frozen). Null otherwise.
+   */
+  extra: ExtraNote | null;
 };
 
 /** A spare lesson's title when she has not given it one. */
@@ -156,6 +168,7 @@ export function placementsIn(
     const flexTitles = new Map(flexEdits.map((e) => [e.slotKey, e.title]));
     const flexPurposes = new Map(flexEdits.map((e) => [e.slotKey, e.purpose]));
     const examPractice = repos.rules.get(courseId)?.examPractice === true;
+    const totals = extraTotals(head.snapshot);
     const groupIds = [
       ...new Set(head.snapshot.placements.map((p) => p.groupId)),
     ];
@@ -175,7 +188,8 @@ export function placementsIn(
       if (p.slotKey === null) continue;
       const { date, period } = partsOf(p.slotKey);
       if (date < from || date > to) continue;
-      if (p.lessonId.startsWith("flex:")) {
+      const id = parseLessonId(p.lessonId);
+      if (id.kind === "spare") {
         if (date < today && p.state === "planned" && !flexTitles.has(p.slotKey))
           continue;
         // any edit of hers stops the rule's default; the revision block keeps its own name
@@ -200,11 +214,21 @@ export function placementsIn(
               : null,
           purposeFrom: edited ? "teacher" : byRule ? "rule" : null,
           inRevisionBlock: p.purpose === "revision",
+          extra: null,
         });
         continue;
       }
-      const [itemId = "", n = "0"] = p.lessonId.split("#");
+      // an id that is neither her lesson nor an extra (an item taken out, an old id) is named as it is
+      const [itemId = "", n = "0"] =
+        id.kind === "lesson" || id.kind === "extra"
+          ? [id.itemId, String(id.n)]
+          : p.lessonId.split("#");
       const item = items.get(itemId);
+      const own = item ? lessonsFor(item, overrides, p.groupId) : 0;
+      // her lessons and the item's extras make one count: "1 of 3", "3 of 3 · extra"
+      const more = own > 0 ? (totals.get(itemId)?.count ?? 0) : 0;
+      const extra =
+        id.kind === "extra" ? extraNote(totals, itemId, id.n) : null;
       placements.push({
         ...p,
         state: shown(p, date),
@@ -212,15 +236,17 @@ export function placementsIn(
         date,
         period,
         itemId,
-        index: Number(n),
-        of: item ? lessonsFor(item, overrides, p.groupId) : null,
+        index: extra ? own + extra.n : Number(n),
+        of: item ? own + more : null,
         // an item taken out of the scheme after the plan was accepted keeps its id
         title: item?.title ?? itemId,
         kind: item?.kind ?? "teaching",
-        provenance: item?.provenance ?? ENGINE,
+        // an extra lesson is the engine's, whoever made the chapter
+        provenance: extra ? ENGINE : (item?.provenance ?? ENGINE),
         purpose: null,
         purposeFrom: null,
         inRevisionBlock: false,
+        extra,
       });
     }
     declared.push(
@@ -305,7 +331,11 @@ function declaredOf(
   const byGroup = new Map<GroupId, Set<string>>();
   for (const p of snapshot) {
     if (p.state !== "declared" || p.slotKey !== null) continue;
-    const itemId = p.lessonId.split("#")[0] ?? "";
+    const id = parseLessonId(p.lessonId);
+    const itemId =
+      id.kind === "lesson" || id.kind === "extra"
+        ? id.itemId
+        : (p.lessonId.split("#")[0] ?? "");
     const set = byGroup.get(p.groupId) ?? new Set<string>();
     set.add(itemId);
     byGroup.set(p.groupId, set);

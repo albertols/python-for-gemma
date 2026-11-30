@@ -7,6 +7,7 @@ import type {
 } from "@planner/domain";
 import type { ExportLesson, HeldBack } from "@planner/exporters";
 import type { Repos } from "../repos/ports.ts";
+import { EXTRA_TIME_KIND } from "./extra-time.ts";
 import { type AssessmentView, placementsIn } from "./placements.ts";
 import { loadPlanning } from "./planning.ts";
 
@@ -33,9 +34,13 @@ const labelled = (
     ? `${title} (${index} of ${of})`
     : title;
 
+/** What an export adds to an extra lesson's title. */
+export const EXTRA_TIME_MARK = "(extra time)";
+
 /**
  * Items that an export would hold: AI suggestions still awaiting review whose
- * course is one of `courseIds`. An item with no course never matches, so a
+ * course is one of `courseIds`. A draft extra-time list is not one: the list is
+ * used only once she has locked it, so nothing in the export waits for it. An item with no course never matches, so a
  * suggestion for another course (or none) never warns about this export.
  */
 function awaitingReview(
@@ -45,7 +50,12 @@ function awaitingReview(
   const courses = new Set(courseIds);
   return repos.ai
     .listItems({ review: "suggested" })
-    .filter((i) => i.courseId !== null && courses.has(i.courseId))
+    .filter(
+      (i) =>
+        i.kind !== EXTRA_TIME_KIND &&
+        i.courseId !== null &&
+        courses.has(i.courseId),
+    )
     .map((item): HeldBack => {
       const run = repos.ai.getRun(item.runId);
       const provenance: Provenance = {
@@ -105,7 +115,9 @@ export function exportData(
     title:
       p.purposeFrom === "rule"
         ? "Exam practice"
-        : labelled(p.title, p.index, p.of),
+        : p.extra
+          ? `${labelled(p.title, p.index, p.of)} ${EXTRA_TIME_MARK}`
+          : labelled(p.title, p.index, p.of),
     state: p.state,
     provenance: p.provenance,
   }));

@@ -45,3 +45,15 @@ Feature: Extra time on screen
     And I change the extra lessons of "Markets" to 1 with the keyboard while it saves
     Then "Markets" shows priority 3 and 1 extra lesson, and the card says "The draft is saved."
     And the stored draft has "Markets" at priority 3 and 1 extra lesson
+
+  Scenario: An extra lesson in the proposal and on the board
+    Given the course has an accepted plan and a locked extra-time list
+    When I press "See what changes" on the board
+    Then the proposal lists "Prices — extra lesson 1 of 1: new" for 13 1, 13 3 and 13 5
+    And the proposal holds nothing back
+    When I accept the proposal
+    Then the board shows 13 1's "Prices" with "3 of 3 · extra"
+    When I open "Why is this here?" on the extra lesson
+    Then the extra lesson's panel says "Extra lesson: set in most invented past papers; covers four invented points"
+    And the page has no serious accessibility violations
+    And the page has no serious accessibility violations in the light theme

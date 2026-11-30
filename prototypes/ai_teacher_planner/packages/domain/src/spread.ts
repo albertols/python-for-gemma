@@ -6,9 +6,9 @@ import { type IsoDate, weekdayOf } from "./dates.ts";
 import { draftingOn, linkedItemIds } from "./drafts.ts";
 import {
   type ExtraGiven,
+  type ExtraHeldBack,
   type ExtraTimeRow,
   extraReason,
-  type HeldBack,
   type LateGuard,
   type SpreadSummary,
 } from "./extra-time.ts";
@@ -490,7 +490,7 @@ export function spreadSummary(args: {
       reason: reasonOf(itemId),
     }));
 
-  const groups = new Map<string, HeldBack>();
+  const groups = new Map<string, ExtraHeldBack>();
   const keyOf = (h: HeldTry) =>
     [h.itemId, h.guard.kind, h.guard.label, h.guard.date].join("\u0000");
   for (const h of args.held) {
@@ -576,7 +576,7 @@ function andList(names: readonly string[]): string {
  * revision and the exam are "the end of content before revision"; her buffer
  * lesson is 'they would use your buffer lesson "Buffer" for 13 3.'
  */
-export function heldBackSentence(h: HeldBack, itemTitle: string): string {
+export function heldBackSentence(h: ExtraHeldBack, itemTitle: string): string {
   const one = h.count === 1;
   const lessons = one ? "1 extra lesson" : `${h.count} extra lessons`;
   const they = one ? "it" : "they";
@@ -603,4 +603,55 @@ export function belowBufferSentence(
 ): string {
   const lessons = b.spares === 1 ? "lesson" : "lessons";
   return `${b.groupId} has ${b.spares} spare ${lessons} left, below your buffer of ${buffer}: extra lessons already started are kept.`;
+}
+
+/** How many extra lessons an item has in a plan, and why: what every surface names an extra from. */
+export interface ExtraTotal {
+  count: number;
+  reason: string;
+}
+
+/**
+ * The extra lessons of each item in a plan, by item id. The summary has them
+ * (also for a plan with the spread off, which keeps taught and frozen extras);
+ * a plan with extras and no summary gets the highest number placed and the
+ * reason "extra time". Extras are recognised by `parseLessonId` only: an
+ * official exam's id starts with "x:" too.
+ */
+export function extraTotals(
+  plan: Pick<PlanSnapshot, "placements" | "spread">,
+): Map<string, ExtraTotal> {
+  const out = new Map<string, ExtraTotal>();
+  for (const g of plan.spread?.given ?? [])
+    if (g.extras > 0) out.set(g.itemId, { count: g.extras, reason: g.reason });
+  const placed = new Map<string, number>();
+  for (const p of plan.placements) {
+    const x = parseLessonId(p.lessonId);
+    if (x.kind === "extra")
+      placed.set(x.itemId, Math.max(placed.get(x.itemId) ?? 0, x.n));
+  }
+  for (const [itemId, count] of placed)
+    if (!out.has(itemId)) out.set(itemId, { count, reason: "extra time" });
+  return out;
+}
+
+/** What one extra lesson says about itself: its number, how many its item has, and why. */
+export interface ExtraNote {
+  n: number;
+  of: number;
+  reason: string;
+}
+
+/** The extra lesson `n` of `itemId`, as `extraTotals` has the item (a plan that does not name it: "extra time"). */
+export function extraNote(
+  totals: ReadonlyMap<string, ExtraTotal>,
+  itemId: string,
+  n: number,
+): ExtraNote {
+  const t = totals.get(itemId);
+  return {
+    n,
+    of: Math.max(t?.count ?? n, n),
+    reason: t?.reason ?? "extra time",
+  };
 }

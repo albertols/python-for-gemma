@@ -5,8 +5,10 @@ import {
   type PlanDiffEntry,
   type PlanMetrics,
   type Proposal,
+  type SpreadSummary,
+  sequence,
 } from "@planner/domain";
-import { syntheticScheme } from "@planner/fixtures";
+import { spreadWorld, syntheticScheme } from "@planner/fixtures";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
@@ -14,9 +16,11 @@ import {
   changeSentence,
   changesByGroup,
   conflictSentence,
+  heldBackLines,
   namesFrom,
   ProposalDiff,
   summaryRows,
+  withExtraNames,
   withRevisionNames,
 } from "./ProposalDiff.tsx";
 
@@ -624,4 +628,172 @@ test("a lesson of the revision block is named Revision and exam practice; anothe
   expect(named.lesson("13 1", "flex:13 1:cp:revision#1")).toBe("Spare lesson");
   expect(named.lesson("13 3", "flex:13 3:cp:revision#3")).toBe("Spare lesson");
   expect(named.lesson("13 1", "ch3#3")).toBe("Markets 3 of 4");
+});
+
+// ---- extra lessons (M2c) ----
+
+const spread = spreadWorld();
+const topics = namesFrom(spread.items, []);
+const spreadPlan = sequence(spread);
+
+test("an extra in the proposal: new, moved and removed", () => {
+  expect(
+    changeSentence(
+      entry({
+        lessonId: "x:c28#1",
+        change: "added",
+        from: null,
+        to: "13 1|2027-02-01|5",
+        extra: { n: 1, of: 2, reason: "applies two invented models" },
+      }),
+      topics,
+    ),
+  ).toBe(
+    "Topic 28 — extra lesson 1 of 2: new, Monday 1 February, period 5: applies two invented models",
+  );
+  expect(
+    changeSentence(
+      entry({
+        lessonId: "x:c34#1",
+        change: "removed",
+        from: "13 3|2027-05-11|5",
+        to: null,
+        extra: { n: 1, of: 1, reason: "applies the invented mix" },
+      }),
+      topics,
+    ),
+  ).toBe("Topic 34 — extra lesson 1 of 1: removed");
+  expect(
+    changeSentence(
+      entry({
+        lessonId: "x:c28#2",
+        change: "moved",
+        from: "13 1|2027-02-01|5",
+        to: "13 1|2027-02-03|2",
+        extra: { n: 2, of: 2, reason: "applies two invented models" },
+      }),
+      topics,
+    ),
+  ).toBe(
+    "Topic 28 — extra lesson 2 of 2: moved, Monday 1 February, period 5 → Wednesday 3 February, period 2",
+  );
+});
+
+test("an extra that lost its slot, or whose answer changed, says so like a lesson does", () => {
+  const extra = { n: 1, of: 2, reason: "applies two invented models" };
+  expect(
+    changeSentence(
+      entry({
+        lessonId: "x:c28#1",
+        change: "removed",
+        from: "13 1|2027-02-01|5",
+        to: null,
+        slotGone: true,
+        extra,
+      }),
+      topics,
+    ),
+  ).toBe(
+    "Topic 28 — extra lesson 1 of 2: its lesson slot no longer exists. removed",
+  );
+  expect(
+    changeSentence(
+      entry({
+        lessonId: "x:c28#1",
+        change: "state",
+        from: "13 1|2027-02-01|5",
+        to: "13 1|2027-02-01|5",
+        fromState: "planned",
+        toState: "skipped",
+        extra,
+      }),
+      topics,
+    ),
+  ).toBe(
+    "Topic 28 — extra lesson 1 of 2: Monday 1 February, period 5, Planned → Skipped",
+  );
+});
+
+test("names: an extra is its item's extra lesson, an official exam's x: id is left as it is", () => {
+  expect(topics.lesson("13 1", "x:c28#1")).toBe("Topic 28 — extra lesson 1");
+  expect(topics.lesson("13 1", "x:WBS14")).toBe("x:WBS14");
+  expect(topics.lesson("13 1", "x:c28#0")).toBe("x:c28#0");
+  // an extra is never "past the end" of its item
+  expect(topics.pastTheEnd("13 1", "x:c28#9")).toBeNull();
+  expect(topics.pastTheEnd("13 1", "c28#9")).toMatch(/Topic 28 lesson 9/);
+});
+
+test("withExtraNames: an extra's 'of' and her own lessons' total come from the plan's extras", () => {
+  const named = withExtraNames(topics, spreadPlan);
+  expect(named.lesson("13 1", "x:c28#2")).toBe(
+    "Topic 28 — extra lesson 2 of 2",
+  );
+  expect(named.lesson("13 1", "x:c28#1")).toBe(
+    "Topic 28 — extra lesson 1 of 2",
+  );
+  // Topic 28 has 2 extra lessons: her own lessons count them, as the board does
+  const own = spread.items.find((i) => i.id === "c28")?.lessons ?? 0;
+  expect(named.lesson("13 1", "c28#1")).toBe(`Topic 28 1 of ${own + 2}`);
+  // an item with no extras is named as before, and a spare lesson too
+  expect(named.lesson("13 1", "c1#1")).toBe(topics.lesson("13 1", "c1#1"));
+  expect(named.lesson("13 1", "flex:13 1:cp:revision#1")).toBe("Spare lesson");
+  // the revision block's name still wins when both are applied
+  const both = withRevisionNames(named, spreadPlan);
+  expect(both.lesson("13 1", "x:c28#1")).toBe("Topic 28 — extra lesson 1 of 2");
+});
+
+const SUMMARY: SpreadSummary = {
+  buffer: 2,
+  budget: 3,
+  given: [],
+  heldBack: [
+    {
+      itemId: "c29",
+      count: 2,
+      guard: { kind: "assessment", label: "Assessment 30", date: "2027-02-12" },
+      groupIds: ["13 1", "13 3", "13 5"],
+    },
+  ],
+  belowBuffer: [{ groupId: "13 3", spares: 1 }],
+};
+
+test("the proposal lists held-back extras and the buffer warning, in that order", () => {
+  expect(heldBackLines(SUMMARY, topics)).toEqual([
+    '2 extra lessons held back for Topic 29: they would make the assessment "Assessment 30" late for 13 1, 13 3 and 13 5.',
+    "13 3 has 1 spare lesson left, below your buffer of 2: extra lessons already started are kept.",
+  ]);
+  expect(heldBackLines(null, topics)).toEqual([]);
+  expect(
+    heldBackLines({ ...SUMMARY, heldBack: [], belowBuffer: [] }, topics),
+  ).toEqual([]);
+});
+
+test("the dialog lists the held-back extras and the buffer warning under their own heading", () => {
+  const after = metrics(10, 0, false);
+  const proposal = {
+    before: null,
+    after: { perGroup: { "13 1": after } },
+    candidate: { ...spreadPlan, spread: SUMMARY, checkpoints: [] },
+    conflicts: [],
+    diff: { entries: [] },
+  } as unknown as Proposal;
+  const html = renderToStaticMarkup(
+    createElement(ProposalDiff, { proposal, names: topics }),
+  );
+  expect(html).toContain("Extra lessons");
+  expect(html).toContain("2 extra lessons held back for Topic 29");
+  expect(html).toContain(
+    "13 3 has 1 spare lesson left, below your buffer of 2",
+  );
+  // a plan with no summary adds no section
+  const plain = renderToStaticMarkup(
+    createElement(ProposalDiff, {
+      proposal: {
+        ...proposal,
+        candidate: { ...proposal.candidate, spread: null },
+      } as Proposal,
+      names: topics,
+    }),
+  );
+  expect(plain).not.toContain("Extra lessons");
 });

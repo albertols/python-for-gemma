@@ -71,8 +71,11 @@ export function SlotCell({
       : declared
         ? `Declared: ${declared.join(", ")}`
         : null;
-    // a spare lesson's or a draft's panel must not be cut off by the cell
-    const clip = card?.kind === "flex" || card?.rule ? "" : "overflow-hidden";
+    // a spare lesson's, a draft's or an extra lesson's panel must not be cut off by the cell
+    const clip =
+      card?.kind === "flex" || card?.rule || card?.extra
+        ? ""
+        : "overflow-hidden";
     return (
       <td
         {...common}

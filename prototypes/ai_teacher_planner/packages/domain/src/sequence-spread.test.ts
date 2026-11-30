@@ -1,7 +1,7 @@
 import { SPREAD_ROWS, spreadWorld } from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
 import { reportKey } from "./assessment-rule.ts";
-import type { ExtraTimeRow, HeldBack } from "./extra-time.ts";
+import type { ExtraHeldBack, ExtraTimeRow } from "./extra-time.ts";
 import { freezeHorizonEnd, isHistory, slotDate } from "./history.ts";
 import { parseLessonId, windowSpareCheckpoint } from "./lessons.ts";
 import {
@@ -184,7 +184,7 @@ describe("held back before an earlier deadline", () => {
       { itemId: "c30", count: 1, guard, groupIds: all },
     ]);
     expect(
-      heldBackSentence(spreadOf(h)?.heldBack[1] as HeldBack, "Topic 29"),
+      heldBackSentence(spreadOf(h)?.heldBack[1] as ExtraHeldBack, "Topic 29"),
     ).toBe(
       '2 extra lessons held back for Topic 29: they would make the assessment "Assessment 30" late for 13 1, 13 3 and 13 5.',
     );
@@ -219,7 +219,7 @@ describe("held back before an earlier deadline", () => {
       { itemId: "c30", count: 1, guard, groupIds: all },
     ]);
     expect(
-      heldBackSentence(spreadOf(x)?.heldBack[1] as HeldBack, "Topic 28"),
+      heldBackSentence(spreadOf(x)?.heldBack[1] as ExtraHeldBack, "Topic 28"),
     ).toBe(
       '1 extra lesson held back for Topic 28: it would use your buffer lesson "Buffer" for 13 1, 13 3 and 13 5.',
     );
@@ -500,7 +500,7 @@ describe("fix round 1", () => {
       },
     ]);
     expect(
-      heldBackSentence(spreadOf(x)?.heldBack[0] as HeldBack, "Topic 29"),
+      heldBackSentence(spreadOf(x)?.heldBack[0] as ExtraHeldBack, "Topic 29"),
     ).toBe(
       '1 extra lesson held back for Topic 29: it would make the assessment "Linked test" late for 13 1, 13 3 and 13 5.',
     );
@@ -682,7 +682,7 @@ describe("newlyLate", () => {
 });
 
 describe("the sentences", () => {
-  const h = (over: Partial<HeldBack>): HeldBack => ({
+  const h = (over: Partial<ExtraHeldBack>): ExtraHeldBack => ({
     itemId: "c29",
     count: 2,
     guard: { kind: "assessment", label: "Assessment 30", date: "2027-03-01" },

@@ -1,6 +1,11 @@
 import type { LessonLogEntry } from "@planner/domain";
 import { fullDay } from "../../lib/dates.ts";
-import { NOT_SAT, SAT_AS_PLANNED, STATE_LABEL } from "../../lib/plan-words.ts";
+import {
+  extraSub,
+  NOT_SAT,
+  SAT_AS_PLANNED,
+  STATE_LABEL,
+} from "../../lib/plan-words.ts";
 
 /** One lesson waiting for her answer (a row of GET /api/checkin). */
 export interface WaitingLesson {
@@ -15,6 +20,8 @@ export interface WaitingLesson {
   /** The lesson's number and the item's count for this group; null for a spare lesson. */
   index: number | null;
   of: number | null;
+  /** Set on an extra lesson (M2c): "Prices 3 of 3 · extra". */
+  extra?: { n: number; of: number; reason: string } | undefined;
 }
 export interface WaitingWeek {
   /** The Monday. */
@@ -95,7 +102,10 @@ export const confirmSentence = (groupId: string, monday: string): string =>
 /** "Demand 2 of 3, Thursday 12 November, period 4": the wording of the proposal, so a double's halves differ. */
 export function lessonLabel(l: WaitingLesson): string {
   const period = l.slotKey.split("|")[2] ?? "";
-  const name = l.index === null ? l.title : `${l.title} ${l.index} of ${l.of}`;
+  const name =
+    l.index === null
+      ? l.title
+      : `${l.title} ${extraSub(l.index, l.of, l.extra !== undefined)}`;
   return `${name}, ${fullDay(l.date)}, period ${period}`;
 }
 

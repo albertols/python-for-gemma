@@ -11,6 +11,7 @@ import {
 import type { CardModel } from "../screens/board/board-plan.ts";
 import { AiBadge } from "./AiBadge.tsx";
 import { DraftWhy } from "./DraftWhy.tsx";
+import { ExtraWhy } from "./ExtraWhy.tsx";
 import { Disclosure } from "./ui/disclosure.tsx";
 
 /** The card's small lines: two of them and the group's line fit one period's height. */
@@ -121,9 +122,18 @@ export function LessonCard({
           aria-hidden="true"
           className={`${SMALL} truncate font-medium ${card.state === "skipped" ? "line-through" : ""}`}
         >
-          {line}
+          {card.extra ? card.title : line}
         </span>
       )}
+      {card.extra ? (
+        // "3 of 3 · extra" is too long to share the title's line in a narrow cell
+        <span
+          aria-hidden="true"
+          className={`${SMALL} truncate ${card.state === "skipped" ? "line-through" : ""}`}
+        >
+          {card.sub}
+        </span>
+      ) : null}
       <span
         aria-hidden="true"
         className="flex items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] leading-tight"
@@ -166,6 +176,13 @@ export function LessonCard({
       {card.rule ? (
         <DraftWhy
           rule={card.rule}
+          onLeft={popoverOnLeft}
+          defaultOpen={defaultOpen}
+        />
+      ) : null}
+      {card.extra ? (
+        <ExtraWhy
+          extra={card.extra}
           onLeft={popoverOnLeft}
           defaultOpen={defaultOpen}
         />

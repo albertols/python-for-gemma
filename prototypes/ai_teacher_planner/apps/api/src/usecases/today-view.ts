@@ -36,6 +36,8 @@ export interface TodayLesson {
   lessonId: string;
   title: string;
   kind: PlacementView["kind"];
+  /** Set when the lesson is an extra lesson (M2c): which one, of how many, and why. */
+  extra?: NonNullable<PlacementView["extra"]>;
 }
 
 /** The assessment a plan puts in one of today's slots. */
@@ -65,6 +67,7 @@ function lessonIn(
     lessonId: first.lessonId,
     title: titles.join(" and "),
     kind: first.kind,
+    ...(first.extra ? { extra: first.extra } : {}),
   };
 }
 

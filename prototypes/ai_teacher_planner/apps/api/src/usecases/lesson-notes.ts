@@ -1,4 +1,4 @@
-import { lessonsFor } from "@planner/domain";
+import { extraTotals, lessonsFor, parseLessonId } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { SavedMaterial } from "../materials/store.ts";
 import type {
@@ -75,7 +75,11 @@ export function checkedLesson(repos: Repos, groupId: string, lessonId: string) {
     throw new ApiError(404, "no-such-group", "There is no such group.");
 }
 
-/** Every content lesson in the plans' heads, with its name. */
+/**
+ * Every content lesson in the plans' heads, with its name: "Prices, lesson 1 of 3",
+ * and for an extra lesson (M2c) "Prices, extra lesson 1 of 1". Her lessons count the
+ * item's extras in their total, as the board does.
+ */
 function lessonsInPlans(repos: Repos): Map<string, string> {
   const named = new Map<string, string>();
   for (const head of repos.plans.heads()) {
@@ -83,17 +87,25 @@ function lessonsInPlans(repos: Repos): Map<string, string> {
       repos.scheme.items(head.planId).map((i) => [i.id, i]),
     );
     const overrides = repos.scheme.overrides(head.planId);
+    const totals = extraTotals(head.snapshot);
     for (const p of head.snapshot.placements) {
-      if (p.lessonId.startsWith("flex:")) continue;
-      const [itemId = "", n = ""] = p.lessonId.split("#");
+      const id = parseLessonId(p.lessonId);
+      if (id.kind === "spare") continue;
+      const [itemId = "", n = ""] =
+        id.kind === "lesson" || id.kind === "extra"
+          ? [id.itemId, String(id.n)]
+          : p.lessonId.split("#");
       const item = items.get(itemId);
-      const of = item ? lessonsFor(item, overrides, p.groupId) : null;
-      named.set(
-        key(p.groupId, p.lessonId),
-        item
-          ? `${item.title}, lesson ${n}${of === null ? "" : ` of ${of}`}`
-          : p.lessonId,
-      );
+      const own = item ? lessonsFor(item, overrides, p.groupId) : null;
+      let name = p.lessonId;
+      if (item && id.kind === "extra") {
+        const of = Math.max(totals.get(itemId)?.count ?? id.n, id.n);
+        name = `${item.title}, extra lesson ${id.n} of ${of}`;
+      } else if (item && own !== null) {
+        const total = own > 0 ? (totals.get(itemId)?.count ?? 0) : 0;
+        name = `${item.title}, lesson ${n} of ${own + total}`;
+      }
+      named.set(key(p.groupId, p.lessonId), name);
     }
   }
   return named;

@@ -17,9 +17,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { AssessmentView, PlacementView } from "../../api/queries.ts";
 import { DraftAnswered } from "../../components/DraftWhy.tsx";
+import { ExtraWhy } from "../../components/ExtraWhy.tsx";
 import { LessonCard, spareWordsOf } from "../../components/LessonCard.tsx";
 import {
   DRAFT_LABEL,
+  extraWhy,
   MAKE_IT_MINE,
   NOT_THIS_TIME,
   REVISION_EXPLANATION,
@@ -70,6 +72,7 @@ function viewsOf(world: PlanInputs): {
           purpose: null,
           purposeFrom: null,
           inRevisionBlock: false,
+          extra: null,
         },
       ];
     const [itemId = "", n = "0"] = p.lessonId.split("#");
@@ -87,6 +90,7 @@ function viewsOf(world: PlanInputs): {
         purpose: null,
         purposeFrom: null,
         inRevisionBlock: false,
+        extra: null,
       },
     ];
   });
@@ -274,6 +278,7 @@ test("the cell's accessible name is unchanged and the lesson is in aria-describe
     purpose: null,
     purposeFrom: null,
     inRevisionBlock: false,
+    extra: null,
   };
   const cell = cellAt(
     boardFor(
@@ -434,6 +439,7 @@ test("a spare lesson's purpose is on the card's face", () => {
     purpose: "support",
     purposeFrom: null,
     inRevisionBlock: false,
+    extra: null,
   };
   const cell = cellAt(
     boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
@@ -472,6 +478,7 @@ test("a spare lesson with the rule's default purpose says Exam practice, and its
     purpose: "exam-practice",
     purposeFrom: "rule",
     inRevisionBlock: false,
+    extra: null,
   };
   const cell = cellAt(
     boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
@@ -510,6 +517,7 @@ const revisionView = (over: Partial<PlacementView> = {}): PlacementView => ({
   purpose: null,
   purposeFrom: null,
   inRevisionBlock: true,
+  extra: null,
   ...over,
 });
 const revisionCell = (view: PlacementView) =>
@@ -710,6 +718,7 @@ test("an in-lesson draft is a chip on its lesson, and the lesson's card carries 
     purpose: null,
     purposeFrom: null,
     inRevisionBlock: false,
+    extra: null,
   };
   const c = cardsFor([lesson], [draftView({ slotUse: "in-lesson" })]).get(
     "13 1|2027-03-05|6",
@@ -798,4 +807,150 @@ test("after an answer a status line points to See what changes and to undoing on
     expect(out).toContain("undo");
     expect(out).toContain("scheme of work");
   }
+});
+
+// ---- extra lessons (M2c) ----
+
+const EXTRA_REASON =
+  "set in most invented past papers; covers four invented points";
+/** What GET /api/placements says for 13 1's extra lesson of Prices (2 lessons of its own and 1 extra). */
+const extraView: PlacementView = {
+  groupId: "13 1",
+  lessonId: "x:ch4#1",
+  slotKey: "13 1|2026-12-04|6",
+  state: "planned",
+  pinned: false,
+  mergedInto: null,
+  viaCover: false,
+  courseId: "ial-business-u4",
+  date: "2026-12-04",
+  period: 6,
+  itemId: "ch4",
+  index: 3,
+  of: 3,
+  title: "Prices",
+  kind: "teaching",
+  provenance: ENGINE,
+  purpose: null,
+  purposeFrom: null,
+  inRevisionBlock: false,
+  extra: { n: 1, of: 1, reason: EXTRA_REASON },
+};
+const EXTRA_SLOT = "13 1|2026-12-04|6";
+const extraCard = cardsFor([extraView], []).get(EXTRA_SLOT) as CardModel;
+
+test("an extra's card reads like her lesson", () => {
+  expect(extraCard).toMatchObject({
+    title: "Prices",
+    sub: "3 of 3 · extra",
+    kind: "teaching",
+    extra: { n: 1, of: 1, reason: EXTRA_REASON },
+  });
+  // her own lesson of the item has no extra
+  const own = cardsFor(
+    [
+      {
+        ...extraView,
+        lessonId: "ch4#2",
+        slotKey: "13 1|2026-12-02|2",
+        index: 2,
+        extra: null,
+      },
+    ],
+    [],
+  ).get("13 1|2026-12-02|2") as CardModel;
+  expect(own.sub).toBe("2 of 3");
+  expect(own.extra).toBeUndefined();
+  expect(describeCard(extraCard, "open")).toBe(
+    `Prices, 3 of 3 · extra, ${extraWhy(EXTRA_REASON)}, planned`,
+  );
+  expect(extraWhy(EXTRA_REASON)).toBe(`Extra lesson: ${EXTRA_REASON}`);
+  expect(describeCard(extraCard, "cancelled")).toBe(
+    "Prices, 3 of 3 · extra, cancelled, not moved until you accept a new plan",
+  );
+});
+
+test("an extra merged with the lesson before it reads both numbers", () => {
+  const mine = { ...extraView, lessonId: "ch4#2", index: 2, extra: null };
+  const merged = cardsFor(
+    [{ ...extraView, mergedInto: "ch4#2" }, mine],
+    [],
+  ).get(EXTRA_SLOT) as CardModel;
+  expect(merged.sub).toBe("2 of 3 and 3 of 3 · extra");
+  expect(merged.extra).toMatchObject({ n: 1 });
+});
+
+test("an extra's card shows the title, '3 of 3 · extra', and Why is this here? with the reason in its panel", () => {
+  const closed = renderToStaticMarkup(
+    createElement(LessonCard, { card: extraCard, status: "open" }),
+  );
+  expect(closed).toContain("Prices");
+  expect(closed).toContain("3 of 3 · extra");
+  expect(closed).toContain(WHY_HERE);
+  expect(closed).not.toContain("Extra lesson:");
+  const open = renderToStaticMarkup(
+    createElement(LessonCard, {
+      card: extraCard,
+      status: "open",
+      defaultOpen: true,
+    }),
+  );
+  expect(open).toContain(`Extra lesson: ${EXTRA_REASON}`);
+  // a lesson of hers has no such button
+  const own = cardsFor(
+    [
+      {
+        ...extraView,
+        lessonId: "ch4#2",
+        slotKey: "13 1|2026-12-02|2",
+        index: 2,
+        extra: null,
+      },
+    ],
+    [],
+  ).get("13 1|2026-12-02|2") as CardModel;
+  expect(
+    renderToStaticMarkup(
+      createElement(LessonCard, { card: own, status: "open" }),
+    ),
+  ).not.toContain(WHY_HERE);
+});
+
+test("the extra's panel is a named disclosure that says whose it is", () => {
+  const out = renderToStaticMarkup(
+    createElement(ExtraWhy, {
+      extra: extraCard.extra as NonNullable<CardModel["extra"]>,
+      onLeft: false,
+      defaultOpen: true,
+    }),
+  );
+  expect(out).toContain(`Extra lesson: ${EXTRA_REASON}`);
+  expect(out).toContain("extra lesson 1 of 1 for this chapter");
+});
+
+test("an extra lesson's cell is not clipped, so its Why is this here? panel is not cut off", () => {
+  const SLOT = "13 1|2026-11-27|6";
+  const at = (card: CardModel) =>
+    html(
+      cellAt(
+        boardFor(
+          FORTNIGHT,
+          days,
+          paceWorld().slots,
+          [SEED_TIMETABLE],
+          () => [],
+          {
+            cards: new Map([[SLOT, card]]),
+          },
+        ),
+        "2026-11-27",
+        6,
+      ),
+    );
+  const { extra: _, ...own } = { ...extraCard, sub: "2 of 3" };
+  const clipped = /<td[^>]*overflow-hidden/;
+  expect(at({ ...own, slotKey: SLOT })).toMatch(clipped);
+  const open = at({ ...extraCard, slotKey: SLOT });
+  expect(open).toContain(WHY_HERE);
+  expect(open).not.toMatch(clipped);
 });

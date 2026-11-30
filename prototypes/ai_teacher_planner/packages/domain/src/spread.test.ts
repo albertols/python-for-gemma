@@ -11,11 +11,13 @@ import {
   type Placement,
   type PlanInputs,
   type PlanSnapshot,
+  spreadOf,
 } from "./plan.ts";
 import { TEACHER } from "./provenance.ts";
 import type { SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
 import {
+  extraTotals,
   fillOrder,
   keptExtras,
   spareCounts,
@@ -426,5 +428,42 @@ describe("keptExtras", () => {
       n: 2,
     });
     expect(parseLessonId("x:wbs14").kind).toBe("other");
+  });
+});
+
+describe("extraTotals", () => {
+  test("a plan's summary names how many extras each item has and why", () => {
+    const withExtras = sequence(w);
+    const totals = extraTotals(withExtras);
+    const given = spreadOf(withExtras)?.given ?? [];
+    expect(given.length).toBeGreaterThan(0);
+    for (const g of given)
+      expect(totals.get(g.itemId)).toEqual({
+        count: g.extras,
+        reason: g.reason,
+      });
+    expect([...totals.keys()].sort()).toEqual(
+      given.map((g) => g.itemId).sort(),
+    );
+  });
+
+  test("a plan with extras but no summary counts the highest number placed, and says 'extra time'", () => {
+    const plan = {
+      spread: null,
+      placements: [
+        extra("13 1", "x:c28#1", "13 1|2027-02-01|5"),
+        extra("13 1", "x:c28#2", "13 1|2027-02-03|2"),
+        extra("13 1", "c28#1", "13 1|2027-01-25|2"),
+        // an official exam id starts with "x:" too, and is not an extra
+        extra("13 1", "x:WBS14", "13 1|2027-06-01|1"),
+      ],
+    };
+    expect(extraTotals(plan)).toEqual(
+      new Map([["c28", { count: 2, reason: "extra time" }]]),
+    );
+  });
+
+  test("a plan with no extras has none", () => {
+    expect(extraTotals(sequence({ ...w, spread: null })).size).toBe(0);
   });
 });

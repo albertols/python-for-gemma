@@ -64,7 +64,7 @@ export interface LateGuard {
 }
 
 /** Extra lessons of one item held back because they would make a group newly late. */
-export interface HeldBack {
+export interface ExtraHeldBack {
   itemId: string;
   count: number;
   guard: LateGuard;
@@ -85,7 +85,7 @@ export interface SpreadSummary {
   budget: number;
   /** In scheme order. */
   given: ExtraGiven[];
-  heldBack: HeldBack[];
+  heldBack: ExtraHeldBack[];
   belowBuffer: { groupId: GroupId; spares: number }[];
 }
 

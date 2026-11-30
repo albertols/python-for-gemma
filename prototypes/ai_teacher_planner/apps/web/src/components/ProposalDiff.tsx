@@ -1,8 +1,12 @@
 import {
+  belowBufferSentence,
   type Checkpoint,
   type Conflict,
+  extraNote,
+  extraTotals,
   type GroupId,
   type GroupOverride,
+  heldBackSentence,
   type LessonId,
   lessonsFor,
   neverPlaced,
@@ -11,10 +15,13 @@ import {
   type PlanMetrics,
   type PlanSnapshot,
   type Proposal,
+  parseLessonId,
   reportNameOf,
   type SlotKey,
   type SowItem,
+  type SpreadSummary,
   shortReportName,
+  spreadOf,
 } from "@planner/domain";
 import { useId } from "react";
 import { fullDay, longDate } from "../lib/dates.ts";
@@ -24,6 +31,8 @@ import { PURPOSE_LABEL, STATE_LABEL } from "../lib/plan-words.ts";
 export interface LessonNames {
   lesson(groupId: GroupId, lessonId: LessonId): string;
   item(itemId: string): string;
+  /** How many lessons of its own the item has for the group (her scheme's count, extras left out); null when the item is not in the scheme. */
+  own(groupId: GroupId, itemId: string): number | null;
   /** A lesson id whose item is in the scheme but whose number is past its end: "Markets lesson 5, but Markets has 4 lessons". Null otherwise. */
   pastTheEnd(groupId: GroupId, lessonId: LessonId): string | null;
   /** The item is an assessment with a date of its own. */
@@ -38,21 +47,28 @@ export function namesFrom(
   const byId = new Map(items.map((i) => [i.id, i]));
   return {
     lesson(groupId, lessonId) {
-      if (lessonId.startsWith("flex:")) return "Spare lesson";
-      const [itemId = "", n = ""] = lessonId.split("#");
-      const item = byId.get(itemId);
-      return item
-        ? `${item.title} ${n} of ${lessonsFor(item, overrides, groupId)}`
-        : lessonId;
+      const id = parseLessonId(lessonId);
+      if (id.kind === "spare") return "Spare lesson";
+      const item = id.kind === "other" ? undefined : byId.get(id.itemId);
+      if (!item || id.kind === "other") return lessonId;
+      // an extra lesson is told apart by its words; its "of" comes from the plan (`withExtraNames`)
+      if (id.kind === "extra") return `${item.title} — extra lesson ${id.n}`;
+      return `${item.title} ${id.n} of ${lessonsFor(item, overrides, groupId)}`;
     },
     item: (itemId) => byId.get(itemId)?.title ?? itemId,
-    pastTheEnd(groupId, lessonId) {
-      const [itemId = "", n = ""] = lessonId.split("#");
+    own(groupId, itemId) {
       const item = byId.get(itemId);
+      return item ? lessonsFor(item, overrides, groupId) : null;
+    },
+    pastTheEnd(groupId, lessonId) {
+      // only her own lessons can be past the end: an extra lesson never is
+      const id = parseLessonId(lessonId);
+      if (id.kind !== "lesson") return null;
+      const item = byId.get(id.itemId);
       if (!item || item.kind === "assessment") return null;
       const of = lessonsFor(item, overrides, groupId);
-      if (Number(n) <= of) return null;
-      return `${item.title} lesson ${n}, but ${item.title} has ${of} ${of === 1 ? "lesson" : "lessons"}`;
+      if (id.n <= of) return null;
+      return `${item.title} lesson ${id.n}, but ${item.title} has ${of} ${of === 1 ? "lesson" : "lessons"}`;
     },
     dated: (itemId) => byId.get(itemId)?.assessment?.date != null,
   };
@@ -78,6 +94,35 @@ export function withRevisionNames(
       revision.has(`${groupId}\u0000${lessonId}`)
         ? PURPOSE_LABEL.revision
         : names.lesson(groupId, lessonId),
+  };
+}
+
+/**
+ * The names, with an extra lesson's "of" and her own lessons' totals taken from
+ * the plan's extras: "Prices — extra lesson 1 of 1", and "Prices 1 of 3" for an
+ * item of 2 lessons and 1 extra, as the board says them.
+ */
+export function withExtraNames(
+  names: LessonNames,
+  plan: Pick<PlanSnapshot, "placements" | "spread">,
+): LessonNames {
+  const totals = extraTotals(plan);
+  return {
+    ...names,
+    lesson(groupId, lessonId) {
+      const base = names.lesson(groupId, lessonId);
+      const id = parseLessonId(lessonId);
+      // a lesson the scheme no longer has, or one with no extras, keeps its name
+      if (base === lessonId || (id.kind !== "lesson" && id.kind !== "extra"))
+        return base;
+      if (id.kind === "extra")
+        return `${names.item(id.itemId)} — extra lesson ${id.n} of ${extraNote(totals, id.itemId, id.n).of}`;
+      const own = names.own(groupId, id.itemId) ?? 0;
+      const more = own > 0 ? (totals.get(id.itemId)?.count ?? 0) : 0;
+      return more === 0
+        ? base
+        : `${names.item(id.itemId)} ${id.n} of ${own + more}`;
+    },
   };
 }
 
@@ -246,6 +291,36 @@ function draftSentence(
   }
 }
 
+/**
+ * An extra lesson's change, from the entry's own words so a removed extra is
+ * named as the old plan had it: "Prices — extra lesson 1 of 1: new, Friday 4
+ * December, period 6: set in most past papers", "…: moved, A → B", "…: removed".
+ */
+function extraSentence(
+  e: PlanDiffEntry,
+  extra: NonNullable<PlanDiffEntry["extra"]>,
+  hit: string,
+  names: LessonNames,
+): string {
+  const x = parseLessonId(e.lessonId);
+  const title = names.item(x.kind === "extra" ? x.itemId : e.lessonId);
+  const what = `${title} — extra lesson ${extra.n} of ${extra.of}: ${hit}`;
+  switch (e.change) {
+    case "added":
+      return `${what}new, ${whenOf(e.to)}: ${extra.reason}`;
+    case "removed":
+      return `${what}removed`;
+    case "state":
+      return `${what}${whenOf(e.to ?? e.from)}, ${e.fromState ? STATE_LABEL[e.fromState] : "none"} → ${e.toState ? STATE_LABEL[e.toState] : "none"}`;
+    case "correction":
+      if (e.toState !== "skipped")
+        return `${what}${whenOf(e.from)}, ${e.fromState ? STATE_LABEL[e.fromState] : "none"} → ${e.toState ? STATE_LABEL[e.toState] : "none"}`;
+      return `${what}did not happen on ${whenOf(e.from)}, now ${whenOf(e.to)}`;
+    default:
+      return `${what}moved, ${whenOf(e.from)} → ${whenOf(e.to)}`;
+  }
+}
+
 /** One change with its old and new date: "Markets 3 of 4: Monday 23 November, period 5 → Wednesday 25 November, period 2". */
 export function changeSentence(e: PlanDiffEntry, names: LessonNames): string {
   if (e.draft) return draftSentence({ ...e, draft: e.draft }, names);
@@ -254,6 +329,7 @@ export function changeSentence(e: PlanDiffEntry, names: LessonNames): string {
     : e.hitByDisruption
       ? "its lesson was cancelled. "
       : "";
+  if (e.extra) return extraSentence(e, e.extra, hit, names);
   const what = `${names.lesson(e.groupId, e.lessonId)}: ${hit}`;
   switch (e.change) {
     case "added":
@@ -270,6 +346,21 @@ export function changeSentence(e: PlanDiffEntry, names: LessonNames): string {
   }
 }
 
+/**
+ * What the spread held back and which groups it left below her buffer, as the
+ * scheme screen says them: one sentence each, held-back extras first.
+ */
+export function heldBackLines(
+  s: SpreadSummary | null,
+  names: LessonNames,
+): string[] {
+  if (s === null) return [];
+  return [
+    ...s.heldBack.map((h) => heldBackSentence(h, names.item(h.itemId))),
+    ...s.belowBuffer.map((b) => belowBufferSentence(b, s.buffer)),
+  ];
+}
+
 /** Shown in full; longer lists keep the rest folded away. */
 const SHOWN = 10;
 
@@ -284,7 +375,11 @@ export function ProposalDiff({
   const ids = useId();
   const checkpoints = proposal.candidate.checkpoints;
   const rows = summaryRows(proposal.before, proposal.after, checkpoints);
-  const named = withRevisionNames(names, proposal.candidate);
+  const named = withExtraNames(
+    withRevisionNames(names, proposal.candidate),
+    proposal.candidate,
+  );
+  const extraLines = heldBackLines(spreadOf(proposal.candidate), named);
   const never = neverPlaced(proposal.candidate);
   const unplaced = Object.keys(never)
     .sort()
@@ -355,6 +450,19 @@ export function ProposalDiff({
           </ul>
         )}
       </section>
+
+      {extraLines.length > 0 ? (
+        <section aria-labelledby={`${ids}-extra`}>
+          <h3 id={`${ids}-extra`} className="font-semibold">
+            Extra lessons
+          </h3>
+          <ul className="list-disc pl-5">
+            {extraLines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section aria-labelledby={`${ids}-changes`}>
         <h3 id={`${ids}-changes`} className="font-semibold">

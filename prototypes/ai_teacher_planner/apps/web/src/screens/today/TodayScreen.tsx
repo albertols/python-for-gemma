@@ -22,7 +22,7 @@ import {
   Loading,
 } from "../../components/ui/states.tsx";
 import { fullDayWithYear } from "../../lib/dates.ts";
-import { todayAssessmentWords } from "../../lib/plan-words.ts";
+import { extraWhy, todayAssessmentWords } from "../../lib/plan-words.ts";
 import { possibleOf } from "../../lib/possible.ts";
 import { CancelLessonsDialog } from "./CancelLessonsDialog.tsx";
 import { CheckIn } from "./CheckIn.tsx";
@@ -240,6 +240,12 @@ function Lessons({ today }: { today: TodayData }) {
                   {lesson ? (
                     <>
                       {lesson.title}
+                      {lesson.extra ? (
+                        // an extra lesson says so, and why, in the words of the board's "Why is this here?"
+                        <span className="ml-2 text-sm text-muted-foreground">
+                          {extraWhy(lesson.extra.reason)}
+                        </span>
+                      ) : null}
                       {assessment ? (
                         <span className="ml-2 rounded-full border border-border px-1.5 text-sm">
                           {todayAssessmentWords(assessment).chip}

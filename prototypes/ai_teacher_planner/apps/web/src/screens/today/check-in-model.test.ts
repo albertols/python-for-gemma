@@ -140,3 +140,24 @@ test("a draft's saved sentence says sat as planned or not sat, never 'taught' or
     "13 1, Assessment for Report 4, Friday 5 March, period 6: saved as sat as planned.",
   );
 });
+
+test("the check-in titles an extra 'Prices 3 of 3 · extra', and an answer says it too", () => {
+  const extra: WaitingLesson = {
+    ...lesson("13 1", "x:ch4#1", "2026-12-04", "Prices"),
+    index: 3,
+    of: 3,
+    slotKey: "13 1|2026-12-04|6",
+    extra: { n: 1, of: 1, reason: "set in most invented past papers" },
+  };
+  expect(lessonLabel(extra)).toBe(
+    "Prices 3 of 3 · extra, Friday 4 December, period 6",
+  );
+  expect(answerSentence(extra, "taught", false)).toBe(
+    "13 1, Prices 3 of 3 · extra, Friday 4 December, period 6: saved as taught.",
+  );
+  // her own lesson of the item says nothing of the kind
+  const { extra: _, ...own } = extra;
+  expect(lessonLabel({ ...own, lessonId: "ch4#2", index: 2 })).toBe(
+    "Prices 2 of 3, Friday 4 December, period 6",
+  );
+});

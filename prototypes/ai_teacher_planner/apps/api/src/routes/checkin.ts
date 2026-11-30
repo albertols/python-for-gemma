@@ -6,7 +6,7 @@ import { todayOf } from "../today.ts";
 import { checkInWeeks, recordCheckIn } from "../usecases/check-in.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
-import { errorResponse, isoDate } from "./schemas.ts";
+import { errorResponse, extraNote, isoDate } from "./schemas.ts";
 
 const json = <T extends z.ZodType>(schema: T) => ({
   "application/json": { schema },
@@ -22,6 +22,8 @@ const lesson = z.object({
   title: z.string(),
   index: z.number().int().nullable(),
   of: z.number().int().nullable(),
+  /** Set on an extra lesson. */
+  extra: extraNote.optional(),
 });
 const list = createRoute({
   method: "get",

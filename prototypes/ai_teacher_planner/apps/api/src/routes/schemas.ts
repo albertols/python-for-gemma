@@ -350,6 +350,12 @@ const placementState = z.enum([
   "skipped",
   "declared",
 ]);
+/** An extra lesson (M2c): its number among the chapter's extras, how many there are, and why. */
+export const extraNote = z.object({
+  n: z.number().int(),
+  of: z.number().int(),
+  reason: z.string(),
+});
 export const placementView = z.object({
   courseId: z.string(),
   groupId: z.string(),
@@ -379,6 +385,7 @@ export const placementView = z.object({
     .nullable(),
   purposeFrom: z.enum(["teacher", "rule"]).nullable(),
   inRevisionBlock: z.boolean(),
+  extra: extraNote.nullable(),
 });
 export const assessmentView = z.object({
   courseId: z.string(),
@@ -422,6 +429,8 @@ export const todayLesson = z
     lessonId: z.string(),
     title: z.string(),
     kind: placementView.shape.kind,
+    /** Set when the lesson is an extra lesson. */
+    extra: extraNote.optional(),
   })
   .nullable();
 

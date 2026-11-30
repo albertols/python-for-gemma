@@ -1,7 +1,7 @@
 // The browser steps of features/m2c-extra-time-screens.feature (the card and the line under the totals).
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "../support/fixtures.ts";
-import { COURSE, resetTo } from "../support/plan.ts";
+import { COURSE, proposalDialog, resetTo } from "../support/plan.ts";
 
 const card = (page: Page) =>
   page.getByRole("region", { name: "Needs more time", exact: true });
@@ -212,5 +212,71 @@ Then(
     };
     const row = view.draft?.rows.find((r) => r.title === title);
     expect([row?.priority, row?.cap]).toEqual([priority, lessons]);
+  },
+);
+
+// ---- the proposal and the board (Task 2c.8) ----
+
+/** 13 1's extra lesson of Prices: the second week of the fortnight from Monday 30 Nov; Friday 4 December, period 6. */
+const EXTRA_DATE = "2026-12-04";
+const extraCell = (page: Page) =>
+  page.locator(`td[data-date="${EXTRA_DATE}"][data-period="6"]`);
+
+Then(
+  "the proposal lists {string} for 13 1, 13 3 and 13 5",
+  async ({ page }, line: string) => {
+    const dialog = proposalDialog(page);
+    await expect(dialog).toBeVisible();
+    for (const group of ["13 1", "13 3", "13 5"]) {
+      const mine = dialog.getByRole("region", { name: `Changes for ${group}` });
+      await expect(
+        mine.getByRole("listitem").filter({ hasText: line }),
+      ).toHaveCount(1);
+      await expect(
+        mine.getByRole("listitem").filter({ hasText: line }),
+      ).toContainText("set in most invented past papers");
+    }
+  },
+);
+
+Then("the proposal holds nothing back", async ({ page }) => {
+  const dialog = proposalDialog(page);
+  await expect(dialog).not.toContainText("held back");
+  await expect(
+    dialog.getByRole("heading", { name: "Extra lessons" }),
+  ).toHaveCount(0);
+});
+
+Then(
+  "the board shows 13 1's {string} with {string}",
+  async ({ page }, title: string, label: string) => {
+    await expect(proposalDialog(page)).toBeHidden();
+    // the fortnight that holds Friday 4 December
+    await page.goto("/board?w1=2026-11-30");
+    const cell = extraCell(page);
+    await expect(cell).toHaveAttribute("aria-label", /^13 1,/);
+    await expect(cell).toContainText(title);
+    await expect(cell).toContainText(label);
+    await expect(cell).toHaveAccessibleDescription(
+      "Prices, 3 of 3 · extra, Extra lesson: set in most invented past papers; covers four invented points, planned",
+    );
+  },
+);
+
+When("I open {string} on the extra lesson", async ({ page }, name: string) => {
+  await extraCell(page).getByRole("button", { name, exact: true }).click();
+});
+
+Then(
+  "the extra lesson's panel says {string}",
+  async ({ page }, text: string) => {
+    const cell = extraCell(page);
+    await expect(
+      cell.getByRole("button", { name: "Why is this here?", exact: true }),
+    ).toHaveAttribute("aria-expanded", "true");
+    // the cell's hidden description already holds the reason, so look at the panel itself
+    const panel = cell.getByRole("dialog", { name: "Why is this here?" });
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(text);
   },
 );
