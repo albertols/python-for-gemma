@@ -21,7 +21,7 @@ This file holds what every task shares. Each milestone has its own file, and eac
 | [`…-m2-ial-sequencing.md`](2026-11-24-ai-teacher-planner-m2-ial-sequencing.md) | M2: IAL Unit 4 end to end, AI layer | Scenario 5 |
 | [`…-m2b-assessment-rule.md`](2026-11-29-ai-teacher-planner-m2b-assessment-rule.md) | M2b: assessments drafted from her report rule (added 29 Nov 2026, [spec](../specs/2026-11-29-ai-teacher-planner-assessment-rule-design.md)) | Her report rule; scenarios 5 and 9 extended. Built (30 Nov 2026) |
 | [`…-m2c-extra-time.md`](2026-11-30-ai-teacher-planner-m2c-extra-time.md) | M2c: spare lessons spread onto the topics that need more time (added 30 Nov 2026, [spec](../specs/2026-11-30-ai-teacher-planner-extra-time-design.md)) | Her "Needs more time" list and the spread of spare lessons onto it. Built (30 Nov 2026) |
-| [`…-m3-disruptions-reflow-parity.md`](2026-11-24-ai-teacher-planner-m3-disruptions-reflow-parity.md) | M3: disruptions, reflow, parity | Scenarios 6, 7, 8, 16 |
+| [`…-m3-disruptions-reflow-parity.md`](2026-11-24-ai-teacher-planner-m3-disruptions-reflow-parity.md) | M3: disruptions, reflow, parity | Scenarios 6, 7, 8, 16. Built (30 Nov 2026) |
 | [`…-m4-ib-hl-helper.md`](2026-11-24-ai-teacher-planner-m4-ib-hl-helper.md) | M4: IB tracks and the HL helper | Scenario 10 |
 | [`…-m5-board-editing.md`](2026-11-24-ai-teacher-planner-m5-board-editing.md) | M5: moving lessons, views, AI marking | Scenarios 9, 13 |
 | [`…-m6-igcse-coverage-assessments.md`](2026-11-24-ai-teacher-planner-m6-igcse-coverage-assessments.md) | M6: IGCSE, coverage, assessment calendar | Scenario 11 |
@@ -382,7 +382,7 @@ export function finalContentIndex(checkpoints: readonly Checkpoint[]): number;  
 export function byCheckpointOrder(a: Checkpoint, b: Checkpoint): number;          // date, then kind (assessment, block-end, revision, exam), then id
 
 // revisions.ts
-export interface PlanDiffEntry { groupId: GroupId; lessonId: LessonId; change: "moved" | "added" | "removed" | "state" | "correction" | "covers"; from: SlotKey | null; to: SlotKey | null; fromState: PlacementState | null; toState: PlacementState | null; hitByDisruption: boolean; slotGone: boolean /* Task 2.17 fix: the old slot is not in `slots` at all; implies hitByDisruption */; draft?: { title: string; reason: string; replacedBy: string | null; covers?: { before: string[]; after: string[] } } /* M2b */; extra?: { n: number; of: number; reason: string } /* M2c */ }
+export interface PlanDiffEntry { groupId: GroupId; lessonId: LessonId; change: "moved" | "added" | "removed" | "state" | "correction" | "covers" | "cover-work"; from: SlotKey | null; to: SlotKey | null; fromState: PlacementState | null; toState: PlacementState | null; hitByDisruption: boolean; slotGone: boolean /* Task 2.17 fix: the old slot is not in `slots` at all; implies hitByDisruption */; draft?: { title: string; reason: string; replacedBy: string | null; covers?: { before: string[]; after: string[] } } /* M2b */; extra?: { n: number; of: number; reason: string } /* M2c */; cover?: "lost" | "swap" | "kept" /* M3, on `cover-work`: the lesson stays on its slot, which now has cover, and is taught as cover work */ }
 export interface PlanDiff { entries: PlanDiffEntry[]; changedByGroup: Record<GroupId, number> }
 export interface PlanMetrics { perGroup: Record<GroupId, { placed: number; extra: number /* M2c */; spare: number; revision: number; overflow: number; lastContentDate: IsoDate | null; officialExam: { code: string; date: IsoDate } | null }> }
 export function sameExceptHistoryStates(a: PlanSnapshot, b: PlanSnapshot): boolean;   // via snapshotKey of a copy with history states normalised, except `skipped` (a skip is a change); Task 2.12's upToDate uses it
@@ -446,6 +446,10 @@ The engine functions added in M3 to M6 are defined in the task that introduces e
 
 `GET /api/parity/{courseId}` (Task 3.4, guard `parity-and-coverage` view) returns `{ revisionId: string | null; upToDate: boolean; reports: ParityReport[] }`: the reports are counted on the plan sequenced from today's inputs on top of the head, `upToDate` false means they include lessons not yet re-planned, and `revisionId` is null when there is no plan.
 
+M3 as built. `ChangePreview` (`packages/domain/src/reflow.ts`): `{ proposals: Proposal[]` (one per plan the change re-plans), `affected: AffectedLesson[]` (head lessons on the slots it hits, each with `kind: "lesson" | "draft"`), `teacherLedLost: Record<GroupId, number>` (teacher-led lessons missed in the candidate minus the head, groups with no change left out), `corrections: number` (= `logChanges.length`), `logChanges: CorrectionEntry[]` (the lesson-log entries it would write for past lessons, each carrying `CHANGE_LOG_NOTE`) `}`.
+
+`GET /api/parity/{courseId}/options?groupId=&checkpointId=` returns `{ revisionId, options }`: the catch-up options for one group at one checkpoint, read from the plan sequenced from today's inputs on top of the head; each option that changes something carries its proposal and `candidateKey`, and choosing it is `POST /api/changes/apply`. No plan: no options. The parity response also carries `positions: GroupPosition[]` (one per group of a report, in group order): `{ groupId, nextLessonId, itemTitle, lessonName, slotKey, delivered }`, where the next lesson is a lesson or an extra, never a spare lesson, and is null when none is left.
+
 ## Scenario map
 
 | # | Scenario | Feature file | Engine steps in | Browser |
@@ -455,8 +459,8 @@ The engine functions added in M3 to M6 are defined in the task that introduces e
 | 3 | One-day week | `03-one-day-week` | Task 1.3 | |
 | 4 | Staff days | `04-staff-days` | Task 1.3 | |
 | 5 | Schedule from my documents | `05-schedule-from-documents` | Task 2.3 (domain, `paceWorld`) and Task 2.13 (`apps/api`, full year) | Task 2.21 (`e2e/steps/schedule.steps.ts`, on the seeded `m2-planned` course) |
-| 6 | The worked example | `06-worked-example` | Task 3.4 | Task 3.9 |
-| 7 | Absence | `07-absence` | Task 3.3 | Task 3.7 |
+| 6 | The worked example | `06-worked-example` | Task 3.4 | Task 3.9 (done) |
+| 7 | Absence | `07-absence` | Task 3.3 | Task 3.7 (done) |
 | 8 | Undo | `08-undo` | Task 2.5 | Task 2.17 |
 | 9 | Pins survive | `09-pins-survive` | Task 5.1 | Task 5.2 |
 | 10 | HL prerequisites | `10-hl-prerequisites` | Tasks 4.2 and 4.3 | Task 4.6 |
@@ -465,7 +469,7 @@ The engine functions added in M3 to M6 are defined in the task that introduces e
 | 13 | AI is marked and reviewed | `13-ai-marked-reviewed` | Task 2.19 | Task 5.7 |
 | 14 | The allowlist holds | `14-allowlist` | Task 1.7 | |
 | 15 | Report reminder | `15-report-reminder` | Task 1.5 | Task 1.12 |
-| 16 | Re-import | `16-reimport` | Task 3.6 | Task 3.8 |
+| 16 | Re-import | `16-reimport` | Task 3.6 | Task 3.8 (done) |
 
 M1b feature files (`features/m1b-*.feature`, each also run in the browser by `pnpm e2e`, with axe checks in both themes):
 

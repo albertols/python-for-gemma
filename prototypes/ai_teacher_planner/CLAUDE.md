@@ -2,16 +2,16 @@
 
 A local web app that turns Gemma's syllabus, scheme of work, school calendar and two-week timetable into a dated lesson plan for each group. Fixed rules do the dates; Claude helps with judgement calls and is labelled wherever it does.
 
-**Status:** M1 built (calendar, timetable, slots, Setup, board, Today, slot audit). M1b built (her corrections: day labels, import report, cancelled lessons, calendar events she confirms, official exams, board class filter and week view, to-do notes); M2 built (IAL Unit 4 end to end: the AI layer, the curriculum pack, the scheme of work, sequencing with the pace line and revision block, revisions with undo, positions, the weekly check-in, exports as an Excel fortnight and Teams text, a timetable read from a picture, and plans and files for each lesson). M2b built (assessments drafted from her rule, Make it mine and Not this time, spare lessons labelled Exam practice). M2c built (a needs-more-time list Claude drafts and she locks; spare lessons spread onto it with her buffer kept; extras held back before an earlier deadline; spare edits kept by slot). M3 is next (disruptions, reflow, parity). The M2 gate's live steps with Gemma's real files run with Alberto.
+**Status:** M1 built (calendar, timetable, slots, Setup, board, Today, slot audit). M1b built (her corrections: day labels, import report, cancelled lessons, calendar events she confirms, official exams, board class filter and week view, to-do notes); M2 built (IAL Unit 4 end to end: the AI layer, the curriculum pack, the scheme of work, sequencing with the pace line and revision block, revisions with undo, positions, the weekly check-in, exports as an Excel fortnight and Teams text, a timetable read from a picture, and plans and files for each lesson). M2b built (assessments drafted from her rule, Make it mine and Not this time, spare lessons labelled Exam practice). M2c built (a needs-more-time list Claude drafts and she locks; spare lessons spread onto it with her buffer kept; extras held back before an earlier deadline; spare edits kept by slot). M3 built (absences and closures recorded with a preview — apply or decide later; cover choices; calendar events she confirms with Claude's suggestions marked; calendar re-import as a preview that keeps her confirmations and fixed dates; parity before each checkpoint with catch-up options). M4 is next (IB tracks and the HL helper). The M2 gate's live steps with Gemma's real files run with Alberto.
 
 ## Read first
 - Spec: `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md` (appendix D lists what changed after approval)
 - Plan: `docs/superpowers/plans/2026-11-24-ai-teacher-planner-v1.md` is the index (constraints, conventions, shared types); one file per milestone beside it. Work the tasks in order
 - Diagrams, one glance each: `docs/design/ai-teacher-planner/README.md`
-- Decisions: `docs/adr/006` to `017` (005 is reserved for Gemma)
+- Decisions: `docs/adr/006` to `019` (005 is reserved for Gemma)
 - Gemma's requirements: `src/ai_teacher_planner/template_prompt.md`. It is her document: do not edit it
 
-## Map (M1, M1b, M2 and M2b are built; `content-creator` arrives with M7)
+## Map (M1 to M3 are built; `content-creator` arrives with M7)
 - `packages/domain` — the engine. Pure TypeScript
 - `packages/importers` — files in: calendar workbook, specification PDF text, planning sheet, assessment schedule
 - `packages/exporters` — files out: the Excel fortnight and the Teams post, leaving out AI items she has not reviewed

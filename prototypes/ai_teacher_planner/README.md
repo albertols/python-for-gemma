@@ -84,8 +84,19 @@ asks before it changes anything.
   two revision weeks. An extra lesson is labelled "extra" on the board, and the
   proposal shows it before you accept. You can switch it off any time.
 
-Still to come: cancelled-lesson replanning and parity (milestone 3), and the
-IB and IGCSE courses after that. The design is in the pictures linked above.
+**Milestone 3, when lessons are lost.** Tell the planner about an absence or a
+closure and it shows you first what it hits: the lessons lost, the lessons it
+would move, and the lesson-log entries it would write for days already gone.
+You choose to apply it now, or to record it and decide later; nothing moves
+until you accept. For a lesson that had cover you say whether it stays, is
+swapped for another lesson or is lost. School calendar events are listed once
+for you to confirm, with Claude's suggestions marked, and a new calendar file
+is read as a preview that keeps your confirmations and the dates you fixed by
+hand. The parity screen shows, before each checkpoint, how much room each
+group has, how far apart the groups are today, and, for a group that is short,
+catch-up options you can apply.
+
+Still to come: the IB and IGCSE courses. The design is in the pictures linked above.
 
 Claude helps with the AI buttons, so Claude Code needs to be signed in on
 your Mac. If it is not, the AI buttons say so and everything else works.
