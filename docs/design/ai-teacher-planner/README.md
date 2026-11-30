@@ -76,13 +76,13 @@ Look for the exact versions: every library built in milestones M1 and M2 is pinn
 
 ## 10. Roadmap
 
-Look for the order inside v1: one course end to end at a time, before any logins or hosting. M2 and M2b (assessments drafted from her report rule) are built; M3 (disruptions, reflow, parity) is next.
+Look for the order inside v1: one course end to end at a time, before any logins or hosting. M2, M2b (assessments drafted from her report rule) and M2c (spare lessons spread onto her needs-more-time list) are built; M3 (disruptions, reflow, parity) is next.
 
 ![Roadmap: v1 milestones, v2, and the 360 platform](10-roadmap.svg)
 
 ## 11. What reaches the model
 
-Look for the three purple boxes: extracted text of allowlisted files, what she types, and one timetable picture read only from `data/uploads/`. The red dashed arrow is the lesson materials, which no model reads. The blue box is the public web, which only `planner-rank-extra-time` may search and read; the source check decides which of its pages show as checked.
+Look for the three purple boxes: extracted text of allowlisted files, what she types (for the needs-more-time list, the unit's pages and her item titles), and one timetable picture read only from `data/uploads/`. The red dashed arrow is the lesson materials, which no model reads. The blue box is the public web, which only `planner-rank-extra-time` may search and read; the source check decides which of its pages show as checked.
 
 ![What reaches the model: extracted text through the ResourceGateway, what she types, and a timetable picture checked by the Claude adapter, all to the Claude model; lesson materials never; one skill reads public web pages, behind a source check](11-what-reaches-the-model.svg)
 

@@ -45,9 +45,11 @@ mac: "Gemma's Mac (localhost only)" {
 }
 
 anthropic: "Claude model\n(Anthropic)" {class: ai}
+webpages: "Public web pages\n(its sources)" {class: concept}
 future: "Later: API key,\nOllama, Gemini" {class: later}
 
 mac.cli -> anthropic: "extracted text only" {class: aiflow}
+mac.cli -> webpages: "WebSearch, WebFetch:\nplanner-rank-extra-time only;\nthe app fetches nothing" {class: aiflow}
 mac.provider -> future: {
   class: aiflow
   style.stroke-dash: 4
