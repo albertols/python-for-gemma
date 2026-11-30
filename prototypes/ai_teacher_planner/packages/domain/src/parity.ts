@@ -25,7 +25,7 @@ import type { GroupId, TimetableVersion } from "./timetable.ts";
 /** One checkpoint, for each group of a pace set (every group has an entry). */
 export interface CheckpointParity {
   checkpoint: Checkpoint;
-  /** The group's spare lessons in the window, minus the lessons it is short. */
+  /** Minus the lessons the group is short; when it is not short, its spare lessons in the window. */
   slack: Record<GroupId, number>;
   /** What was due before the checkpoint and does not fit (the plan's overflow there). */
   lessonsShort: Record<GroupId, LessonId[]>;
@@ -151,9 +151,10 @@ function spareWindow(
  * plan sequenced from today's inputs on top of the head, so a disruption she
  * has recorded but not yet re-planned is counted.
  *
- * - Slack: the group's spare lessons in the window (window spares, and spares
- *   she edited dated in it) minus its lessons short there. Brought-forward
- *   lessons, extra lessons and the revision block are not slack.
+ * - Slack: minus the group's lessons short there; when it is not short, its
+ *   spare lessons in the window (window spares, and spares she edited dated in
+ *   it). Spares she edited in a window where the group is short do not offset
+ *   it. Brought-forward lessons, extra lessons and the revision block are not slack.
  * - Gap today: delivered lessons (`delivered`) that are in the course's own
  *   lesson list for the track (no overrides, no extras).
  * - Teacher-led lessons missed: `teacherLedMissed`, by `unitOf` each lesson's item.
@@ -194,8 +195,11 @@ export function parity(args: {
           .filter((o) => o.groupId === g && o.checkpointId === checkpoint.id)
           .flatMap((o) => o.lessonIds);
         lessonsShort[g] = short;
+        // a short group's slack is minus what it is short, whatever spares she edited there
         slack[g] =
-          (spares.get(`${checkpoint.id}\u0000${g}`) ?? 0) - short.length;
+          short.length > 0
+            ? -short.length
+            : (spares.get(`${checkpoint.id}\u0000${g}`) ?? 0);
       }
       return { checkpoint, slack, lessonsShort };
     });

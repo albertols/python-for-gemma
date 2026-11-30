@@ -160,6 +160,21 @@ describe("slack before each checkpoint", () => {
     });
   });
 
+  test("a short group's slack is minus the lessons short, whatever spares she edited in the window", () => {
+    // four of 13 3's content slots before a1 kept as her edited spares: 5 slots for 6 lessons due
+    const world: PlanInputs = {
+      ...paceWorld(),
+      flexEdits: [
+        "13 3|2026-11-12|3",
+        "13 3|2026-11-12|4",
+        "13 3|2026-11-17|5",
+        "13 3|2026-11-19|3",
+      ].map((slotKey) => ({ slotKey, title: null, purpose: null })),
+    };
+    expect(shortAt(world, "cp:a1")["13 3"]).toHaveLength(1);
+    expect(slackAt(world, "cp:a1")["13 3"]).toBe(-1);
+  });
+
   test("revision-block lessons are not slack before revision", () => {
     const s = sequence(paceWorld());
     const r = report(s);

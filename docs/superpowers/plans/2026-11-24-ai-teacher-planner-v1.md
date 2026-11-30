@@ -444,6 +444,8 @@ export function startJob(ctx: JobContext, request: { skillId: SkillId; input: un
 
 The engine functions added in M3 to M6 are defined in the task that introduces each, in that milestone's file: `strandedPlacements`, `eventCandidates`, `previewChange`, `parity`, `catchUpOptions`, `diffCalendar` (M3); `hlStatus`, `eligibleAt`, `teachableAt`, `runway` (M4); `moveTargets`, `itemSpans`, `explainPlacement` (M5); `coverage`, `assessmentEntries`, `assessmentWarnings` (M6).
 
+`GET /api/parity/{courseId}` (Task 3.4, guard `parity-and-coverage` view) returns `{ revisionId: string | null; upToDate: boolean; reports: ParityReport[] }`: the reports are counted on the plan sequenced from today's inputs on top of the head, `upToDate` false means they include lessons not yet re-planned, and `revisionId` is null when there is no plan.
+
 ## Scenario map
 
 | # | Scenario | Feature file | Engine steps in | Browser |
