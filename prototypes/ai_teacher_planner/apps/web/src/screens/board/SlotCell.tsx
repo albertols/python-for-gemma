@@ -1,5 +1,5 @@
 import { weekdayOf } from "@planner/domain";
-import { useContext, useId } from "react";
+import { useContext, useId, useRef } from "react";
 import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import { Disclosure } from "../../components/ui/disclosure.tsx";
@@ -28,7 +28,12 @@ export function prefillOf(
   return { groupId: cell.groupId, date: cell.date, periods };
 }
 
-/** The lesson's own menu on the board: "A lesson was lost…" for this lesson. */
+/**
+ * The lesson's own menu on the board: "A lesson was lost…" for this lesson.
+ * Choosing it closes the menu and hands over the menu's button, so the focus
+ * can go back there when the dialog closes (the panel's own button is gone
+ * by then).
+ */
 function LessonMenu({
   name,
   onLeft,
@@ -37,10 +42,11 @@ function LessonMenu({
   /** "13 3, Thursday 26 November, period 3": the menu's name. */
   name: string;
   onLeft: boolean;
-  onLost: () => void;
+  onLost: (returnTo: HTMLElement | null) => void;
 }) {
+  const root = useRef<HTMLSpanElement>(null);
   return (
-    <span className="float-right">
+    <span ref={root} className="float-right">
       <Disclosure
         label={`Lesson menu, ${name}`}
         buttonLabel={
@@ -52,9 +58,22 @@ function LessonMenu({
         buttonClassName="!px-1 !py-0 !text-xs"
         panelClassName={`!w-56 font-normal ${onLeft ? "!left-auto right-0" : ""}`}
       >
-        <Button type="button" className="w-full" onClick={onLost}>
-          A lesson was lost…
-        </Button>
+        {(close) => (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={() => {
+              const trigger =
+                root.current?.querySelector<HTMLElement>(
+                  "button[aria-expanded]",
+                ) ?? null;
+              close();
+              onLost(trigger);
+            }}
+          >
+            A lesson was lost…
+          </Button>
+        )}
       </Disclosure>
     </span>
   );
@@ -146,8 +165,8 @@ export function SlotCell({
           <LessonMenu
             name={`${slot.groupId}, ${when}`}
             onLeft={weekdayOf(cell.date) >= 4}
-            onLost={() =>
-              openLost(prefillOf({ ...cell, groupId: slot.groupId }))
+            onLost={(returnTo) =>
+              openLost(prefillOf({ ...cell, groupId: slot.groupId }), returnTo)
             }
           />
         ) : null}

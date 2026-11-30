@@ -478,3 +478,49 @@ Then("nothing else moves", async ({ page, request }) => {
   expect(await placements(request)).toEqual(before.get(page)?.placements);
   expect((await planStatus(request)).head?.id).toBe(SEED_HEAD);
 });
+
+/** The lesson menu's button in 13 3's cell on Thursday 26 November, period 3. */
+const menuOf13_3 = (page: Page): Locator =>
+  page
+    .locator('td[data-kind="lesson"][data-date="2026-11-26"][data-period="3"]')
+    .filter({ hasText: "13 3" })
+    .getByRole("button", { name: "Lesson menu" });
+
+When(
+  "I open 13 3's lesson menu on Thursday 26 November with the keyboard and choose {string}",
+  async ({ page, request }, action: string) => {
+    if (!page.url().includes("/board")) {
+      await resetTo(request, "m2-planned");
+      await page.goto("/board?w1=2026-11-26");
+    }
+    const menu = menuOf13_3(page);
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("dialog", {
+      name: /^Lesson menu, 13 3, Thursday 26 November/,
+    });
+    await expect(panel).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(panel.getByRole("button", { name: action })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+  },
+);
+
+When(
+  "I choose {string} once the preview is there",
+  async ({ page }, name: string) => {
+    const d = dialog(page);
+    await expect(d.getByRole("region", { name: "Lessons hit" })).toBeVisible();
+    await d.getByRole("button", { name, exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "A lesson was lost" }),
+    ).toHaveCount(0);
+  },
+);
+
+Then("the focus is back on 13 3's lesson menu", async ({ page }) => {
+  await expect(menuOf13_3(page)).toBeFocused();
+  expect(await (await page.request.get("/api/disruptions")).json()).toEqual([]);
+});

@@ -118,13 +118,13 @@ export function BoardScreen() {
   // "A lesson was lost" from a lesson's menu: which lesson, and where the focus goes back to
   const [lost, setLost] = useState<LostLessonPrefill | null>(null);
   const lostFrom = useRef<HTMLElement | null>(null);
-  const openLost = useCallback((prefill: LostLessonPrefill) => {
-    lostFrom.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    setLost(prefill);
-  }, []);
+  const openLost = useCallback(
+    (prefill: LostLessonPrefill, returnTo: HTMLElement | null) => {
+      lostFrom.current = returnTo;
+      setLost(prefill);
+    },
+    [],
+  );
   const closeLost = () => {
     setLost(null);
     if (lostFrom.current?.isConnected) lostFrom.current.focus();

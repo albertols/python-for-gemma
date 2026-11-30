@@ -188,7 +188,7 @@ export interface LostLessonPrefill {
  * provides it; without it (Today, a picture, a test) a cell has no menu.
  */
 export const OpenLostLesson = createContext<
-  ((prefill: LostLessonPrefill) => void) | null
+  ((prefill: LostLessonPrefill, returnTo: HTMLElement | null) => void) | null
 >(null);
 
 function CancelForm({

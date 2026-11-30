@@ -19,7 +19,8 @@ export function Disclosure({
   label: string;
   /** What the button says; the panel's name when not given. */
   buttonLabel?: ReactNode;
-  children: ReactNode;
+  /** The panel's content; as a function it is given `close`, for an action that closes the panel itself. */
+  children: ReactNode | ((close: () => void) => ReactNode);
   defaultOpen?: boolean;
   className?: string;
   panelClassName?: string;
@@ -138,7 +139,9 @@ export function Disclosure({
               </button>
             </div>
           ) : null}
-          {children}
+          {typeof children === "function"
+            ? children(() => setOpen(false))
+            : children}
         </div>
       ) : null}
     </span>
