@@ -57,10 +57,12 @@ export function strandedPlacements(
 
 /**
  * Each group's teacher-led lessons missed: content lessons (her own and extra
- * lessons, `parseLessonId` kind "lesson" or "extra") placed on a slot with
- * cover (`viaCover`) or logged as taught by cover (state `cover`). Spare
- * lessons and drafted assessments are not counted. Each lesson once, in slot
- * order; groups with none are left out, and groups come in id order.
+ * lessons, `parseLessonId` kind "lesson" or "extra") logged as taught by cover
+ * (state `cover`), or planned or assumed on a slot with cover (`viaCover`). A
+ * lesson she logged as `taught` was teacher-led, even on a cover slot, and is
+ * not missed; nor is a skipped, declared or homework lesson. Spare lessons and
+ * drafted assessments are not counted. Each lesson once, in slot order; groups
+ * with none are left out, and groups come in id order.
  */
 export function teacherLedMissed(
   snapshot: PlanSnapshot,
@@ -70,8 +72,8 @@ export function teacherLedMissed(
       const kind = parseLessonId(p.lessonId).kind;
       return (
         (kind === "lesson" || kind === "extra") &&
-        p.state !== "skipped" &&
-        (p.viaCover || p.state === "cover")
+        (p.state === "cover" ||
+          ((p.state === "planned" || p.state === "assumed") && p.viaCover))
       );
     })
     .sort(

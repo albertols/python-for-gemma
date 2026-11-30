@@ -14,6 +14,7 @@ export * from "./history.ts";
 export * from "./lessons.ts";
 export * from "./pace.ts";
 export * from "./pack.ts";
+export * from "./parity.ts";
 export * from "./permissions.ts";
 export * from "./plan.ts";
 export * from "./provenance.ts";

@@ -25,6 +25,7 @@ import { exportRoutes } from "./routes/export.ts";
 import { extraTimeRoutes } from "./routes/extra-time.ts";
 import { lessonNoteRoutes } from "./routes/lesson-notes.ts";
 import { packRoutes } from "./routes/packs.ts";
+import { parityRoutes } from "./routes/parity.ts";
 import { planRoutes } from "./routes/plans.ts";
 import type { Principal } from "./routes/require-access.ts";
 import { createRouter } from "./routes/router.ts";
@@ -179,6 +180,7 @@ export function createApp(deps: AppDeps) {
     .route("/", extraTimeRoutes({ ai, config, gateway, repos, packs, now }))
     .route("/", planRoutes({ config, repos, packs, now }))
     .route("/", changeRoutes({ config, repos, packs, now }))
+    .route("/", parityRoutes({ config, repos, packs, now }))
     .route("/", checkInRoutes({ config, repos, packs, now }))
     .route("/", exportRoutes({ config, repos, now }));
 

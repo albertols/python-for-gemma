@@ -174,12 +174,36 @@ function withoutSlot(
   );
 }
 
-function upToDateFrom(inputs: PlanInputs, head: PlanRevision): boolean {
-  const fresh = sequence({ ...inputs, previous: head.snapshot });
+/**
+ * The plan sequenced from today's inputs on top of the head: what a re-plan
+ * would give now. `isUpToDate` compares it with the head; parity reads it, so
+ * a disruption she recorded but has not yet re-planned is counted.
+ */
+export function freshOnHead(
+  inputs: PlanInputs,
+  head: PlanSnapshot,
+): PlanSnapshot {
+  return sequence({ ...inputs, previous: head });
+}
+
+/** Whether the head is still the plan: `isUpToDate` against `fresh`. */
+export function upToDateWith(
+  inputs: PlanInputs,
+  head: PlanSnapshot,
+  fresh: PlanSnapshot,
+): boolean {
   return isUpToDate({
-    head: head.snapshot,
+    head,
     fresh,
     slots: inputs.slots,
     flexEdits: inputs.flexEdits,
   });
+}
+
+function upToDateFrom(inputs: PlanInputs, head: PlanRevision): boolean {
+  return upToDateWith(
+    inputs,
+    head.snapshot,
+    freshOnHead(inputs, head.snapshot),
+  );
 }

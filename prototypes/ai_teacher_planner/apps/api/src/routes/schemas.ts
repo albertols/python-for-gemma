@@ -3,6 +3,7 @@ import type { SkillId } from "@planner/ai";
 import {
   type CurriculumPack,
   isIsoDate,
+  type ParityReport,
   type PlanInputs,
   type PlanSnapshot,
   type Proposal,
@@ -248,6 +249,19 @@ export const proposal = passThrough<Proposal & { candidateKey: string }>(
 export const curriculumPack = passThrough<CurriculumPack>(
   "A CurriculumPack (packages/domain pack.ts)",
 );
+
+// ---- M3: parity ----
+
+/** GET /api/parity/{courseId}: the reports and whether they count lessons not yet re-planned. */
+export const parityView = z.object({
+  revisionId: z.string().nullable(),
+  upToDate: z.boolean(),
+  reports: z.array(
+    passThrough<ParityReport>(
+      "A ParityReport (packages/domain parity.ts): slack and lessons short before each checkpoint, jitter, the gap today and teacher-led lessons missed per unit",
+    ),
+  ),
+});
 
 export const draftNotes = draftNotesSchema;
 

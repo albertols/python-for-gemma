@@ -424,6 +424,41 @@ describe("teacher-led lessons missed", () => {
     };
     expect(teacherLedMissed(snap)).toEqual({ "13 1": ["c1#1", "x:c1#1"] });
   });
+
+  test("a past lesson on a cover slot that she logged as taught was teacher-led and is not missed", () => {
+    // the absence is behind her on 23 Nov; she logs 13 3's 17 Nov lesson as taught
+    const head = sequence(withAbsence(paceWorld()));
+    const s = sequence({
+      ...withAbsence(paceWorld()),
+      today: "2026-11-23",
+      previous: head,
+      log: [
+        {
+          seq: 1,
+          groupId: "13 3",
+          lessonId: "c2#1",
+          slotKey: "13 3|2026-11-17|5",
+          outcome: "taught",
+          recordedOn: "2026-11-17",
+          note: null,
+        },
+      ],
+    });
+    expect(at(s, "13 3|2026-11-17|5")).toMatchObject({
+      lessonId: "c2#1",
+      state: "taught",
+    });
+    // the others stay assumed under cover and still count
+    expect(at(s, "13 3|2026-11-19|3")).toMatchObject({
+      state: "assumed",
+      viaCover: true,
+    });
+    expect(teacherLedMissed(s)).toEqual({
+      "13 1": ["c2#2"],
+      "13 3": ["c2#2", "c2#3"],
+      "13 5": ["c2#2", "c2#3"],
+    });
+  });
 });
 
 describe("disruptions entered twice or overlapping", () => {
