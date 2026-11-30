@@ -13,7 +13,7 @@ import {
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { Repos } from "../repos/ports.ts";
-import { loadPlanning } from "./planning.ts";
+import { loadPlanning, type Planning } from "./planning.ts";
 
 export const MAX_ID = 64;
 const MONTHS = [
@@ -92,9 +92,24 @@ export function saveClassification(
   input: ClassificationInput,
   now: Date,
 ): EventClassification {
+  const saved = checkedClassification(loadPlanning(repos), id, input);
+  repos.events.upsert(saved, now.toISOString());
+  return saved;
+}
+
+/**
+ * Her confirmation as it would be stored, checked against the calendar's
+ * events and the confirmations in `planning`, or refused with the reason.
+ * Stores nothing.
+ */
+export function checkedClassification(
+  planning: Pick<Planning, "candidates" | "groups" | "classifications">,
+  id: string,
+  input: ClassificationInput,
+): EventClassification {
   if (id.trim() === "" || [...id].length > MAX_ID)
     throw refuse("bad-id", `The id must be 1 to ${MAX_ID} characters.`);
-  const { candidates, groups, classifications } = loadPlanning(repos);
+  const { candidates, groups, classifications } = planning;
   const candidate = candidates.find(
     (c) => c.wordingKey === input.wordingKey && c.yearGroup === input.yearGroup,
   );
@@ -178,7 +193,6 @@ export function saveClassification(
       "overlapping-confirmation",
       `You already decided what "${candidate.text}" does on ${longDate(conflict.date)}. Change or undo that one first.`,
     );
-  repos.events.upsert(saved, now.toISOString());
   return saved;
 }
 

@@ -1,27 +1,19 @@
 import {
   buildSlots,
   type Disruption,
-  type DisruptionScope,
+  type DisruptionInput,
+  disruptionsOf,
   type IsoDate,
   type Period,
-  type YearGroup,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { Repos, StoredDisruption } from "../repos/ports.ts";
 import { loadPlanning } from "./planning.ts";
 
+export type { DisruptionInput } from "@planner/domain";
+
 export const NO_LESSONS = "No lessons fall in these dates";
 export const MAX_REASON = 200;
-
-export interface DisruptionInput {
-  scope: "school" | "year" | "groups";
-  yearGroup?: YearGroup | undefined;
-  groupIds?: string[] | undefined;
-  from: IsoDate;
-  to: IsoDate;
-  periods: Period[] | null;
-  reason: string;
-}
 
 export interface Hit {
   groupId: string;
@@ -29,7 +21,7 @@ export interface Hit {
   period: Period;
 }
 
-/** The rows a cancellation would store, without ids that belong to a stored batch. Refuses what makes no sense. */
+/** The rows a cancellation or absence would store, without ids that belong to a stored batch. Refuses what makes no sense. */
 function candidates(
   repos: Repos,
   input: DisruptionInput,
@@ -47,13 +39,15 @@ function candidates(
       "no-periods",
       "Choose at least one period, or All day.",
     );
-  const scopes: DisruptionScope[] = [];
-  if (input.scope === "school") scopes.push({ kind: "school" });
-  else if (input.scope === "year") {
-    if (input.yearGroup === undefined)
-      throw new ApiError(422, "no-year", "Choose a year.");
-    scopes.push({ kind: "year", yearGroup: input.yearGroup });
-  } else {
+  if (input.effect === "cover" && input.scope !== "teacher")
+    throw new ApiError(
+      422,
+      "cover-needs-teacher",
+      "Cover is for your own absence: choose “I was absent”.",
+    );
+  if (input.scope === "year" && input.yearGroup === undefined)
+    throw new ApiError(422, "no-year", "Choose a year.");
+  if (input.scope === "groups") {
     const chosen = [...new Set(input.groupIds ?? [])];
     if (chosen.length === 0)
       throw new ApiError(422, "no-groups", "Choose at least one group.");
@@ -65,29 +59,15 @@ function candidates(
         "unknown-group",
         `There is no group ${unknown.join(", ")}.`,
       );
-    for (const groupId of chosen) scopes.push({ kind: "group", groupId });
   }
-  const periods =
-    input.periods === null
-      ? null
-      : [...new Set(input.periods)].sort((a, b) => a - b);
-  return scopes.map((scope) => ({
-    id: ids(),
-    scope,
-    from: input.from,
-    to: input.to,
-    periods,
-    effect: "cancelled",
-    reason: input.reason,
-    source: "teacher",
-  }));
+  return disruptionsOf(input, ids);
 }
 
-/** The lessons these rows would cancel, by the engine's own rule, so a preview and a save always agree. */
+/** The lessons these rows would cancel or put under cover, by the engine's own rule, so a preview and a save always agree. */
 function lessonsHit(repos: Repos, rows: Disruption[]): Hit[] {
   const { days, timetables, groups } = loadPlanning(repos);
   return buildSlots({ days, timetables, groups, disruptions: rows })
-    .filter((s) => s.status === "cancelled")
+    .filter((s) => s.status !== "open")
     .map((s) => ({ groupId: s.groupId, date: s.date, period: s.period }));
 }
 
@@ -99,19 +79,28 @@ export function previewDisruption(repos: Repos, input: DisruptionInput): Hit[] {
   );
 }
 
-export function createDisruption(
+/**
+ * The rows one entry stores, one batch. A save also checks the reason (1 to
+ * 200 characters) and that at least one lesson falls in the dates; a preview
+ * does not, as she may still be typing. Stores nothing: `createDisruption`
+ * and a change's apply store them.
+ */
+export function disruptionBatch(
   repos: Repos,
   input: DisruptionInput,
   now: Date,
+  check: "save" | "preview" = "save",
 ): StoredDisruption[] {
   const reason = input.reason;
-  if (reason.trim() === "")
+  if (check === "save" && reason.trim() === "")
     throw new ApiError(
       422,
       "reason-empty",
-      "Say why the lessons were cancelled.",
+      input.effect === "cover"
+        ? "Say why you were away."
+        : "Say why the lessons were cancelled.",
     );
-  if ([...reason].length > MAX_REASON)
+  if (check === "save" && [...reason].length > MAX_REASON)
     throw new ApiError(
       422,
       "reason-too-long",
@@ -119,11 +108,45 @@ export function createDisruption(
     );
   const batchId = crypto.randomUUID();
   const createdAt = now.toISOString();
-  const rows = candidates(repos, input, () => `t:${crypto.randomUUID()}`).map(
+  const batch = candidates(repos, input, () => `t:${crypto.randomUUID()}`).map(
     (d): StoredDisruption => ({ ...d, batchId, createdAt }),
   );
-  if (lessonsHit(repos, rows).length === 0)
+  if (check === "save" && lessonsHit(repos, batch).length === 0)
     throw new ApiError(422, "no-lessons", NO_LESSONS);
+  return batch;
+}
+
+/** Saves at once, with no preview: with a plan, the plan goes out of date and its lessons are stranded until she decides. */
+export function createDisruption(
+  repos: Repos,
+  input: DisruptionInput,
+  now: Date,
+): StoredDisruption[] {
+  const rows = disruptionBatch(repos, input, now);
   repos.disruptions.add(rows);
   return rows;
+}
+
+/** Every row of one stored batch, or a 404 she can read. */
+export function storedBatch(repos: Repos, batchId: string): StoredDisruption[] {
+  const rows = repos.disruptions.list().filter((d) => d.batchId === batchId);
+  if (rows.length === 0)
+    throw new ApiError(
+      404,
+      "no-such-batch",
+      "There is no such cancellation to remove.",
+    );
+  return rows;
+}
+
+/** Removes one batch at once, with no preview. */
+export function removeDisruption(repos: Repos, batchId: string): number {
+  const removed = repos.disruptions.removeBatch(batchId);
+  if (removed === 0)
+    throw new ApiError(
+      404,
+      "no-such-batch",
+      "There is no such cancellation to remove.",
+    );
+  return removed;
 }

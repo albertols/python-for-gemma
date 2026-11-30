@@ -14,12 +14,12 @@ title: |md
 
 direction: down
 
-http: "HTTP routes (Host allowlist: 127.0.0.1 and\nlocalhost on our port only)\nHono + OpenAPI: today (the plan's lesson and assessment),\ncalendar, corrections, events, disruptions, exams, todos,\nslots, export (fortnight .xlsx, Teams text),\nlesson notes + materials (uploads),\nAI jobs and review; courses, packs, scheme + import\npreview + suggest-counts (starts the AI job), positions, plans\n(+ lessons without a slot, stranded), placements (+ declared), check-in,\nassessment rule (+ skipped drafts, make it mine),\nextra time (settings, draft, lock)" {class: concept}
+http: "HTTP routes (Host allowlist: 127.0.0.1 and\nlocalhost on our port only)\nHono + OpenAPI: today (the plan's lesson and assessment),\ncalendar, corrections, events, disruptions, exams, todos,\nslots, export (fortnight .xlsx, Teams text),\nlesson notes + materials (uploads),\nAI jobs and review; courses, packs, scheme + import\npreview + suggest-counts (starts the AI job), positions, plans\n(+ lessons without a slot, stranded), placements (+ declared), check-in,\nassessment rule (+ skipped drafts, make it mine),\nextra time (settings, draft, lock);\nchanges (preview, apply or record only)" {class: concept}
 
 core: "Core of apps/api" {
   class: group
 
-  usecases: "Use cases\nimport, corrections, disruptions, events,\nexams, todos, review AI item, export data;\nloadPlanInputs, assessment rule view, make it mine,\nextra time view, save draft, lock;\npropose, accept, undo, check-in, seedM2" {class: concept}
+  usecases: "Use cases\nimport, corrections, disruptions, events,\nexams, todos, review AI item, export data;\nloadPlanInputs, assessment rule view, make it mine,\nextra time view, save draft, lock;\npropose, accept, undo, check-in, seedM2;\npreview a change, apply a change" {class: concept}
   jobs: "Job queue\none AI job at a time,\nasks available() first,\nplain-words progress (SSE)" {class: concept}
 
   usecases -> jobs: "AI work" {class: flow}

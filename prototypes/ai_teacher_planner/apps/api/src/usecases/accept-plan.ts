@@ -18,6 +18,9 @@ const STALE =
  * now: if the head moved on, or the new candidate is not the one she saw (the
  * scheme, positions or calendar changed), nothing is stored. All of it runs
  * synchronously in one transaction, so nothing can change in between.
+ * `label` names the revision (a change's apply passes the change's own name);
+ * without it, the proposal's ("Re-plan on …"). Called inside a change's
+ * transaction, its refusal rolls the change back too.
  */
 export function acceptPlan(
   repos: Repos,
@@ -26,6 +29,7 @@ export function acceptPlan(
   today: IsoDate,
   body: { baseRevisionId: string | null; candidateKey: string },
   meta: { id: string; createdAt: string },
+  label?: string,
 ): PlanRevision {
   courseOrThrow(repos, courseId);
   return repos.transaction(() => {
@@ -40,7 +44,11 @@ export function acceptPlan(
       headId: head?.id ?? null,
       revisions: head ? { [head.id]: head } : {},
     };
-    const out = acceptProposal(chain, proposal, meta);
+    const out = acceptProposal(
+      chain,
+      label === undefined ? proposal : { ...proposal, label },
+      meta,
+    );
     if (!out.ok) throw new ApiError(409, "stale-proposal", STALE);
     const revision = out.chain.revisions[meta.id] as PlanRevision;
     repos.plans.insertHead(revision, courseId);

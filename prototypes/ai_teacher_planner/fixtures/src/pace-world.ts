@@ -1,6 +1,7 @@
 import {
   buildSlots,
   type Disruption,
+  type DisruptionInput,
   type PlanInputs,
   type SowItem,
   TEACHER,
@@ -101,6 +102,31 @@ export function paceWorld(): PlanInputs {
   };
 }
 
+/**
+ * paceWorld's scheme planned for another course's groups (M3): only the IAL
+ * course has a plan in the API, so engine tests that need the IB or IGCSE plan
+ * build it with this, for example `paceWorldOn("ib-business", ["IB S", "IB H"])`.
+ * Every group takes the core track, so IB H teaches the same items.
+ */
+export function paceWorldOn(courseId: string, groupIds: string[]): PlanInputs {
+  const w = paceWorld();
+  const groups = SEED_GROUPS.filter((g) => groupIds.includes(g.id)).map(
+    (g) => ({ ...g, track: "core" as const }),
+  );
+  return {
+    ...w,
+    courseId,
+    groups,
+    items: w.items.map((i) => ({ ...i, courseId })),
+    positions: groups.map((g) => ({
+      groupId: g.id,
+      nextLessonId: "c1#1",
+      doneItemIds: [],
+      asOf: TODAY,
+    })),
+  };
+}
+
 const calendarDays = () => toCalendarDays(syntheticRows(), SEED_TERMS);
 
 /**
@@ -142,6 +168,18 @@ export const ABSENCE: Disruption = {
 /** A fresh copy of `ABSENCE`. */
 export function absence(): Disruption {
   return { ...ABSENCE, scope: { ...ABSENCE.scope } };
+}
+
+/** `ABSENCE` as she enters it (M3 Task 3.3): the input of an `add-disruption` change. */
+export function absenceInput(): DisruptionInput {
+  return {
+    scope: "teacher",
+    from: ABSENCE.from,
+    to: ABSENCE.to,
+    periods: null,
+    effect: "cover",
+    reason: ABSENCE.reason,
+  };
 }
 
 /**

@@ -11,6 +11,7 @@ import {
 } from "../usecases/corrections.ts";
 import { importCalendar, importSummary } from "../usecases/import-calendar.ts";
 import { loadPlanning } from "../usecases/planning.ts";
+import { checkedTerms } from "../usecases/terms.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
 import {
@@ -243,16 +244,6 @@ const deleteResolution = createRoute({
   },
 });
 
-const byFirstDay = (
-  a: { firstPupilDay: string },
-  b: { firstPupilDay: string },
-) =>
-  a.firstPupilDay < b.firstPupilDay
-    ? -1
-    : a.firstPupilDay > b.firstPupilDay
-      ? 1
-      : 0;
-
 function summaryOrThrow(repos: Repos) {
   const s = importSummary(repos);
   if (s === null)
@@ -338,28 +329,7 @@ export function calendarRoutes(deps: {
     })
     .openapi(getTerms, (c) => c.json(repos.settings.terms(), 200))
     .openapi(putTerms, (c) => {
-      const terms = [...c.req.valid("json")].sort(byFirstDay);
-      const problems: string[] = [];
-      const ids = new Set(terms.map((t) => t.id));
-      if (terms.length !== 3 || ids.size !== 3)
-        problems.push("There must be exactly three terms: T1, T2 and T3.");
-      for (const t of terms)
-        if (t.firstPupilDay > t.lastPupilDay)
-          problems.push(
-            `${t.id} starts on ${t.firstPupilDay}, after it ends on ${t.lastPupilDay}.`,
-          );
-      terms.forEach((t, i) => {
-        const next = terms[i + 1];
-        if (next && t.lastPupilDay >= next.firstPupilDay)
-          problems.push(`${t.id} and ${next.id} overlap.`);
-      });
-      if (problems.length > 0)
-        throw new ApiError(
-          422,
-          "invalid-terms",
-          "These terms cannot be saved. Nothing was changed.",
-          problems.sort(),
-        );
+      const terms = checkedTerms(c.req.valid("json"));
       repos.settings.saveTerms(terms);
       return c.json(repos.settings.terms(), 200);
     });

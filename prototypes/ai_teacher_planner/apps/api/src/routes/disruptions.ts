@@ -1,9 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { ApiError } from "../errors.ts";
 import type { Repos } from "../repos/ports.ts";
 import {
   createDisruption,
   previewDisruption,
+  removeDisruption,
 } from "../usecases/disruptions.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
@@ -25,7 +25,8 @@ const list = createRoute({
   path: "/api/disruptions",
   responses: {
     200: {
-      description: "Every lesson cancellation, by first day then id",
+      description:
+        "Every lesson cancellation and absence she entered, by first day then id",
       content: json(z.array(storedDisruption)),
     },
   },
@@ -37,7 +38,8 @@ const preview = createRoute({
   request: { body },
   responses: {
     200: {
-      description: "The lessons that would be cancelled. Nothing is stored",
+      description:
+        "The lessons that would be cancelled, or put under cover for an absence. Nothing is stored",
       content: json(
         z.object({
           hits: z.array(
@@ -88,16 +90,10 @@ export function disruptionRoutes(deps: { repos: Repos; now: () => Date }) {
     .openapi(create, (c) =>
       c.json(createDisruption(repos, c.req.valid("json"), now()), 201),
     )
-    .openapi(remove, (c) => {
-      const removed = repos.disruptions.removeBatch(
-        c.req.valid("param").batchId,
-      );
-      if (removed === 0)
-        throw new ApiError(
-          404,
-          "no-such-batch",
-          "There is no such cancellation to remove.",
-        );
-      return c.json({ removed }, 200);
-    });
+    .openapi(remove, (c) =>
+      c.json(
+        { removed: removeDisruption(repos, c.req.valid("param").batchId) },
+        200,
+      ),
+    );
 }

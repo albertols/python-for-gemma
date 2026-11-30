@@ -15,6 +15,7 @@ import { createPackStore } from "./repos/sqlite/pack-store.ts";
 import { aiRoutes } from "./routes/ai.ts";
 import { assessmentRuleRoutes } from "./routes/assessment-rule.ts";
 import { calendarRoutes } from "./routes/calendar.ts";
+import { changeRoutes } from "./routes/changes.ts";
 import { checkInRoutes } from "./routes/checkin.ts";
 import { courseRoutes } from "./routes/courses.ts";
 import { disruptionRoutes } from "./routes/disruptions.ts";
@@ -177,6 +178,7 @@ export function createApp(deps: AppDeps) {
     .route("/", assessmentRuleRoutes({ config, repos, packs, now }))
     .route("/", extraTimeRoutes({ ai, config, gateway, repos, packs, now }))
     .route("/", planRoutes({ config, repos, packs, now }))
+    .route("/", changeRoutes({ config, repos, packs, now }))
     .route("/", checkInRoutes({ config, repos, packs, now }))
     .route("/", exportRoutes({ config, repos, now }));
 

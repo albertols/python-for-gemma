@@ -142,13 +142,15 @@ export const storedDisruption = z.object({
   createdAt: z.string(),
 });
 /** What she fills in. The use case checks the reason, so a preview works while she is still typing it. */
+/** M3: scope "teacher" is her own timetable; effect "cover" (her absence) goes only with it. No effect: cancelled. */
 export const disruptionInput = z.object({
-  scope: z.enum(["school", "year", "groups"]),
+  scope: z.enum(["school", "year", "groups", "teacher"]),
   yearGroup: yearGroup.optional(),
   groupIds: z.array(z.string()).optional(),
   from: isoDate,
   to: isoDate,
   periods: z.array(period).nullable(),
+  effect: z.enum(["cancelled", "cover"]).optional(),
   reason: z.string(),
 });
 

@@ -1,0 +1,50 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+  d2-legend: {
+    l1: "Engine step or use case" {class: concept}
+    l2: "Stored data" {class: win}
+    l3: "Check or teacher gate" {class: warn}
+  }
+}
+
+title: |md
+  # Changes: see it first, then record it
+  A fact or decision is previewed across every plan it touches and stored only when Gemma records it; the head moves only for the proposals she accepts.
+| {near: top-center}
+
+direction: right
+
+change: "A change she enters\nabsence or cancellation, its removal,\nevent confirmations, cover choices,\ntimetable, terms, plan decisions" {class: concept}
+stored: "Stored facts and decisions\ndisruptions, confirmations,\ntimetable, terms, plan decisions" {class: win}
+overlay: "Stored state with the\nchange laid over it\nread only" {class: concept}
+loader: "loadPlanInputs\nthe same loader before\nand after the change" {class: concept}
+preview: "previewChange\none proposal per plan touched;\nlessons and drafts hit, teacher-led\nlessons lost, log entries to write" {class: concept}
+corrections: "Past lessons it hits\nassumed ones logged cover or skipped;\nconfirmed ones left as she said" {class: concept}
+gate: "Her choice\nRecord and apply · Record,\ndecide later · Cancel (nothing stored)" {class: warn}
+apply: "One transaction\nstore the change and its log entries;\nre-make each accepted plan and\ncompare its key, else 409: nothing kept" {class: warn}
+log: "Lesson log\nappend-only" {class: win}
+head: "Head revision\nmoves only for accepted\nproposals; undo = parent" {
+  class: win
+  shape: cylinder
+}
+direct: "Direct saves\ntimetable, terms, cancellation,\ncalendar import: record now,\ndecide later" {class: warn}
+stranded: "Stranded lessons\nderived: head lessons whose slot is\ncancelled, gone or not yet covered;\nthe plan is out of date" {class: concept}
+
+change -> overlay: "preview\n(stores nothing)" {class: flow}
+stored -> overlay: {class: flow}
+overlay -> loader: "inputs after" {class: flow}
+stored -> loader: "inputs before" {class: flow}
+loader -> preview: {class: flow}
+preview -> corrections: {class: flow}
+preview -> gate: "proposals with keys" {class: flow}
+gate -> apply: "record" {class: flow}
+apply -> stored: {class: flow}
+apply -> log: {class: flow}
+apply -> head: "apply only" {class: flow}
+direct -> stored: {class: flow}
+stored -> stranded: "decided later" {class: flow}
+head -> stranded: {class: flow}

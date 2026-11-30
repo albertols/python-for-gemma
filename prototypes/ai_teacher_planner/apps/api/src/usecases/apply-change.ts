@@ -1,0 +1,118 @@
+import {
+  type ChangePlan,
+  changeCorrections,
+  changeLabel,
+  type IsoDate,
+  type PlanChange,
+} from "@planner/domain";
+import { ApiError } from "../errors.ts";
+import type {
+  Decisions,
+  PackStore,
+  Repos,
+  StoredDisruption,
+} from "../repos/ports.ts";
+import type { Principal } from "../routes/require-access.ts";
+import { acceptPlan } from "./accept-plan.ts";
+import { loadPlanInputs } from "./plan-inputs.ts";
+import {
+  headsToPlan,
+  type ResolvedChange,
+  requireChangeAccess,
+  resolveChange,
+} from "./preview-change.ts";
+
+export interface ApplyChangeBody {
+  change: PlanChange;
+  /** "apply": store it and accept the listed proposals. "record-only": store it, accept nothing (decide later). */
+  mode: "apply" | "record-only";
+  accept: {
+    planId: string;
+    baseRevisionId: string | null;
+    candidateKey: string;
+  }[];
+}
+
+export interface ApplyChangeResult {
+  /** The rows of a disruption it added; empty for any other change. */
+  disruptions: StoredDisruption[];
+  /** How many lesson log entries it wrote for past lessons. */
+  corrections: number;
+  /** The plans whose proposal became the head, with the new revision. */
+  accepted: { planId: string; revisionId: string }[];
+}
+
+/** Stores what the change stores. The only place a change writes the database. */
+function storeChange(repos: Repos, r: ResolvedChange, now: Date): void {
+  if (r.removeBatch !== null) repos.disruptions.removeBatch(r.removeBatch);
+  if (r.addRows.length > 0) repos.disruptions.add(r.addRows);
+  for (const k of r.classifications) repos.events.upsert(k, now.toISOString());
+  if (r.timetable !== null) repos.timetable.saveVersion(r.timetable);
+  if (r.terms !== null) repos.settings.saveTerms(r.terms);
+  for (const [courseId, decisions] of r.decisions)
+    for (const kind of Object.keys(decisions) as (keyof Decisions)[]) {
+      const rows = decisions[kind];
+      if (rows) repos.decisions.replace(courseId, kind, rows);
+    }
+}
+
+/**
+ * Records a change she previewed, in one transaction (spec 10.8): the fact or
+ * decision is stored, with the log entries it writes for past lessons (in
+ * both modes: they are part of the fact). In "apply" mode each listed
+ * proposal is then made again from the database and accepted as `acceptPlan`
+ * does; if any is stale (the head moved on, or the plan is no longer the one
+ * she saw), the answer is 409 and nothing is stored, not even the fact.
+ */
+export function applyPlanChange(
+  repos: Repos,
+  packs: PackStore,
+  principal: Principal,
+  body: ApplyChangeBody,
+  today: IsoDate,
+  now: Date,
+  newId: () => string = () => `r:${crypto.randomUUID()}`,
+): ApplyChangeResult {
+  requireChangeAccess(principal, body.change);
+  if (body.mode === "record-only" && body.accept.length > 0)
+    throw new ApiError(
+      422,
+      "record-only-accepts-nothing",
+      "Recording a change to decide later accepts no plan.",
+    );
+  return repos.transaction(() => {
+    const resolved = resolveChange(repos, body.change, now, "save");
+    const before = headsToPlan(repos, packs).map((head) => ({
+      head,
+      inputs: loadPlanInputs(repos, packs, head.planId, today),
+    }));
+    storeChange(repos, resolved, now);
+    let corrections = 0;
+    for (const { head, inputs } of before) {
+      const plan: ChangePlan = {
+        planId: head.planId,
+        baseRevisionId: head.id,
+        head: head.snapshot,
+        inputsBefore: inputs,
+        inputsAfter: loadPlanInputs(repos, packs, head.planId, today),
+      };
+      const entries = changeCorrections(plan);
+      repos.facts.append(entries);
+      corrections += entries.length;
+    }
+    const label = changeLabel(body.change);
+    const accepted = body.accept.map((a) => {
+      const revision = acceptPlan(
+        repos,
+        packs,
+        a.planId,
+        today,
+        { baseRevisionId: a.baseRevisionId, candidateKey: a.candidateKey },
+        { id: newId(), createdAt: now.toISOString() },
+        label,
+      );
+      return { planId: a.planId, revisionId: revision.id };
+    });
+    return { disruptions: resolved.addRows, corrections, accepted };
+  });
+}

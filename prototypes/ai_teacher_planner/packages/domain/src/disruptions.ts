@@ -1,3 +1,4 @@
+import type { YearGroup } from "./calendar.ts";
 import type { IsoDate } from "./dates.ts";
 import { slotDate } from "./history.ts";
 import { type LessonId, parseLessonId } from "./lessons.ts";
@@ -5,11 +6,12 @@ import type { Placement, PlanSnapshot } from "./plan.ts";
 import {
   bySlotOrder,
   type Disruption,
+  type DisruptionScope,
   disruptionHitsSlot,
   type Slot,
   type SlotKey,
 } from "./slots.ts";
-import type { Group, GroupId } from "./timetable.ts";
+import type { Group, GroupId, Period } from "./timetable.ts";
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const periodOf = (key: SlotKey) => Number(key.split("|")[2] ?? 0);
@@ -85,6 +87,61 @@ export function teacherLedMissed(
     out[p.groupId] = list;
   }
   return out;
+}
+
+/**
+ * A cancellation or an absence as she enters it (M1b, widened in M3): the
+ * whole school, a year, some groups, or her own timetable ("teacher"). Effect
+ * "cover" is her absence and goes only with scope "teacher"; with no effect
+ * the lessons are cancelled. The API checks it; `disruptionsOf` does not.
+ */
+export interface DisruptionInput {
+  scope: "school" | "year" | "groups" | "teacher";
+  yearGroup?: YearGroup | undefined;
+  groupIds?: string[] | undefined;
+  from: IsoDate;
+  to: IsoDate;
+  periods: Period[] | null;
+  effect?: "cancelled" | "cover" | undefined;
+  reason: string;
+}
+
+/**
+ * The rows an input stands for, as entered by her: one per chosen group (in
+ * the order given, each once) for scope "groups", else one. Periods are taken
+ * once each, in order. A year scope with no year gives no row. `id` names each row.
+ */
+export function disruptionsOf(
+  input: DisruptionInput,
+  id: () => string,
+): Disruption[] {
+  const scopes: DisruptionScope[] =
+    input.scope === "school"
+      ? [{ kind: "school" }]
+      : input.scope === "teacher"
+        ? [{ kind: "teacher" }]
+        : input.scope === "year"
+          ? input.yearGroup === undefined
+            ? []
+            : [{ kind: "year", yearGroup: input.yearGroup }]
+          : [...new Set(input.groupIds ?? [])].map((groupId) => ({
+              kind: "group" as const,
+              groupId,
+            }));
+  const periods =
+    input.periods === null
+      ? null
+      : [...new Set(input.periods)].sort((a, b) => a - b);
+  return scopes.map((scope) => ({
+    id: id(),
+    scope,
+    from: input.from,
+    to: input.to,
+    periods,
+    effect: input.effect ?? "cancelled",
+    reason: input.reason,
+    source: "teacher",
+  }));
 }
 
 /** What makes two disruptions the same: scope, dates, periods (in any order) and effect. */

@@ -3,7 +3,9 @@ export { featureFile } from "./feature-file.ts";
 export {
   ABSENCE,
   absence,
+  absenceInput,
   paceWorld,
+  paceWorldOn,
   shortWorld,
   withDisruptions,
 } from "./pace-world.ts";
