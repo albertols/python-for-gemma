@@ -76,7 +76,7 @@ Look for the exact versions: every library built in milestones M1 and M2 is pinn
 
 ## 10. Roadmap
 
-Look for the order inside v1: one course end to end at a time, before any logins or hosting. M2 is built; M3 (disruptions, reflow, parity) is next.
+Look for the order inside v1: one course end to end at a time, before any logins or hosting. M2 and M2b (assessments drafted from her report rule) are built; M3 (disruptions, reflow, parity) is next.
 
 ![Roadmap: v1 milestones, v2, and the 360 platform](10-roadmap.svg)
 

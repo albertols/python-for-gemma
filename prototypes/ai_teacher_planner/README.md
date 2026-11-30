@@ -64,6 +64,16 @@ asks before it changes anything.
   the fortnight, or a week as plain text to paste into Teams. Anything the AI
   suggested and you have not reviewed is left out, and you are told.
 - **Read your timetable from a picture,** and keep a plan and files for each lesson.
+- **Let your report rule draft the assessments.** On the scheme screen, an
+  "Assessment rule" card lists your four Year 13 reports and what each one
+  needs (a short assessment, a long one, or "the mocks count"). If none of
+  your own assessments falls before a report, the planner drafts one in each
+  group's own lesson, a week or two beforehand, and says why it chose that
+  day. "Make it mine" turns a draft into your own assessment; "Not this time"
+  drops it, and "Draft it again" brings it back. Drafts show in the proposal
+  and on the board as "Assessment (from your rule)", and nothing changes until
+  you press Accept. Spare lessons before the revision block now read "Exam
+  practice".
 
 Still to come: cancelled-lesson replanning and parity (milestone 3), and the
 IB and IGCSE courses after that. The design is in the pictures linked above.
