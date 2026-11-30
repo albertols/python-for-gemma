@@ -20,7 +20,7 @@ This file holds what every task shares. Each milestone has its own file, and eac
 | [`…-m1b-gemma-corrections.md`](2026-11-24-ai-teacher-planner-m1b-gemma-corrections.md) | M1b: her corrections after M1: day labels, import report, cancelled lessons, calendar events, exams, board filter and week view, to-do notes (added 24 Nov 2026, spec appendix E) | Scenario 4 extended; appendix E |
 | [`…-m2-ial-sequencing.md`](2026-11-24-ai-teacher-planner-m2-ial-sequencing.md) | M2: IAL Unit 4 end to end, AI layer | Scenario 5 |
 | [`…-m2b-assessment-rule.md`](2026-11-29-ai-teacher-planner-m2b-assessment-rule.md) | M2b: assessments drafted from her report rule (added 29 Nov 2026, [spec](../specs/2026-11-29-ai-teacher-planner-assessment-rule-design.md)) | Her report rule; scenarios 5 and 9 extended. Built (30 Nov 2026) |
-| [`…-m2c-extra-time.md`](2026-11-30-ai-teacher-planner-m2c-extra-time.md) | M2c: spare lessons spread onto the topics that need more time (added 30 Nov 2026, [spec](../specs/2026-11-30-ai-teacher-planner-extra-time-design.md)) | Her "Needs more time" list and the spread of spare lessons onto it |
+| [`…-m2c-extra-time.md`](2026-11-30-ai-teacher-planner-m2c-extra-time.md) | M2c: spare lessons spread onto the topics that need more time (added 30 Nov 2026, [spec](../specs/2026-11-30-ai-teacher-planner-extra-time-design.md)) | Her "Needs more time" list and the spread of spare lessons onto it. Built (30 Nov 2026) |
 | [`…-m3-disruptions-reflow-parity.md`](2026-11-24-ai-teacher-planner-m3-disruptions-reflow-parity.md) | M3: disruptions, reflow, parity | Scenarios 6, 7, 8, 16 |
 | [`…-m4-ib-hl-helper.md`](2026-11-24-ai-teacher-planner-m4-ib-hl-helper.md) | M4: IB tracks and the HL helper | Scenario 10 |
 | [`…-m5-board-editing.md`](2026-11-24-ai-teacher-planner-m5-board-editing.md) | M5: moving lessons, views, AI marking | Scenarios 9, 13 |
@@ -492,6 +492,13 @@ M2b feature files (`features/m2b-*.feature`; the last two also run in the browse
 | `m2b-her-year` | Her real Year 13 case (engine only): her own assessments cover every report, so nothing is drafted |
 | `m2b-assessment-rule` | A report with no assessment of hers gets one in each group's own lesson, "Not this time" drafts nothing, "Make it mine" keeps the same three lessons |
 | `m2b-rule-screens` | The rule card and the drafts on the scheme screen, saving the rule, Draft it again, a group with no position, a draft in the proposal and on the board, spare lessons say Exam practice |
+
+M2c feature files (`features/m2c-*.feature`; the second also runs in the browser by `pnpm e2e`):
+
+| Feature file | What it proves |
+|---|---|
+| `m2c-her-year` | Her Unit 4 case with synthetic numbers (engine only): spare lessons go to her list by priority and her buffer stays; a bigger buffer takes the lowest priority first |
+| `m2c-extra-time-screens` | Claude drafts the list and she locks it, her own chapter and the spread off, a new draft above the locked list, keyboard changes while saving, and an extra lesson in the proposal and on the board |
 
 Write each feature file with the wording of spec section 17, in the task that first needs it.
 

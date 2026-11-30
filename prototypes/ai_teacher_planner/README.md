@@ -74,6 +74,15 @@ asks before it changes anything.
   and on the board as "Assessment (from your rule)", and nothing changes until
   you press Accept. Spare lessons before the revision block now read "Exam
   practice".
+- **Give the topics that need more time your spare lessons.** On the scheme
+  screen, a "Needs more time" card lets Claude draft a list once. Each topic on
+  it has a reason, and where it says a topic is examined often, a link to the
+  page it used (marked "source not checked" if Claude could not open it). You
+  look it over, change anything you like, and lock it. Only a locked list is
+  used. The planner then spreads your spare lessons onto that list, most
+  important topics first, while keeping 2 spare lessons for each class and the
+  two revision weeks. An extra lesson is labelled "extra" on the board, and the
+  proposal shows it before you accept. You can switch it off any time.
 
 Still to come: cancelled-lesson replanning and parity (milestone 3), and the
 IB and IGCSE courses after that. The design is in the pictures linked above.
