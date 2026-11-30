@@ -35,3 +35,13 @@ Feature: Extra time on screen
     And I press "Draft the list" on the "Needs more time" card
     And I change the priority of "Markets" to 2 with the keyboard
     Then the priority of "Markets" is still focused and the card says "The draft is saved."
+
+  Scenario: A second change while the first is saving is not lost
+    Given the course has an accepted plan and no extra-time list
+    When I open the scheme of work
+    And I press "Draft the list" on the "Needs more time" card
+    And the saving of the draft is slow
+    And I change the priority of "Markets" to 3 with the keyboard
+    And I change the extra lessons of "Markets" to 1 with the keyboard while it saves
+    Then "Markets" shows priority 3 and 1 extra lesson, and the card says "The draft is saved."
+    And the stored draft has "Markets" at priority 3 and 1 extra lesson

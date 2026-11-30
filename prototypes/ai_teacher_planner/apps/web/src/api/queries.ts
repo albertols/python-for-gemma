@@ -1251,7 +1251,11 @@ export function useSaveExtraDraft(courseId: string) {
           json: { rows },
         }),
       ),
-    onSuccess: () => invalidateExtraTime(qc, courseId),
+    // returned, so the save is not over until the stored draft has been read again
+    onSuccess: async () => {
+      invalidateScheme(qc, courseId);
+      await qc.invalidateQueries({ queryKey: ["extra-time", courseId] });
+    },
   });
 }
 

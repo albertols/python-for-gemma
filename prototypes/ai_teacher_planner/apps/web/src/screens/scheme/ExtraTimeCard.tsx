@@ -1,6 +1,6 @@
 import type { ExtraReason, Source } from "@planner/domain";
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useJob } from "../../api/jobs.ts";
 import {
   type ExtraDraftRow,
@@ -134,24 +134,45 @@ function DraftRows({
 }) {
   const save = useSaveExtraDraft(courseId);
   const base = useId();
-  const [saved, setSaved] = useState(false);
-  // The controls are never disabled: a disabled select would drop the keyboard focus it
-  // has just used. A change that arrives while a save is running is ignored instead.
+  // What she has chosen, shown at once. It is sent as soon as no save is running; a choice
+  // made while one runs waits, and the latest wins, so no edit is lost. The controls are
+  // never disabled: a disabled select would drop the keyboard focus it has just used.
+  const [working, setWorking] = useState<ExtraTimeRowView[] | null>(null);
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const waiting = useRef<ExtraTimeRowView[] | null>(null);
+  const running = useRef(false);
+  const shown = working ?? rows;
+  const flush = () => {
+    const next = waiting.current;
+    if (next === null) return;
+    waiting.current = null;
+    running.current = true;
+    setState("saving");
+    save.mutate(next.map(toInput), {
+      onSettled: (_data, error) => {
+        running.current = false;
+        if (waiting.current !== null) return flush();
+        // a refused save shows the stored draft again, with the reasons below
+        setWorking(null);
+        setState(error ? "idle" : "saved");
+      },
+    });
+  };
   const send = (next: ExtraTimeRowView[]) => {
-    if (save.isPending) return;
-    setSaved(false);
-    save.mutate(next.map(toInput), { onSuccess: () => setSaved(true) });
+    setWorking(next);
+    waiting.current = next;
+    if (!running.current) flush();
   };
   const change = (itemId: string, patch: Partial<ExtraDraftRow>) =>
-    send(rows.map((r) => (r.itemId === itemId ? { ...r, ...patch } : r)));
+    send(shown.map((r) => (r.itemId === itemId ? { ...r, ...patch } : r)));
   return (
     <div>
       <h3 className="font-medium">{heading}</h3>
-      {rows.length === 0 ? (
+      {shown.length === 0 ? (
         <p className="mt-1 text-muted-foreground">No chapters in the draft.</p>
       ) : (
         <ul aria-label="Draft list" className="mt-2 space-y-2">
-          {rows.map((r) => (
+          {shown.map((r) => (
             <li
               key={r.itemId}
               aria-label={`Draft row ${r.label}`}
@@ -201,9 +222,8 @@ function DraftRows({
                 </div>
                 <Button
                   type="button"
-                  aria-disabled={save.isPending}
                   onClick={() =>
-                    send(rows.filter((x) => x.itemId !== r.itemId))
+                    send(shown.filter((x) => x.itemId !== r.itemId))
                   }
                 >
                   Remove<span className="sr-only"> {r.title}</span>
@@ -214,7 +234,13 @@ function DraftRows({
           ))}
         </ul>
       )}
-      <p role="status">{saved && !save.error ? "The draft is saved." : ""}</p>
+      <p role="status">
+        {state === "saving"
+          ? "Saving…"
+          : state === "saved"
+            ? "The draft is saved."
+            : ""}
+      </p>
       {save.error ? <SaveFailure error={save.error} /> : null}
     </div>
   );

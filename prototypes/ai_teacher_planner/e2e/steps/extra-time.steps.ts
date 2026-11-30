@@ -1,7 +1,7 @@
 // The browser steps of features/m2c-extra-time-screens.feature (the card and the line under the totals).
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "../support/fixtures.ts";
-import { resetTo } from "../support/plan.ts";
+import { COURSE, resetTo } from "../support/plan.ts";
 
 const card = (page: Page) =>
   page.getByRole("region", { name: "Needs more time", exact: true });
@@ -142,7 +142,8 @@ When(
     await select.focus();
     // type-ahead picks the option that starts with the digit, with no pop-up to open
     await page.keyboard.type(String(priority));
-    await expect(select).toHaveValue(String(priority));
+    // she sees what she chose at once, not after the save has come back
+    await expect(select).toHaveValue(String(priority), { timeout: 700 });
   },
 );
 
@@ -155,5 +156,61 @@ Then(
     await expect(
       card(page).getByLabel(`Priority for ${title}`, { exact: true }),
     ).toBeFocused();
+  },
+);
+
+When("the saving of the draft is slow", async ({ page }) => {
+  await page.route("**/extra-time/draft", async (route) => {
+    if (route.request().method() === "PUT")
+      await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+});
+
+When(
+  "I change the extra lessons of {string} to {int} with the keyboard while it saves",
+  async ({ page }, title: string, lessons: number) => {
+    const select = card(page).getByLabel(`Extra lessons for ${title}`, {
+      exact: true,
+    });
+    await select.focus();
+    await page.keyboard.type(String(lessons));
+    // what she chose stays on screen while the first save is still running
+    await expect(select).toHaveValue(String(lessons), { timeout: 700 });
+  },
+);
+
+Then(
+  "{string} shows priority {int} and {int} extra lesson, and the card says {string}",
+  async (
+    { page },
+    title: string,
+    priority: number,
+    lessons: number,
+    words: string,
+  ) => {
+    await expect(
+      card(page).getByRole("status").filter({ hasText: words }),
+    ).toBeVisible();
+    await expect(
+      card(page).getByLabel(`Priority for ${title}`, { exact: true }),
+    ).toHaveValue(String(priority));
+    await expect(
+      card(page).getByLabel(`Extra lessons for ${title}`, { exact: true }),
+    ).toHaveValue(String(lessons));
+  },
+);
+
+Then(
+  "the stored draft has {string} at priority {int} and {int} extra lesson",
+  async ({ request }, title: string, priority: number, lessons: number) => {
+    const res = await request.get(`/api/courses/${COURSE}/extra-time`);
+    const view = (await res.json()) as {
+      draft: {
+        rows: { title: string; priority: number; cap: number }[];
+      } | null;
+    };
+    const row = view.draft?.rows.find((r) => r.title === title);
+    expect([row?.priority, row?.cap]).toEqual([priority, lessons]);
   },
 );
