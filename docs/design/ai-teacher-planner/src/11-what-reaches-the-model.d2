@@ -48,7 +48,7 @@ model: "Claude model\n(Anthropic)" {class: ai}
 webpages: "Public web pages\nexaminers' reports" {class: concept}
 check: "Source check\nchecked by the model\nand fetched in the stream" {class: warn}
 
-resources -> gateway: "planning sheets,\nspecs (a unit's pages),\nchapter slides" {class: flow}
+resources -> gateway: "planning sheets,\nspecs (a unit's pages),\nchapter slides, calendar\nevent wordings (no dates)" {class: flow}
 gateway -> leaves.text: {class: aiflow}
 uploads -> adapter: "read once, in memory" {class: flow}
 adapter -> leaves.picture: {class: aiflow}

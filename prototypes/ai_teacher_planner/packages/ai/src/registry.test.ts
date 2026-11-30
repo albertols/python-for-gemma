@@ -34,6 +34,7 @@ const input = {
 /** Registered skills the temporary roots below do not hold: they count as pending there. */
 const OTHER_SKILLS: SkillId[] = [
   "planner-build-curriculum-pack",
+  "planner-classify-calendar-events",
   "planner-import-timetable",
   "planner-rank-extra-time",
 ];
@@ -573,5 +574,104 @@ describe("planner-rank-extra-time", () => {
         sources: [],
       }),
     ).toBe(false);
+  });
+});
+
+describe("planner-classify-calendar-events", () => {
+  const classify = () => getSkill("planner-classify-calendar-events");
+  const candidate = {
+    wordingKey: "geography trip",
+    text: "Geography trip",
+    yearGroup: 12,
+    column: "events",
+  };
+  const suggestion = {
+    wordingKey: "geography trip",
+    category: "trip",
+    suggestion: "unsure",
+    reason: "The wording does not say the whole year is out of lessons.",
+  };
+
+  test("the skill is registered with no tools on haiku, and its SKILL.md and schema.json are current", () => {
+    expect(classify().tools).toEqual([]);
+    expect(classify().model).toBe("haiku");
+    expect(classify().promptPath).toBe(
+      ".claude/skills/planner-classify-calendar-events/SKILL.md",
+    );
+    expect(PENDING_SKILL_TEXT).not.toContain(
+      "planner-classify-calendar-events",
+    );
+    expect(skillFileProblems(repoRoot(), PENDING_SKILL_TEXT)).toEqual([]);
+  });
+
+  test("it takes the event text, year and column only, and returns a category, a suggestion and a reason per wording", () => {
+    const ok = (data: unknown) => classify().input.safeParse(data).success;
+    expect(ok({ candidates: [candidate] })).toBe(true);
+    expect(ok({ candidates: [{ ...candidate, yearGroup: null }] })).toBe(true);
+    expect(ok({ candidates: [] })).toBe(false);
+    expect(
+      ok({ candidates: [{ ...candidate, column: "communication" }] }),
+    ).toBe(false);
+    // anything else is dropped before the model sees it
+    expect(
+      classify().input.parse({
+        candidates: [{ ...candidate, dates: ["2026-12-02"] }],
+        rows: ["a row"],
+      }),
+    ).toEqual({ candidates: [candidate] });
+
+    const out = (s: Record<string, unknown>) =>
+      classify().output.safeParse({ suggestions: [{ ...suggestion, ...s }] })
+        .success;
+    expect(out({})).toBe(true);
+    for (const category of [
+      "staff-only",
+      "mock-exams",
+      "external-exam",
+      "study-leave",
+      "coursework",
+      "half-day",
+      "trip",
+      "assembly",
+      "meeting",
+      "other",
+    ])
+      expect(out({ category }), category).toBe(true);
+    expect(out({ category: "sports" })).toBe(false);
+    expect(out({ suggestion: "maybe" })).toBe(false);
+    expect(out({ reason: "" })).toBe(false);
+    expect(out({ reason: "x".repeat(200) })).toBe(true);
+    expect(out({ reason: "x".repeat(201) })).toBe(false);
+    expect(classify().output.safeParse({ suggestions: [] }).success).toBe(true);
+  });
+
+  test("its SKILL.md says what the plan asks: the wording alone, unsure when it does not say, one sentence, never guess periods", () => {
+    const text = readSkillText(classify());
+    expect(descriptionOf(text)).toMatch(
+      /^Used by the AI Teacher Planner app \(headless\)\. Not for interactive use\./,
+    );
+    for (const words of [
+      "wording alone",
+      "`unsure`",
+      "one sentence",
+      "never choose periods",
+      "usually",
+      "trip, visit, excursion, conference",
+      "assembly, photo, talk, workshop",
+      "parent, meeting, deadline, report",
+      "`wordingKey`",
+    ])
+      expect(text, words).toContain(words);
+  });
+
+  test("the input for `pnpm ai:try` matches the skill's input", () => {
+    const file = resolve(
+      repoRoot(),
+      "prototypes/ai_teacher_planner/fixtures/ai/classify-calendar-events.input.json",
+    );
+    expect(
+      classify().input.safeParse(JSON.parse(readFileSync(file, "utf8")))
+        .success,
+    ).toBe(true);
   });
 });

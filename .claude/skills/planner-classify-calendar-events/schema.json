@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "wordingKey": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "staff-only",
+              "mock-exams",
+              "external-exam",
+              "study-leave",
+              "coursework",
+              "half-day",
+              "trip",
+              "assembly",
+              "meeting",
+              "other"
+            ]
+          },
+          "suggestion": {
+            "type": "string",
+            "enum": [
+              "cancels",
+              "no-effect",
+              "unsure"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "wordingKey",
+          "category",
+          "suggestion",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "suggestions"
+  ],
+  "additionalProperties": false
+}

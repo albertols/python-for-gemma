@@ -43,6 +43,19 @@ export const FAKE_AI_OUTPUTS: Record<string, unknown> = {
       },
     ],
   },
+  // The synthetic Year 12 "Geography trip", the one event marked "not sure" that has a reason
+  // in the AI's words: it stays not sure, because its wording does not say pupils miss lessons.
+  "planner-classify-calendar-events": {
+    suggestions: [
+      {
+        wordingKey: "geography trip",
+        category: "trip",
+        suggestion: "unsure",
+        reason:
+          "The wording does not say whether Year 12 misses lessons for the trip.",
+      },
+    ],
+  },
   // The "needs more time" list for the seeded scheme: Markets (applies a model) and Prices
   // (examined often, one source opened and one not; and broad). Invented pages on example.org.
   "planner-rank-extra-time": {

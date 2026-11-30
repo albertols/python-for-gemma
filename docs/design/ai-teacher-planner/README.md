@@ -82,9 +82,9 @@ Look for the order inside v1: one course end to end at a time, before any logins
 
 ## 11. What reaches the model
 
-Look for the three purple boxes: extracted text of allowlisted files, what she types (for the needs-more-time list, the unit's pages and her item titles), and one timetable picture read only from `data/uploads/`. The red dashed arrow is the lesson materials, which no model reads. The blue box is the public web, which only `planner-rank-extra-time` may search and read; the source check decides which of its pages show as checked.
+Look for the three purple boxes: extracted text of allowlisted files (for the events marked "not sure", only each wording, its year and its column, never a date), what she types (for the needs-more-time list, the unit's pages and her item titles), and one timetable picture read only from `data/uploads/`. The red dashed arrow is the lesson materials, which no model reads. The blue box is the public web, which only `planner-rank-extra-time` may search and read; the source check decides which of its pages show as checked.
 
-![What reaches the model: extracted text through the ResourceGateway, what she types, and a timetable picture checked by the Claude adapter, all to the Claude model; lesson materials never; one skill reads public web pages, behind a source check](11-what-reaches-the-model.svg)
+![What reaches the model: extracted text through the ResourceGateway (planning sheets, a unit's spec pages, chapter slides, calendar event wordings without dates), what she types, and a timetable picture checked by the Claude adapter, all to the Claude model; lesson materials never; one skill reads public web pages, behind a source check](11-what-reaches-the-model.svg)
 
 ## 12. Frontend shared pieces
 

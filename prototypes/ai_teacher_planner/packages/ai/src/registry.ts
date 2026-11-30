@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { SkillId } from "./port.ts";
 import { buildCurriculumPack } from "./skills/planner-build-curriculum-pack.ts";
+import { classifyCalendarEvents } from "./skills/planner-classify-calendar-events.ts";
 import { importTimetable } from "./skills/planner-import-timetable.ts";
 import { rankExtraTime } from "./skills/planner-rank-extra-time.ts";
 import { suggestLessonCounts } from "./skills/planner-suggest-lesson-counts.ts";
@@ -32,6 +33,7 @@ export const skills: Partial<
   "planner-build-curriculum-pack": register(buildCurriculumPack),
   "planner-import-timetable": register(importTimetable),
   "planner-rank-extra-time": register(rankExtraTime),
+  "planner-classify-calendar-events": register(classifyCalendarEvents),
 };
 
 /**

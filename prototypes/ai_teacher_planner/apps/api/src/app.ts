@@ -35,6 +35,7 @@ import { todayRoutes } from "./routes/today.ts";
 import { todoRoutes } from "./routes/todos.ts";
 import { todayOf } from "./today.ts";
 import { failInterrupted } from "./usecases/ai-jobs.ts";
+import { registerEventSuggestionHandler } from "./usecases/classify-events.ts";
 import { firstRun } from "./usecases/first-run.ts";
 import { registerTimetableGridHandler } from "./usecases/import-timetable-image.ts";
 import { registerExtraTimeHandler } from "./usecases/rank-extra-time.ts";
@@ -115,6 +116,7 @@ export function createApp(deps: AppDeps) {
   registerLessonCountHandler();
   registerTimetableGridHandler();
   registerExtraTimeHandler();
+  registerEventSuggestionHandler();
   // a job that was running when the planner closed can never finish
   failInterrupted(repos);
   const ai = createAiState({ config, ai: deps.ai, repos, now });
