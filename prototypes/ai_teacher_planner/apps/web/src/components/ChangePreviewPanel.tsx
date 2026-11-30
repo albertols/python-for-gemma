@@ -23,11 +23,81 @@ function messageOf(error: unknown): string {
   return "The planner could not be reached.";
 }
 
+/** One plan's proposal she accepts, as the store sends it back. */
+export interface AcceptedProposal {
+  planId: string;
+  baseRevisionId: string | null;
+  candidateKey: string;
+}
+
+/** Where a change flow's preview comes from: a query of either preview route. */
+export interface PreviewSource {
+  data: ChangePreviewData | undefined;
+  isPlaceholderData: boolean;
+  isFetching: boolean;
+  error: unknown;
+  refetch: () => unknown;
+}
+
+/** Where a change flow stores: a mutation of either apply route. */
+export interface StoreSink {
+  isPending: boolean;
+  error: unknown;
+  reset: () => void;
+  store: (mode: "apply" | "record-only", accept: AcceptedProposal[]) => void;
+}
+
 /**
- * A change from preview to store: the preview of `change` (null while she is
- * still filling it in), and `store`, which sends exactly what she saw. "apply"
- * accepts every proposal of the preview, "record-only" none. A refusal because
- * a plan changed meanwhile is `stale`; `recompute` asks for the new preview.
+ * The flow from preview to store, whichever routes it uses (a plan change,
+ * or a calendar re-import). `active`: there is a change to preview. "apply"
+ * accepts every proposal of the preview, "record-only" none. A refusal
+ * because a plan changed meanwhile is `stale`; `recompute` asks for the new
+ * preview.
+ */
+export function changeFlowOf(
+  active: boolean,
+  preview: PreviewSource,
+  sink: StoreSink,
+) {
+  const stale =
+    sink.error instanceof ApiError && sink.error.code === "stale-proposal";
+  const failure = preview.error ?? (stale ? null : sink.error);
+  return {
+    /** There is a change to preview: she has filled in enough. */
+    active,
+    /** The preview for the change as it stands, once it has come back. */
+    preview: active && !preview.isPlaceholderData ? preview.data : undefined,
+    /** The last preview, kept on screen while a newer one is on its way. */
+    shown: active ? preview.data : undefined,
+    busy: preview.isFetching || preview.isPlaceholderData,
+    saving: sink.isPending,
+    stale,
+    error: failure ? messageOf(failure) : null,
+    reset: () => sink.reset(),
+    recompute: () => {
+      sink.reset();
+      void preview.refetch();
+    },
+    store(mode: "apply" | "record-only") {
+      const data = preview.data;
+      if (!active || !data || preview.isPlaceholderData) return;
+      sink.store(
+        mode,
+        mode === "apply"
+          ? data.proposals.map((p) => ({
+              planId: p.planId,
+              baseRevisionId: p.baseRevisionId,
+              candidateKey: p.candidateKey,
+            }))
+          : [],
+      );
+    },
+  };
+}
+
+/**
+ * A plan change from preview to store: the preview of `change` (null while
+ * she is still filling it in), and `store`, which sends exactly what she saw.
  * `stored` is the change as it is stored when it differs from the previewed
  * one only in words that change no plan (a disruption's reason, left out of
  * the preview so typing it does not re-plan).
@@ -36,52 +106,24 @@ export function useChangeFlow(
   change: ChangeBody | null,
   onStored: (mode: "apply" | "record-only", result: ApplyChangeResult) => void,
   stored: ChangeBody | null = change,
-) {
+): ChangeFlow {
   const preview = useChangePreview(change);
   const apply = useApplyChange();
-  const stale =
-    apply.error instanceof ApiError && apply.error.code === "stale-proposal";
-  const failure = preview.error ?? (stale ? null : apply.error);
-  return {
-    /** There is a change to preview: she has filled in enough. */
-    active: change !== null,
-    /** The preview for the change as it stands, once it has come back. */
-    preview:
-      change !== null && !preview.isPlaceholderData ? preview.data : undefined,
-    /** The last preview, kept on screen while a newer one is on its way. */
-    shown: change !== null ? preview.data : undefined,
-    busy: preview.isFetching || preview.isPlaceholderData,
-    saving: apply.isPending,
-    stale,
-    error: failure ? messageOf(failure) : null,
+  return changeFlowOf(change !== null, preview, {
+    isPending: apply.isPending,
+    error: apply.error,
     reset: () => apply.reset(),
-    recompute: () => {
-      apply.reset();
-      void preview.refetch();
-    },
-    store(mode: "apply" | "record-only") {
-      const data = preview.data;
-      if (stored === null || !data || preview.isPlaceholderData) return;
+    store: (mode, accept) => {
+      if (stored === null) return;
       apply.mutate(
-        {
-          change: stored,
-          mode,
-          accept:
-            mode === "apply"
-              ? data.proposals.map((p) => ({
-                  planId: p.planId,
-                  baseRevisionId: p.baseRevisionId,
-                  candidateKey: p.candidateKey,
-                }))
-              : [],
-        },
+        { change: stored, mode, accept },
         { onSuccess: (result) => onStored(mode, result) },
       );
     },
-  };
+  });
 }
 
-export type ChangeFlow = ReturnType<typeof useChangeFlow>;
+export type ChangeFlow = ReturnType<typeof changeFlowOf>;
 
 /** What a store did to the plans, said after it: never "updated" when nothing was accepted. */
 export function outcomeSentence(

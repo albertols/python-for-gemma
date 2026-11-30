@@ -30,6 +30,7 @@ import {
   EVENT_SUGGESTION_KIND,
   eventSuggestionHandler,
   NOTHING_TO_ASK,
+  openCandidates,
   registerEventSuggestionHandler,
   suggestEventClassifications,
 } from "./classify-events.ts";
@@ -313,6 +314,25 @@ test("one wording asked for two years gets an item for each year", async () => {
   expect(w.repos.ai.listItems().map((i) => i.target)).toEqual([
     "12|geography trip",
     "13|geography trip",
+  ]);
+});
+
+test("one wording unsure in two cells of one year is asked about once, so one run makes one item per target", () => {
+  const trip = (column: "events" | "assessments") => ({
+    wordingKey: "geography trip",
+    text: "Geography trip",
+    column,
+    yearGroup: 12 as const,
+    dates: ["2026-12-02"],
+    presort: {
+      category: "trip" as const,
+      suggestion: "unsure" as const,
+      rule: "trip",
+    },
+  });
+  const open = openCandidates([trip("events"), trip("assessments")], []);
+  expect(open.map((c) => [c.yearGroup, c.wordingKey, c.column])).toEqual([
+    [12, "geography trip", "events"],
   ]);
 });
 

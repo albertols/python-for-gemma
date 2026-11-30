@@ -4,6 +4,7 @@ import {
   classifyCalendarEvents,
   eventSuggestion,
 } from "@planner/ai";
+import type { EventCandidate, EventClassification } from "@planner/domain";
 import { z } from "zod";
 import { ApiError } from "../errors.ts";
 import {
@@ -24,8 +25,32 @@ export const NOTHING_TO_ASK =
 type Sent = ClassifyCalendarEventsInput["candidates"][number];
 
 /** One wording in one year (or the whole school): the same key a re-run gives, so the newest item can replace the older. */
-const targetOf = (c: { yearGroup: number | null; wordingKey: string }) =>
-  `${c.yearGroup ?? "school"}|${c.wordingKey}`;
+export const eventTarget = (c: {
+  yearGroup: number | null;
+  wordingKey: string;
+}) => `${c.yearGroup ?? "school"}|${c.wordingKey}`;
+const targetOf = eventTarget;
+
+/**
+ * The events left to ask about: marked "not sure" by the pre-sort and not
+ * confirmed by her, once per wording and year (the first one), so one run
+ * never makes two items for one target.
+ */
+export function openCandidates(
+  candidates: readonly EventCandidate[],
+  classifications: readonly EventClassification[],
+): EventCandidate[] {
+  const confirmed = new Set(classifications.map(targetOf));
+  const seen = new Set<string>();
+  return candidates.filter((c) => {
+    const target = targetOf(c);
+    if (c.presort.suggestion !== "unsure" || confirmed.has(target))
+      return false;
+    if (seen.has(target)) return false;
+    seen.add(target);
+    return true;
+  });
+}
 
 /**
  * Asks the model about the calendar events the fixed pre-sort marked "not sure" and she has not
@@ -35,10 +60,7 @@ const targetOf = (c: { yearGroup: number | null; wordingKey: string }) =>
  */
 export function suggestEventClassifications(ctx: JobContext): AiRun {
   const { candidates, classifications } = loadPlanning(ctx.repos);
-  const confirmed = new Set(classifications.map(targetOf));
-  const open = candidates.filter(
-    (c) => c.presort.suggestion === "unsure" && !confirmed.has(targetOf(c)),
-  );
+  const open = openCandidates(candidates, classifications);
   if (open.length === 0)
     throw new ApiError(409, "nothing-to-ask", NOTHING_TO_ASK);
   const input: ClassifyCalendarEventsInput = {

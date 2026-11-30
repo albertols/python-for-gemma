@@ -13,6 +13,11 @@ import {
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { Repos } from "../repos/ports.ts";
+import {
+  EVENT_SUGGESTION_KIND,
+  type EventSuggestionData,
+  eventTarget,
+} from "./classify-events.ts";
 import { loadPlanning, type Planning } from "./planning.ts";
 
 export const MAX_ID = 64;
@@ -33,14 +38,50 @@ const MONTHS = [
 export const longDate = (d: IsoDate) =>
   `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 
+/** Claude's suggestion for one event: an AI item she reviews. It never confirms the event. */
+export interface EventSuggestionView {
+  itemId: string;
+  runId: string;
+  review: "suggested" | "accepted" | "edited";
+  suggestion: EventSuggestionData["suggestion"];
+  category: EventSuggestionData["category"];
+  reason: string;
+}
+
 export interface EventView extends EventCandidate {
   classifications: EventClassification[];
   /** Her lessons it would hit if she confirmed it for her usual groups, every date, all day. */
   lessons: number;
+  /** The newest AI suggestion for this wording and year, unless she rejected it. */
+  suggestion: EventSuggestionView | null;
+}
+
+/** For each event, the newest event-suggestion item; null when she rejected it. */
+function suggestionsOf(repos: Repos): Map<string, EventSuggestionView | null> {
+  const out = new Map<string, EventSuggestionView | null>();
+  for (const item of repos.ai.listItems()) {
+    if (item.kind !== EVENT_SUGGESTION_KIND) continue;
+    const d = item.data as EventSuggestionData;
+    out.set(
+      item.target,
+      item.review === "rejected"
+        ? null
+        : {
+            itemId: item.id,
+            runId: item.runId,
+            review: item.review,
+            suggestion: d.suggestion,
+            category: d.category,
+            reason: d.reason,
+          },
+    );
+  }
+  return out;
 }
 
 export function listEvents(repos: Repos): EventView[] {
   const { candidates, classifications, allSlots, groups } = loadPlanning(repos);
+  const suggestions = suggestionsOf(repos);
   return candidates.map((c) => {
     const draft: EventClassification = {
       id: "preview",
@@ -63,6 +104,7 @@ export function listEvents(repos: Repos): EventView[] {
         allSlots,
         groups,
       ).length,
+      suggestion: suggestions.get(eventTarget(c)) ?? null,
     };
   });
 }

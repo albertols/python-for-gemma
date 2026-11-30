@@ -1,11 +1,7 @@
 import {
-  type CalendarChange,
   canCorrectLabel,
   checkLabels,
-  diffCalendar,
-  type EventCandidate,
   type IsoDate,
-  newCandidates,
   staleClassifications,
   termSpanning,
   toCalendarDays,
@@ -14,6 +10,7 @@ import {
   dayOffFindings,
   type ImportFinding,
   isSettleable,
+  parseLooseDate,
   readCalendarWorkbook,
   readParentsEvenings,
   readReportDeadlines,
@@ -27,26 +24,12 @@ import {
 } from "../gateway/resource-gateway.ts";
 import type {
   CalendarImport,
-  PackStore,
   Repos,
   StoredParentsEvening,
   StoredReportWindow,
 } from "../repos/ports.ts";
-import type { Principal } from "../routes/require-access.ts";
-import {
-  type ApplyChangeBody,
-  type ApplyChangeResult,
-  applyResolved,
-} from "./apply-change.ts";
 import { longDate } from "./calendar-events.ts";
 import { loadPlanning } from "./planning.ts";
-import {
-  type ChangePreviewResult,
-  previewResolved,
-  reimportChange,
-  requireCalendarAccess,
-  withChange,
-} from "./preview-change.ts";
 
 export interface ReportIssue {
   /** The id of the stored report window or parents' evening. */
@@ -80,13 +63,18 @@ export interface ImportSummary extends TidyReport {
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const cmpDate = compare;
 
+const windowLabel = (w: StoredReportWindow) =>
+  `Year ${w.yearGroup}${w.programme ? ` ${w.programme}` : ""} ${w.name}`;
+const eveningLabel = (e: StoredParentsEvening) =>
+  e.yearGroup === null ? e.label : `Year ${e.yearGroup} ${e.label}`;
+
 function reportIssuesOf(
   windows: readonly StoredReportWindow[],
   evenings: readonly StoredParentsEvening[],
 ): ReportIssue[] {
   const issues: ReportIssue[] = [];
   for (const w of windows) {
-    const label = `Year ${w.yearGroup}${w.programme ? ` ${w.programme}` : ""} ${w.name}`;
+    const label = windowLabel(w);
     const fields = ["dataDeadline", "hodReview", "sentHome"] as const;
     for (const field of fields) {
       const raw = w.raw[field];
@@ -99,8 +87,7 @@ function reportIssuesOf(
       issues.push({
         id: e.id,
         kind: "parents-evening",
-        label:
-          e.yearGroup === null ? e.label : `Year ${e.yearGroup} ${e.label}`,
+        label: eveningLabel(e),
         field: "date",
         raw: e.raw,
       });
@@ -258,13 +245,111 @@ async function readWorkbook(
 
 const rawOrNull = (raw: string) => (raw === "" ? null : raw);
 
+/** A report or parents' evening date she fixed by hand whose text the school has since changed. */
+export interface SchoolChangedDate {
+  kind: ReportIssue["kind"];
+  label: string;
+  field: ReportIssue["field"];
+  /** The date she fixed by hand. */
+  yours: IsoDate;
+  /** What the school's file says now, and the date read from it (null when it cannot be read). */
+  raw: string | null;
+  date: IsoDate | null;
+}
+
+type AcademicYear = { start: number; end: number };
+const WINDOW_FIELDS = ["dataDeadline", "hodReview", "sentHome"] as const;
+
+/** Pairs each new row with the stored row of the same key, in order, each stored row used once. */
+function matcher<T>(stored: readonly T[], key: (t: T) => string) {
+  const left = new Map<string, T[]>();
+  for (const t of stored) left.set(key(t), [...(left.get(key(t)) ?? []), t]);
+  return (t: T): T | undefined => left.get(key(t))?.shift();
+}
+
+/**
+ * Her hand-fixed dates across a new import. A stored date she fixed is one
+ * that differs from what the import reads from its own text. When the new
+ * file has the same text for it, her date is kept; when the school changed
+ * the text, the school's date is taken and the date is listed for her to check.
+ */
+export function keepHandFixedDates(
+  stored: {
+    windows: readonly StoredReportWindow[];
+    evenings: readonly StoredParentsEvening[];
+  },
+  fresh: { windows: StoredReportWindow[]; evenings: StoredParentsEvening[] },
+  year: AcademicYear,
+): {
+  windows: StoredReportWindow[];
+  evenings: StoredParentsEvening[];
+  schoolChanged: SchoolChangedDate[];
+} {
+  const schoolChanged: SchoolChangedDate[] = [];
+  const readFrom = (raw: string | null) => parseLooseDate(raw ?? "", year).date;
+  const oldWindow = matcher(
+    stored.windows,
+    (w) => `${w.yearGroup}|${w.programme ?? ""}|${w.name}`,
+  );
+  const windows = fresh.windows.map((w) => {
+    const was = oldWindow(w);
+    if (!was) return w;
+    const out = { ...w };
+    for (const field of WINDOW_FIELDS) {
+      const yours = was[field];
+      if (yours === null || yours === readFrom(was.raw[field])) continue;
+      if (was.raw[field] === w.raw[field]) out[field] = yours;
+      else
+        schoolChanged.push({
+          kind: "report-window",
+          label: windowLabel(w),
+          field,
+          yours,
+          raw: w.raw[field],
+          date: w[field],
+        });
+    }
+    return out;
+  });
+  const oldEvening = matcher(
+    stored.evenings,
+    (e) => `${e.yearGroup ?? "school"}|${e.label}`,
+  );
+  const evenings = fresh.evenings.map((e) => {
+    const was = oldEvening(e);
+    const yours = was?.date ?? null;
+    if (!was || yours === null || yours === readFrom(was.raw)) return e;
+    if (was.raw === e.raw) return { ...e, date: yours };
+    schoolChanged.push({
+      kind: "parents-evening",
+      label: eveningLabel(e),
+      field: "date",
+      yours,
+      raw: e.raw,
+      date: e.date,
+    });
+    return e;
+  });
+  return { windows, evenings, schoolChanged };
+}
+
 /** The workbook as read through the gateway: what one import would store, or the findings that stop it. */
 export type ReadImport =
   | { ok: false; fileHash: string; findings: ImportFinding[] }
-  | { ok: true; fileHash: string; imported: CalendarImport };
+  | {
+      ok: true;
+      fileHash: string;
+      imported: CalendarImport;
+      /** Her hand-fixed dates whose text the school changed (`keepHandFixedDates`). */
+      schoolChanged: SchoolChangedDate[];
+    };
 
-/** Reads the workbook through the gateway and works out what importing it would store. Stores nothing. */
-async function readImport(deps: {
+/**
+ * Reads the workbook through the gateway and works out what importing it
+ * would store, her hand-fixed report and parents' evening dates kept where
+ * the school's text for them is unchanged. Stores nothing.
+ */
+export async function readImport(deps: {
   gateway: ResourceGateway;
   repos: Repos;
   now: () => Date;
@@ -297,7 +382,7 @@ async function readImport(deps: {
       },
     }),
   );
-  const evenings = (await readParentsEvenings(bytes, year)).map(
+  const fresh = (await readParentsEvenings(bytes, year)).map(
     (e, i): StoredParentsEvening => ({
       id: `pe-${String(i + 1).padStart(3, "0")}`,
       yearGroup: e.yearGroup,
@@ -306,9 +391,15 @@ async function readImport(deps: {
       raw: rawOrNull(e.date.raw),
     }),
   );
+  const kept = keepHandFixedDates(
+    { windows: repos.calendar.windows(), evenings: repos.calendar.evenings() },
+    { windows, evenings: fresh },
+    year,
+  );
   return {
     ok: true,
     fileHash: read.fileHash,
+    schoolChanged: kept.schoolChanged,
     imported: {
       file: {
         fileName: name,
@@ -317,8 +408,8 @@ async function readImport(deps: {
         findings,
       },
       rows: read.rows,
-      windows,
-      evenings,
+      windows: kept.windows,
+      evenings: kept.evenings,
     },
   };
 }
@@ -327,7 +418,8 @@ async function readImport(deps: {
  * Reads the workbook through the gateway. When it is sound, replaces the
  * stored calendar, report windows and parents' evenings in one transaction.
  * This is the first import, and the "record, decide later" re-import: a plan
- * it changes goes out of date and lists its stranded lessons.
+ * it changes goes out of date and lists its stranded lessons. The file of
+ * the latest import again stores nothing (spec 10.13).
  */
 export async function importCalendar(deps: {
   gateway: ResourceGateway;
@@ -335,7 +427,12 @@ export async function importCalendar(deps: {
   now: () => Date;
 }): Promise<ImportSummary> {
   const { repos } = deps;
+  const latest = repos.calendar.latestImport();
   const read = await readImport(deps);
+  if (latest !== null && read.fileHash === latest.fileHash) {
+    const summary = importSummary(repos);
+    if (summary !== null) return summary;
+  }
   if (!read.ok)
     return {
       ok: false,
@@ -352,132 +449,4 @@ export async function importCalendar(deps: {
   const summary = importSummary(repos);
   if (summary === null) throw new Error("The import was not stored.");
   return summary;
-}
-
-/** What a re-import would change, before anything is stored (spec 10.13). */
-export interface ReimportPreview {
-  /** False when the workbook has an error: nothing can be stored, and the old calendar stays. */
-  ok: boolean;
-  /** The file it read; the apply sends it back, and is refused if the file has changed since. */
-  fileHash: string;
-  /** What Setup's import report will show once it is stored, her decisions applied; the reader's own findings when not ok. */
-  findings: ImportFinding[];
-  /** The days the new file reads differently from the stored calendar. */
-  changes: CalendarChange[];
-  /** Wordings she could confirm that the stored calendar did not have. */
-  newEvents: EventCandidate[];
-  /** What it does to every plan. */
-  preview: ChangePreviewResult;
-}
-
-const NO_PREVIEW: ChangePreviewResult = {
-  proposals: [],
-  affected: [],
-  teacherLedLost: {},
-  corrections: 0,
-  logChanges: [],
-};
-
-/** A re-import compares with the stored calendar: the first import goes through `importCalendar`. */
-function requireStoredCalendar(repos: Repos): void {
-  if (repos.calendar.latestImport() === null)
-    throw new ApiError(
-      409,
-      "no-calendar",
-      "Import the calendar first. There is no calendar yet to compare a new file with.",
-    );
-}
-
-interface ReimportDeps {
-  gateway: ResourceGateway;
-  repos: Repos;
-  packs: PackStore;
-  now: () => Date;
-}
-
-/**
- * Reads the workbook again and shows what storing it would change: the days
- * it changes, the new wordings, the import report it would give, and the
- * proposal for each plan its slot changes touch. Stores nothing.
- */
-export async function previewReimport(
-  deps: ReimportDeps,
-  principal: Principal,
-  today: IsoDate,
-): Promise<ReimportPreview> {
-  const { repos, packs } = deps;
-  requireCalendarAccess(principal);
-  requireStoredCalendar(repos);
-  const read = await readImport(deps);
-  if (!read.ok)
-    return {
-      ok: false,
-      fileHash: read.fileHash,
-      findings: read.findings,
-      changes: [],
-      newEvents: [],
-      preview: NO_PREVIEW,
-    };
-  const resolved = reimportChange(read.imported);
-  const after = withChange(repos, resolved);
-  const summary = importSummary(after);
-  if (summary === null) throw new Error("The import was not overlaid.");
-  return {
-    ok: true,
-    fileHash: read.fileHash,
-    findings: summary.shown,
-    changes: diffCalendar(repos.calendar.rows(), read.imported.rows),
-    newEvents: newCandidates(
-      loadPlanning(repos).candidates,
-      loadPlanning(after).candidates,
-    ),
-    preview: previewResolved(repos, packs, principal, resolved, today),
-  };
-}
-
-export interface ApplyReimportBody {
-  /** The file she previewed (`ReimportPreview.fileHash`). */
-  fileHash: string;
-  mode: ApplyChangeBody["mode"];
-  accept: ApplyChangeBody["accept"];
-}
-
-/**
- * Stores the re-import she previewed, as `applyPlanChange` stores a change:
- * the new calendar and, in "apply" mode, the proposals she accepted, in one
- * transaction (409 and nothing stored when a proposal is stale). Refused
- * when the file is no longer the one she previewed, or has an error.
- */
-export async function applyReimport(
-  deps: ReimportDeps,
-  principal: Principal,
-  body: ApplyReimportBody,
-  today: IsoDate,
-): Promise<ApplyChangeResult> {
-  const { repos, packs, now } = deps;
-  requireCalendarAccess(principal);
-  requireStoredCalendar(repos);
-  const read = await readImport(deps);
-  if (read.fileHash !== body.fileHash)
-    throw new ApiError(
-      409,
-      "calendar-changed",
-      "The calendar file changed after you looked at it. Look at the changes again before you apply them.",
-    );
-  if (!read.ok)
-    throw new ApiError(
-      422,
-      "calendar-has-errors",
-      "This calendar file has errors, so nothing was saved. The calendar you had is still in use.",
-    );
-  const resolved = reimportChange(read.imported);
-  return applyResolved(
-    repos,
-    packs,
-    principal,
-    { change: resolved.change, mode: body.mode, accept: body.accept },
-    () => resolved,
-    today,
-    now(),
-  );
 }

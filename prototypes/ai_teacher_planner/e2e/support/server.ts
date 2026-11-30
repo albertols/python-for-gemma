@@ -1,10 +1,10 @@
 // Starts the planner for the browser tests: a fresh temporary data folder filled
 // with the synthetic school year, a resources folder holding only synthetic files
 // (the calendar workbook, two planning files and the specification; never the real ones),
-// and the API on its own port. Playwright's webServer runs this file.
+// and the API on its own port. Playwright's webServer runs this file. The folder's
+// name is fixed (support/paths.ts) so a step can swap in another calendar version.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   buildSyntheticPlanningSheet,
@@ -12,21 +12,40 @@ import {
   buildSyntheticWorkbook,
   syntheticUnitPdf,
 } from "@planner/fixtures";
+import {
+  CALENDAR_FILE,
+  CALENDARS_DIR,
+  type CalendarVersion,
+  E2E_ROOT,
+  RESOURCES_DIR,
+} from "./paths.ts";
 
 const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 const port = process.env.E2E_PORT ?? "4320";
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "planner-e2e-"));
+// a fixed name, so the steps can find the resources folder; whatever an earlier run left goes first
+const tmp = E2E_ROOT;
+fs.rmSync(tmp, { recursive: true, force: true });
+fs.mkdirSync(tmp, { recursive: true });
 const dataDir = path.join(tmp, "data");
-const resourcesDir = path.join(tmp, "resources");
+const resourcesDir = RESOURCES_DIR;
 fs.mkdirSync(resourcesDir);
+// One unreadable Year 7 report date and one unreadable Year 11 parents' evening,
+// so the import report has something to show. Year 11 Report 2 and the Year 13
+// evening stay readable. The closure version is the same file as the school
+// would send it again with Thursday 10 December 2026 closed (scenario 16).
+const unreadable = { reportDates: "unreadable" } as const;
+const versions: Record<CalendarVersion, Uint8Array> = {
+  "as-seeded": await buildSyntheticWorkbook(unreadable),
+  "closure-2026-12-10": await buildSyntheticWorkbook({
+    ...unreadable,
+    closeOn: "2026-12-10",
+  }),
+};
+fs.mkdirSync(CALENDARS_DIR);
+for (const [name, bytes] of Object.entries(versions))
+  fs.writeFileSync(path.join(CALENDARS_DIR, `${name}.xlsx`), bytes);
 // The one calendar workbook the import button can find: synthetic, in a throwaway folder.
-fs.writeFileSync(
-  path.join(resourcesDir, "Synthetic Secondary Calendar 2026-27.xlsx"),
-  // One unreadable Year 7 report date and one unreadable Year 11 parents' evening,
-  // so the import report has something to show. Year 11 Report 2 and the Year 13
-  // evening stay readable.
-  await buildSyntheticWorkbook({ reportDates: "unreadable" }),
-);
+fs.writeFileSync(path.join(resourcesDir, CALENDAR_FILE), versions["as-seeded"]);
 // The two planning files the scheme screen's import button can find: synthetic, in the
 // board's Planning folder, as her real ones sit.
 const planningDir = path.join(resourcesDir, "ial", "Planning");

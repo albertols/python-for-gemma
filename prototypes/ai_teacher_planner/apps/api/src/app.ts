@@ -167,7 +167,7 @@ export function createApp(deps: AppDeps) {
     .route("/", timetableRoutes({ repos, ai, uploads }))
     .route("/", slotRoutes({ repos }))
     .route("/", disruptionRoutes({ config, repos, packs, now }))
-    .route("/", eventRoutes({ repos, now }))
+    .route("/", eventRoutes({ ai, repos, now }))
     .route("/", examRoutes({ repos }))
     .route("/", todoRoutes({ repos, now }))
     .route("/", lessonNoteRoutes({ repos, store: materials, now }))

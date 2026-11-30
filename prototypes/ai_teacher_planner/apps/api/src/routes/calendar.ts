@@ -10,14 +10,13 @@ import {
   setLabelCorrection,
   setResolution,
 } from "../usecases/corrections.ts";
+import { importCalendar, importSummary } from "../usecases/import-calendar.ts";
+import { loadPlanning } from "../usecases/planning.ts";
 import {
   applyReimport,
-  importCalendar,
-  importSummary,
   previewReimport,
   type ReimportPreview,
-} from "../usecases/import-calendar.ts";
-import { loadPlanning } from "../usecases/planning.ts";
+} from "../usecases/reimport-calendar.ts";
 import { checkedTerms } from "../usecases/terms.ts";
 import { guard, type Principal } from "./require-access.ts";
 import { createRouter } from "./router.ts";
@@ -93,7 +92,7 @@ const reimportPreview = z
   .openapi({
     type: "object",
     description:
-      "{ ok, fileHash, findings, changes, newEvents, preview }: the days the file changes (CalendarChange, packages/domain reimport.ts), the wordings it adds, the import report it would give, and its ChangePreview (with each candidateKey). ok false: the file has an error and nothing can be stored",
+      "{ ok, unchanged, fileHash, findings, changes, newEvents, schoolChangedDates, preview }: the days the file changes (CalendarChange, packages/domain reimport.ts), the wordings it adds, the dates she fixed by hand whose text the school changed, the import report it would give, and its ChangePreview (with each candidateKey). ok false: the file has an error and nothing can be stored. unchanged: the very file of the latest import, so nothing would change",
   });
 const postReimportPreview = createRoute({
   method: "post",

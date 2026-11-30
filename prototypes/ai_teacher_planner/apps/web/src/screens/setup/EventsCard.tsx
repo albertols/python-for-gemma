@@ -1,8 +1,15 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { ApiError } from "../../api/client.ts";
+import { useAiRuns, useJob } from "../../api/jobs.ts";
 import {
+  type EventItem,
   useAllSlots,
+  useConfig,
   useEvents,
   useRemoveClassification,
   useStaleEvents,
+  useSuggestEvents,
   useTimetable,
 } from "../../api/queries.ts";
 import { Button } from "../../components/ui/button.tsx";
@@ -20,6 +27,82 @@ const LISTS = [
   { id: "no-effect", title: "Suggested: no effect" },
 ] as const;
 
+/** The list an event sits in: Claude's suggestion when there is one she has not rejected, else the rules'. */
+export const listOf = (e: Pick<EventItem, "presort" | "suggestion">) =>
+  e.suggestion?.suggestion ?? e.presort.suggestion;
+
+/** Still to ask Claude about: marked not sure by the rules, and not confirmed by her. */
+export const askable = (e: Pick<EventItem, "presort" | "classifications">) =>
+  e.presort.suggestion === "unsure" && e.classifications.length === 0;
+
+const messageOf = (error: unknown) =>
+  error instanceof ApiError
+    ? error.message
+    : "The planner could not be reached.";
+
+/** "Ask Claude about the ones marked not sure", and what came of it. */
+function AskClaude({ events }: { events: EventItem[] }) {
+  const qc = useQueryClient();
+  const suggest = useSuggestEvents();
+  const [runId, setRunId] = useState<string | null>(null);
+  const job = useJob(runId);
+  const asking = suggest.isPending || (runId !== null && !job.ended);
+  // the suggestions arrive on the events list
+  useEffect(() => {
+    if (job.ended) void qc.invalidateQueries({ queryKey: ["events"] });
+  }, [job.ended, qc]);
+  const run = job.run;
+  const outcome =
+    run === null
+      ? null
+      : run.failure
+        ? { text: run.failure, problem: true }
+        : {
+            text: [
+              run.itemIds.length === 0
+                ? "Claude had no suggestion."
+                : "Claude's suggestions are on the events below, marked with the AI badge. You still confirm each event yourself.",
+              run.note ?? "",
+            ]
+              .filter((t) => t !== "")
+              .join(" "),
+            problem: false,
+          };
+  const open = events.filter(askable).length;
+  return (
+    <div className="mt-3 space-y-2">
+      <Button
+        type="button"
+        disabled={asking || open === 0}
+        onClick={() =>
+          suggest.mutate(undefined, { onSuccess: (r) => setRunId(r.id) })
+        }
+      >
+        Ask Claude about the ones marked not sure
+      </Button>
+      {open === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No event marked not sure is left to ask about.
+        </p>
+      ) : null}
+      {suggest.error ? (
+        <p role="alert" className="font-medium text-danger">
+          {messageOf(suggest.error)}
+        </p>
+      ) : null}
+      <div role="status">
+        {asking ? (
+          <p>Asking Claude{job.note ? `: ${job.note}` : "..."}</p>
+        ) : outcome ? (
+          <p className={outcome.problem ? "text-danger" : undefined}>
+            {outcome.text}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Calendar events cancel lessons only once she confirms them here. The sort is a suggestion, nothing more. */
 export function EventsCard() {
   const events = useEvents();
@@ -27,6 +110,9 @@ export function EventsCard() {
   const timetable = useTimetable();
   const slots = useAllSlots();
   const undo = useRemoveClassification();
+  const runs = useAiRuns();
+  const config = useConfig();
+  const timeZone = config.data?.timeZone ?? "UTC";
   const groups = timetable.data?.groups ?? [];
 
   return (
@@ -41,6 +127,9 @@ export function EventsCard() {
         Nothing here cancels a lesson until you confirm it. The lists are only
         suggestions.
       </p>
+      {events.data && events.data.length > 0 ? (
+        <AskClaude events={events.data} />
+      ) : null}
       {events.isPending || !slots.data ? <Loading what="the events" /> : null}
       {events.isError ? <ErrorState message={events.error.message} /> : null}
       {events.data && events.data.length === 0 ? (
@@ -52,9 +141,7 @@ export function EventsCard() {
       ) : null}
       {events.data && slots.data
         ? LISTS.map((list) => {
-            const rows = events.data.filter(
-              (e) => e.presort.suggestion === list.id,
-            );
+            const rows = events.data.filter((e) => listOf(e) === list.id);
             if (rows.length === 0) return null;
             return (
               <section
@@ -72,6 +159,8 @@ export function EventsCard() {
                       event={e}
                       groups={groups}
                       allSlots={slots.data}
+                      run={runs.data?.find((r) => r.id === e.suggestion?.runId)}
+                      timeZone={timeZone}
                     />
                   ))}
                 </ul>

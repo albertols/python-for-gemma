@@ -56,11 +56,11 @@ So "Art gallery visit (some students)" is `trip`, "Class photos" is `assembly` a
 
 ### The reason
 
-One plain sentence for the teacher about what the wording says, or does not say, about lessons: "The wording does not say Year 12 misses lessons." At most 200 characters. Never name the input's fields or columns (no "wordingKey", "yearGroup", "secondary column"); say "the whole-school calendar" or "the Year 12 events" instead. Never write a student's name.
+One plain sentence for the teacher about what the wording says, or does not say, about lessons: "The wording does not say pupils miss lessons." At most 200 characters. Never name a year or year group ("Year 12", "the Year 13 events"): one wording listed for two years gets one reason, and she reads it under each year. Say "pupils" or "students" instead. Never name the input's fields or columns (no "wordingKey", "yearGroup", "secondary column"). Never write a student's name.
 
 ## Checks before you answer
 
 1. One suggestion per `wordingKey` in the input, copied exactly, none invented.
 2. Every `cancels` rests on words in the text saying pupils are out of lessons; every `no-effect` on words saying lessons go ahead, or on a meeting, deadline or report. Nothing rests on what events usually are.
 3. Every category comes from the table.
-4. Every reason is one sentence, names no input field and mentions a period only when quoting the text.
+4. Every reason is one sentence, names no year and no input field, and mentions a period only when quoting the text.

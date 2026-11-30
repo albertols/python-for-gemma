@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { importFromSetup } from "../support/calendar.ts";
 import { Then, When } from "../support/fixtures.ts";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
@@ -27,17 +28,8 @@ async function openFold(details: import("@playwright/test").Locator) {
 }
 
 When("I import the school calendar", async ({ page }) => {
-  await page.goto("/setup");
-  const posted = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/calendar/import") &&
-      r.request().method() === "POST",
-  );
-  await page
-    .getByRole("button", { name: "Import the school calendar" })
-    .click();
-  expect((await posted).status()).toBe(200);
-  await expect(page.getByText(/Imported on/)).toBeVisible();
+  // the seed already holds a calendar, so the import is previewed first
+  await importFromSetup(page);
 });
 
 Then("I see the Week 1 and Week 2 day counts", async ({ page }) => {

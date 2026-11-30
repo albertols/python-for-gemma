@@ -1046,7 +1046,70 @@ export function useApplyChange() {
       void qc.removeQueries({ queryKey: ["change-preview"] });
       void qc.invalidateQueries({ queryKey: ["courses"] });
       void qc.invalidateQueries({ queryKey: ["plan-inputs"] });
+      // a calendar confirmation changes the events list and the import report too
+      void qc.invalidateQueries({ queryKey: ["events"] });
+      void qc.invalidateQueries({ queryKey: ["calendar-import"] });
     },
+  });
+}
+
+export type ReimportPreviewData = Omit<
+  InferResponseType<typeof api.api.calendar.import.preview.$post, 200>,
+  "preview"
+> & { preview: ChangePreviewData };
+export type CalendarChangeView = ReimportPreviewData["changes"][number];
+export type SchoolChangedDate =
+  ReimportPreviewData["schoolChangedDates"][number];
+
+/**
+ * What importing the calendar file again would change. Nothing is stored.
+ * Asked afresh each time the panel opens (`opened` changes), never served
+ * from an older look at the file.
+ */
+export function useReimportPreview(opened: number | null) {
+  return useQuery({
+    queryKey: ["calendar-reimport", opened],
+    enabled: opened !== null,
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    queryFn: () =>
+      call<ReimportPreviewData>(() => api.api.calendar.import.preview.$post()),
+  });
+}
+
+/**
+ * Stores the re-import she previewed: the file she saw (`fileHash`) and, with
+ * "apply", the proposals she saw. Refused when the file or a plan changed
+ * since. Everything built from the calendar is fetched again.
+ */
+export function useApplyReimport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (
+      json: InferRequestType<
+        typeof api.api.calendar.import.apply.$post
+      >["json"],
+    ) =>
+      call<ApplyChangeResult>(() =>
+        api.api.calendar.import.apply.$post({ json }),
+      ),
+    onSuccess: () => {
+      invalidateLessons(qc);
+      invalidateEvents(qc);
+      void qc.invalidateQueries({ queryKey: ["courses"] });
+      void qc.invalidateQueries({ queryKey: ["plan-inputs"] });
+    },
+  });
+}
+
+/** Asks Claude about the events marked not sure. Its suggestions arrive on the events list, for her to review; nothing is confirmed. */
+export function useSuggestEvents() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      call<{ id: string }>(() => api.api.events.suggest.$post()),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["ai"] }),
   });
 }
 

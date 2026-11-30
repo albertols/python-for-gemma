@@ -1,4 +1,4 @@
-@engine @e2e @e2e-later
+@engine @e2e
 Feature: Re-import
 
   # Spec section 17, scenario 16, and section 10.13: a re-import compares the last
@@ -8,7 +8,10 @@ Feature: Re-import
   # with the IAL plan (13 1, 13 3, 13 5), the IB plan (IB S, IB H) and the IGCSE
   # plan (11D), each made from paceWorld's scheme on the synthetic calendar. On
   # Thursday 10 December 2026 the IAL and IB groups have lessons and 11D has none.
-  # Task 3.8 writes the browser steps and removes @e2e-later.
+  # The browser steps (e2e/steps/events.steps.ts) reset to "m2-planned" (only
+  # the IAL plan exists there) and import the calendar from Setup, where the
+  # re-import panel shows the same file as "Nothing changed" and the closure as a
+  # preview.
   Scenario: Importing the same calendar twice changes nothing
     Given the calendar is imported and every plan is accepted
     When I import the same calendar again

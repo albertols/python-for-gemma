@@ -1,3 +1,4 @@
+import type { Provenance } from "@planner/domain";
 import {
   disruptionsFromEvents,
   type EventCandidate,
@@ -8,15 +9,37 @@ import {
   type Period,
   type Slot,
 } from "@planner/domain";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import { type AiRunView, useReviewItem } from "../../api/jobs.ts";
 import {
+  type ChangeBody,
   type EventItem,
+  useCourses,
   useRemoveClassification,
   useSaveClassification,
 } from "../../api/queries.ts";
+import { AiBadge, aiOutline } from "../../components/AiBadge.tsx";
+import {
+  ChangeFlowView,
+  outcomeSentence,
+  useChangeFlow,
+} from "../../components/ChangePreviewPanel.tsx";
 import { GroupBadge } from "../../components/GroupBadge.tsx";
+import { usePlans } from "../../components/PlanNotices.tsx";
+import { ProvenancePopover } from "../../components/ProvenancePopover.tsx";
+import { ReviewBar } from "../../components/ReviewBar.tsx";
 import { Button } from "../../components/ui/button.tsx";
+import { eventSourceSentence } from "../../lib/calendar-words.ts";
 import { longDate, shortDate } from "../../lib/dates.ts";
+
+/** What a suggestion, the rules' or Claude's, says the event does. */
+export const SUGGESTION_WORDS = {
+  cancels: "Cancels lessons",
+  "no-effect": "No effect",
+  unsure: "Not sure",
+} as const;
+export const NOT_CONFIRMED = "Not confirmed yet: it cancels nothing.";
 
 const PERIODS: Period[] = [1, 2, 3, 4, 5, 6];
 const field = "rounded-md border border-border bg-card px-2 py-1";
@@ -69,10 +92,18 @@ function DetailsForm({
   editing: EventClassification | null;
   freeDates: string[];
   onClose: () => void;
-  onSaved: () => void;
+  /** `outcome` says what happened to the plans, when there are any. */
+  onSaved: (outcome: string | null) => void;
 }) {
   const ids = useId();
   const save = useSaveClassification();
+  // with a plan, confirming previews the change first (spec 10.13)
+  const { plans } = usePlans();
+  const courses = useCourses();
+  const plansKnown = courses.data !== undefined || courses.isError;
+  const withPlan = plans.length > 0;
+  const [id] = useState(() => editing?.id ?? crypto.randomUUID());
+  const [previewing, setPreviewing] = useState(false);
   const forGroups = groups.filter(
     (g) => event.yearGroup === null || g.yearGroup === event.yearGroup,
   );
@@ -125,17 +156,22 @@ function DetailsForm({
       ).length
     : 0;
   // The chosen groups matter only when they are not the usual ones.
+  const { id: _ignored, provenance: _p, onlyDates: _d, ...body } = draft;
+  const input = {
+    id,
+    ...body,
+    // Always the dates she saw, so a date a later import adds is not cancelled unconfirmed.
+    onlyDates: [...chosenDates].sort(),
+  };
+  const change: ChangeBody | null = previewing
+    ? { kind: "classify-events", classifications: [input] }
+    : null;
+  const flow = useChangeFlow(change, (mode, result) =>
+    onSaved(outcomeSentence(mode, result)),
+  );
   const submit = () => {
-    const { id: _ignored, provenance: _p, onlyDates: _d, ...body } = draft;
-    save.mutate(
-      {
-        id: editing?.id ?? crypto.randomUUID(),
-        ...body,
-        // Always the dates she saw, so a date a later import adds is not cancelled unconfirmed.
-        onlyDates: [...chosenDates].sort(),
-      },
-      { onSuccess: onSaved },
-    );
+    if (withPlan) setPreviewing(true);
+    else save.mutate(input, { onSuccess: () => onSaved(null) });
   };
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -166,6 +202,7 @@ function DetailsForm({
                 checked={chosenGroups.includes(g.id)}
                 onChange={() => {
                   save.reset();
+                  setPreviewing(false);
                   setChosenGroups(toggle(chosenGroups, g.id));
                 }}
               />
@@ -187,6 +224,7 @@ function DetailsForm({
                   disabled={taken}
                   onChange={() => {
                     save.reset();
+                    setPreviewing(false);
                     setChosenDates(toggle(chosenDates, d));
                   }}
                 />
@@ -204,6 +242,7 @@ function DetailsForm({
           value={until}
           onChange={(e) => {
             save.reset();
+            setPreviewing(false);
             setUntil(e.target.value);
           }}
         />
@@ -221,7 +260,10 @@ function DetailsForm({
               type="radio"
               name={`${ids}-periods`}
               checked={allDay}
-              onChange={() => setAllDay(true)}
+              onChange={() => {
+                setPreviewing(false);
+                setAllDay(true);
+              }}
             />
             All day
           </label>
@@ -230,7 +272,10 @@ function DetailsForm({
               type="radio"
               name={`${ids}-periods`}
               checked={!allDay}
-              onChange={() => setAllDay(false)}
+              onChange={() => {
+                setPreviewing(false);
+                setAllDay(false);
+              }}
             />
             Chosen periods
           </label>
@@ -242,7 +287,10 @@ function DetailsForm({
                 <input
                   type="checkbox"
                   checked={periods.includes(p)}
-                  onChange={() => setPeriods(toggle(periods, p))}
+                  onChange={() => {
+                    setPreviewing(false);
+                    setPeriods(toggle(periods, p));
+                  }}
                 />
                 Period {p}
               </label>
@@ -262,19 +310,97 @@ function DetailsForm({
           {save.error.message}
         </p>
       ) : null}
-      <div className="flex gap-3">
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={!ready || lessons === 0 || save.isPending}
-        >
-          Confirm
-        </Button>
-        <Button type="button" onClick={onClose}>
-          Close
-        </Button>
-      </div>
+      {previewing ? (
+        <ChangeFlowView
+          flow={flow}
+          idle=""
+          titleOf={(planId) =>
+            plans.find((p) => p.course.id === planId)?.course.title ?? planId
+          }
+          onCancel={() => {
+            flow.reset();
+            setPreviewing(false);
+          }}
+        />
+      ) : (
+        <div className="flex gap-3">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!ready || lessons === 0 || save.isPending || !plansKnown}
+          >
+            Confirm
+          </Button>
+          <Button type="button" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      )}
     </form>
+  );
+}
+
+type Suggestion = NonNullable<EventItem["suggestion"]>;
+
+/** Claude's suggestion on an event: the AI badge, what it says and why, where it came from, and her review. It confirms nothing. */
+export function AiSuggestion({
+  suggestion,
+  run,
+  timeZone,
+}: {
+  suggestion: Suggestion;
+  run: AiRunView | undefined;
+  timeZone: string;
+}) {
+  const qc = useQueryClient();
+  const review = useReviewItem();
+  const decide = (state: "accepted" | "rejected") =>
+    review.mutate(
+      { id: suggestion.itemId, state },
+      { onSuccess: () => void qc.invalidateQueries({ queryKey: ["events"] }) },
+    );
+  const provenance: Provenance | null = run
+    ? {
+        origin: "ai",
+        ai: {
+          runId: run.id,
+          provider: run.provider ?? "unknown",
+          model: run.model ?? "unknown",
+          skillId: run.skillId,
+          at: run.startedAt,
+          sources: [],
+          review: suggestion.review,
+        },
+      }
+    : null;
+  return (
+    <div
+      data-ai-suggestion
+      className={`mt-2 rounded-md p-2 ${aiOutline(suggestion.review)}`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <AiBadge review={suggestion.review} />
+        <p>
+          Claude suggests:{" "}
+          <strong>{SUGGESTION_WORDS[suggestion.suggestion]}</strong>
+        </p>
+        {provenance ? (
+          <ProvenancePopover provenance={provenance} timeZone={timeZone} />
+        ) : null}
+      </div>
+      <p className="mt-1 text-sm">{suggestion.reason}</p>
+      <ReviewBar
+        item={{ id: suggestion.itemId, review: suggestion.review }}
+        busy={review.isPending}
+        onAccept={() => decide("accepted")}
+        onReject={() => decide("rejected")}
+      />
+      {review.error ? (
+        <p role="alert" className="mt-1 text-danger">
+          {review.error.message}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -282,10 +408,15 @@ export function EventRow({
   event,
   groups,
   allSlots,
+  run,
+  timeZone,
 }: {
   event: EventItem;
   groups: Group[];
   allSlots: Slot[];
+  /** The AI run behind the event's suggestion, for where it came from. */
+  run: AiRunView | undefined;
+  timeZone: string;
 }) {
   const [form, setForm] = useState<{
     editing: EventClassification | null;
@@ -320,6 +451,22 @@ export function EventRow({
           ? "1 of your lessons"
           : `${event.lessons} of your lessons`}
       </p>
+      {event.suggestion ? (
+        <AiSuggestion
+          suggestion={event.suggestion}
+          run={run}
+          timeZone={timeZone}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground" data-source="rule">
+          {eventSourceSentence(event.presort.rule)}
+        </p>
+      )}
+      {classifications.length === 0 ? (
+        <p className="mt-1 text-sm font-medium" data-unconfirmed>
+          {NOT_CONFIRMED}
+        </p>
+      ) : null}
       {classifications.length > 0 ? (
         <ul className="mt-2 space-y-1">
           {classifications.map((k) => (
@@ -408,9 +555,9 @@ export function EventRow({
               : freeDates
           }
           onClose={() => setForm(null)}
-          onSaved={() => {
+          onSaved={(outcome) => {
             setForm(null);
-            setNotice(`Saved: "${event.text}".`);
+            setNotice(`Saved: "${event.text}".${outcome ? ` ${outcome}` : ""}`);
           }}
         />
       ) : null}

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { importFromSetup } from "../support/calendar.ts";
 import { Then, When } from "../support/fixtures.ts";
 
 const MONTHS = [
@@ -25,17 +26,8 @@ const warningOn = (page: Page, when: string) =>
   warnings(page).getByRole("listitem").filter({ hasText: when });
 
 When("I import the synthetic calendar", async ({ page }) => {
-  await page.goto("/setup");
-  const posted = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/calendar/import") &&
-      r.request().method() === "POST",
-  );
-  await page
-    .getByRole("button", { name: "Import the school calendar" })
-    .click();
-  expect((await posted).status()).toBe(200);
-  await expect(page.getByText(/Imported on/)).toBeVisible();
+  // the seed already holds a calendar, so the import is previewed first
+  await importFromSetup(page);
 });
 
 When(
@@ -67,7 +59,10 @@ When(
     );
     await item.getByRole("button", { name: "Confirm no lessons" }).click();
     expect((await saved).status()).toBe(200);
-    await expect(page.getByRole("status")).toContainText("no lessons");
+    // the import's own "Calendar imported" message is a status too
+    await expect(
+      page.getByRole("status").filter({ hasText: "no lessons" }),
+    ).toBeVisible();
     // The warning has moved to Resolved.
     await expect(warningOn(page, longOf(d, month, y))).toHaveCount(0);
   },
@@ -79,7 +74,9 @@ When(
     await page
       .getByRole("button", { name: `Undo: ${longOf(d, month, y)}` })
       .click();
-    await expect(page.getByRole("status")).toContainText("undone");
+    await expect(
+      page.getByRole("status").filter({ hasText: "undone" }),
+    ).toBeVisible();
   },
 );
 
@@ -132,7 +129,9 @@ When(
       .getByLabel("Week label", { exact: true })
       .selectOption(`W${week}`);
     await item.getByRole("button", { name: "Save week label" }).click();
-    await expect(page.getByRole("status")).toContainText(`now Week ${week}`);
+    await expect(
+      page.getByRole("status").filter({ hasText: `now Week ${week}` }),
+    ).toBeVisible();
   },
 );
 

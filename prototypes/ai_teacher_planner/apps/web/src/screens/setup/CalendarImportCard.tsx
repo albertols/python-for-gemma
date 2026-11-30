@@ -1,11 +1,25 @@
+import { useEffect, useRef, useState } from "react";
 import { useImportSummary, useRunImport } from "../../api/queries.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { ErrorState, Loading } from "../../components/ui/states.tsx";
 import { ImportReport, ReportDates } from "./ImportReport.tsx";
+import { ReimportPanel } from "./ReimportPanel.tsx";
 
 export function CalendarImportCard() {
   const current = useImportSummary();
   const run = useRunImport();
+  // with a calendar stored, importing again is previewed first
+  const [reimporting, setReimporting] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (done !== null) status.current?.focus();
+  }, [done]);
+  const close = () => {
+    setReimporting(false);
+    button.current?.focus();
+  };
   return (
     <section
       aria-labelledby="calendar-title"
@@ -16,14 +30,38 @@ export function CalendarImportCard() {
       </h2>
       <div className="mt-3">
         <Button
+          ref={button}
           type="button"
           variant="primary"
-          disabled={run.isPending}
-          onClick={() => run.mutate()}
+          disabled={run.isPending || current.isPending}
+          onClick={() => {
+            setDone(null);
+            if (current.data) setReimporting(true);
+            else run.mutate();
+          }}
         >
           Import the school calendar
         </Button>
       </div>
+      {reimporting ? (
+        <ReimportPanel
+          onClose={close}
+          onDone={(text) => {
+            setReimporting(false);
+            setDone(text);
+          }}
+        />
+      ) : null}
+      {done !== null ? (
+        <p
+          ref={status}
+          tabIndex={-1}
+          role="status"
+          className="mt-3 font-medium outline-none"
+        >
+          {done}
+        </p>
+      ) : null}
       {run.isError ? (
         <div className="mt-3">
           <ErrorState

@@ -1,4 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import type { AiState } from "../ai-state.ts";
+import { ApiError } from "../errors.ts";
 import type { Repos } from "../repos/ports.ts";
 import {
   listEvents,
@@ -6,9 +8,16 @@ import {
   removeClassification,
   saveClassification,
 } from "../usecases/calendar-events.ts";
+import {
+  NOTHING_TO_ASK,
+  openCandidates,
+  suggestEventClassifications,
+} from "../usecases/classify-events.ts";
+import { loadPlanning } from "../usecases/planning.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
 import {
+  aiRun,
   errorResponse,
   eventCandidate,
   eventClassification,
@@ -20,6 +29,16 @@ const json = <T extends z.ZodType>(schema: T) => ({
   "application/json": { schema },
 });
 const params = z.object({ id: z.string() });
+
+/** Claude's suggestion, an AI item she reviews; the newest for the event, left out once she rejects it. */
+const eventSuggestion = z.object({
+  itemId: z.string(),
+  runId: z.string(),
+  review: z.enum(["suggested", "accepted", "edited"]),
+  suggestion: z.enum(["cancels", "no-effect", "unsure"]),
+  category: eventCandidate.shape.presort.shape.category,
+  reason: z.string(),
+});
 
 const list = createRoute({
   method: "get",
@@ -33,10 +52,26 @@ const list = createRoute({
           eventCandidate.extend({
             classifications: z.array(eventClassification),
             lessons: z.number(),
+            suggestion: eventSuggestion.nullable(),
           }),
         ),
       ),
     },
+  },
+});
+const suggest = createRoute({
+  method: "post",
+  path: "/api/events/suggest",
+  ...guard("report-calendar", "edit"),
+  responses: {
+    202: {
+      description:
+        "The event-suggestion job is queued for the events marked not sure that she has not confirmed. Each suggestion becomes an AI item she reviews; nothing is confirmed or cancelled",
+      content: json(aiRun),
+    },
+    409: errorResponse(
+      "Nothing marked not sure is left to ask about, or the AI is switched off or not available, with why",
+    ),
   },
 });
 const stale = createRoute({
@@ -93,10 +128,23 @@ const remove = createRoute({
   },
 });
 
-export function eventRoutes(deps: { repos: Repos; now: () => Date }) {
-  const { repos, now } = deps;
+export function eventRoutes(deps: {
+  ai: AiState;
+  repos: Repos;
+  now: () => Date;
+}) {
+  const { ai, repos, now } = deps;
   return createRouter()
     .openapi(list, (c) => c.json(listEvents(repos), 200))
+    .openapi(suggest, async (c) => {
+      // what there is to ask is checked before the AI is
+      const { candidates, classifications } = loadPlanning(repos);
+      if (openCandidates(candidates, classifications).length === 0)
+        throw new ApiError(409, "nothing-to-ask", NOTHING_TO_ASK);
+      const gate = await ai.check();
+      if (!gate.ok) throw new ApiError(409, gate.code, gate.reason);
+      return c.json(suggestEventClassifications(ai.ctx), 202);
+    })
     .openapi(stale, (c) => c.json(listStale(repos), 200))
     .openapi(put, (c) =>
       c.json(

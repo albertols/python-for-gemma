@@ -52,7 +52,7 @@ export const FAKE_AI_OUTPUTS: Record<string, unknown> = {
         category: "trip",
         suggestion: "unsure",
         reason:
-          "The wording does not say whether Year 12 misses lessons for the trip.",
+          "The wording does not say whether pupils miss lessons for the trip.",
       },
     ],
   },
