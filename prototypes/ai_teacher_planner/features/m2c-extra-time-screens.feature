@@ -1,0 +1,30 @@
+@e2e
+Feature: Extra time on screen
+
+  # Every scenario has its own Given: each one starts from fresh data.
+  Scenario: Claude drafts the list and I lock it
+    Given the course has an accepted plan and no extra-time list
+    When I open the scheme of work
+    And I press "Draft the list" on the "Needs more time" card
+    Then the draft lists "C3 · Markets · priority 1 · up to 2 extra lessons" and "C4 · Prices · priority 2 · up to 1 extra lesson" with the AI badge
+    And "Invented topic list (source not checked)" is a link
+    When I press "Lock the list"
+    Then the card shows the locked list and "Spare lessons used for extra time: 1 (C4 +1). Kept as buffer: 2 per group."
+    And nothing is held back
+    And the plan is out of date
+    And the page has no serious accessibility violations
+    And the page has no serious accessibility violations in the light theme
+
+  Scenario: I add a chapter of my own and switch the spread off
+    Given the course has an accepted plan and no extra-time list
+    When I open the scheme of work
+    And I add "Supply" with the note "my pick" and lock the list
+    Then "C2 · Supply" is listed as mine
+    When I clear "Spread extra time" and save
+    Then the line says "Extra time is switched off."
+
+  Scenario: A new draft shows above the list I locked
+    Given the course has an accepted plan and a locked extra-time list
+    When I open the scheme of work
+    And I press "Draft again" on the "Needs more time" card
+    Then the new draft is shown above the locked list, which still reads "Locked on"

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "../../lib/utils.ts";
 import type { GroupTotals } from "./scheme-model.ts";
 
@@ -17,7 +18,14 @@ function sumOf(t: GroupTotals): string {
  * What each group's scheme comes to, against the slots it has left. It follows her
  * edits as she types, and turns to a warning, in words, when a group cannot fit it.
  */
-export function SchemeTotals({ totals }: { totals: GroupTotals[] }) {
+export function SchemeTotals({
+  totals,
+  spread,
+}: {
+  totals: GroupTotals[];
+  /** The extra-time line and its sentences, under the groups. */
+  spread?: ReactNode;
+}) {
   return (
     <section
       aria-labelledby="scheme-totals-title"
@@ -51,6 +59,7 @@ export function SchemeTotals({ totals }: { totals: GroupTotals[] }) {
           </li>
         ))}
       </ul>
+      {spread}
     </section>
   );
 }

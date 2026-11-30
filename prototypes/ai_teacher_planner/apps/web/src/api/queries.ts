@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import type { RuleView } from "../screens/scheme/assessment-rule-model.ts";
+import type { ExtraTimeView } from "../screens/scheme/extra-time-model.ts";
 import { ApiError, api, call, PlannerNotRunning } from "./client.ts";
 
 /** One try: when the planner is not running, say so at once instead of waiting. */
@@ -1192,5 +1193,94 @@ export function useMakeItMine(courseId: string) {
         }),
       ),
     onSuccess: () => invalidateRule(qc, courseId),
+  });
+}
+
+// ---- Extra time: the "Needs more time" list, her buffer and the on/off switch ----
+
+export type { ExtraTimeView } from "../screens/scheme/extra-time-model.ts";
+
+/** The list (locked and draft), her settings, and what a plan made today would spread. */
+export function useExtraTime(courseId: string) {
+  return useQuery({
+    queryKey: ["extra-time", courseId],
+    queryFn: () =>
+      call<ExtraTimeView>(() =>
+        api.api.courses[":courseId"]["extra-time"].$get({
+          param: { courseId },
+        }),
+      ),
+  });
+}
+
+/** Each action changes the view, the totals (the spread is in the plan's inputs) and whether the plan is up to date. */
+export function invalidateExtraTime(qc: QueryClient, courseId: string) {
+  void qc.invalidateQueries({ queryKey: ["extra-time", courseId] });
+  invalidateScheme(qc, courseId);
+}
+
+export function useSaveExtraSettings(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: { enabled: boolean; buffer: number }) =>
+      call<unknown>(() =>
+        api.api.courses[":courseId"]["extra-time"].settings.$put({
+          param: { courseId },
+          json: settings,
+        }),
+      ),
+    onSuccess: () => invalidateExtraTime(qc, courseId),
+  });
+}
+
+export type ExtraDraftRow = {
+  itemId: string;
+  priority: 1 | 2 | 3;
+  cap: 1 | 2;
+  note: string | null;
+};
+
+/** She sends only the numbers and her note: the server keeps Claude's reasons and sources. */
+export function useSaveExtraDraft(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (rows: ExtraDraftRow[]) =>
+      call<unknown>(() =>
+        api.api.courses[":courseId"]["extra-time"].draft.$put({
+          param: { courseId },
+          json: { rows },
+        }),
+      ),
+    onSuccess: () => invalidateExtraTime(qc, courseId),
+  });
+}
+
+export function useLockExtraList(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      call<unknown>(() =>
+        api.api.courses[":courseId"]["extra-time"].lock.$post({
+          param: { courseId },
+        }),
+      ),
+    onSuccess: () => invalidateExtraTime(qc, courseId),
+  });
+}
+
+/** "Draft the list": Claude ranks the chapters. The job is followed with `useJob`; the draft appears when it ends. */
+export function useDraftExtraList(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      call<{ id: string }>(() =>
+        api.api.courses[":courseId"]["extra-time"]["draft-ai"].$post({
+          param: { courseId },
+        }),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["ai"] });
+      invalidateExtraTime(qc, courseId);
+    },
   });
 }

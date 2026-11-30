@@ -19,6 +19,7 @@ import {
 } from "../../api/jobs.ts";
 import {
   type CourseRow,
+  type ExtraTimeView,
   exactItem,
   type ImportPreview,
   invalidateScheme,
@@ -26,6 +27,7 @@ import {
   useAssessmentRule,
   useConfig,
   useCourses,
+  useExtraTime,
   usePack,
   usePlanInputs,
   useSaveScheme,
@@ -47,9 +49,12 @@ import {
 } from "../../components/ui/states.tsx";
 import { AssessmentRuleCard } from "./AssessmentRuleCard.tsx";
 import { DraftedList } from "./DraftedList.tsx";
+import { ExtraTimeCard } from "./ExtraTimeCard.tsx";
+import { lineLabels } from "./extra-time-model.ts";
 import { ImportSchemeDialog } from "./ImportSchemeDialog.tsx";
 import { SchemeTable } from "./SchemeTable.tsx";
 import { SchemeTotals } from "./SchemeTotals.tsx";
+import { SpreadLines } from "./SpreadLines.tsx";
 import {
   addItem,
   askedStatus,
@@ -245,6 +250,42 @@ function AssessmentRuleSection({
   );
 }
 
+/** Under the assessment rule: the "Needs more time" card, built from the stored scheme. */
+function ExtraTimeSection({
+  courseId,
+  view,
+  error,
+  items,
+  chapters,
+  timeZone,
+}: {
+  courseId: string;
+  view: ExtraTimeView | undefined;
+  error: unknown;
+  items: readonly SowItem[];
+  chapters: ReadonlyMap<string, string>;
+  timeZone: string;
+}) {
+  if (error)
+    return (
+      <ErrorState
+        title="Extra time cannot be shown"
+        message={messageOf(error)}
+      />
+    );
+  if (!view) return <Loading what="extra time" />;
+  return (
+    <ExtraTimeCard
+      courseId={courseId}
+      view={view}
+      items={items}
+      chapters={chapters}
+      packLocked
+      timeZone={timeZone}
+    />
+  );
+}
+
 function SchemeEditor({
   course,
   scheme,
@@ -282,6 +323,19 @@ function SchemeEditor({
     [inputs, items, overrides, perFortnight],
   );
   const groupIds = totals.map((t) => t.groupId);
+  const extra = useExtraTime(course.id);
+  const chapters = useMemo(
+    () => new Map(pack.chapters.map((c) => [c.id, c.number])),
+    [pack],
+  );
+  const labels = useMemo(
+    () => lineLabels(scheme.items as SowItem[], chapters),
+    [scheme.items, chapters],
+  );
+  const titles = useMemo(
+    () => Object.fromEntries(scheme.items.map((i) => [i.id, i.title])),
+    [scheme.items],
+  );
 
   const save = useSaveScheme(course.id);
   const [importing, setImporting] = useState(false);
@@ -378,7 +432,14 @@ function SchemeEditor({
         ) : null}
       </div>
 
-      <SchemeTotals totals={totals} />
+      <SchemeTotals
+        totals={totals}
+        spread={
+          extra.data ? (
+            <SpreadLines view={extra.data} labels={labels} titles={titles} />
+          ) : null
+        }
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col text-sm">
@@ -461,6 +522,14 @@ function SchemeEditor({
         courseId={course.id}
         items={scheme.items as SowItem[]}
         dirty={dirty}
+      />
+      <ExtraTimeSection
+        courseId={course.id}
+        view={extra.data}
+        error={extra.error}
+        items={scheme.items as SowItem[]}
+        chapters={chapters}
+        timeZone={timeZone}
       />
       {importing ? (
         <ImportSchemeDialog
