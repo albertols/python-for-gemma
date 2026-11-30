@@ -42,6 +42,7 @@ const metrics = (
   exam: boolean,
 ): PlanMetrics["perGroup"][string] => ({
   placed,
+  extra: 0,
   spare: 4,
   revision: 7,
   overflow,

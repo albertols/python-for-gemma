@@ -1,5 +1,5 @@
 import type { IsoDate } from "./dates.ts";
-import type { LessonId } from "./lessons.ts";
+import { type LessonId, parseLessonId } from "./lessons.ts";
 import type {
   AssessmentPlacement,
   LessonLogEntry,
@@ -73,8 +73,9 @@ export function freezeHorizonEnd(
 }
 
 /**
- * The group's next lesson: its first planned lesson in slot order. Spare
- * lessons and the second lesson of a merged pair are not lessons of the scheme.
+ * The group's next lesson: its first planned lesson in slot order. An extra
+ * lesson (M2c) counts: it is taught like her own. Spare lessons and the second
+ * lesson of a merged pair are not lessons of the scheme.
  */
 export function nextLesson(
   snapshot: PlanSnapshot,
@@ -87,7 +88,7 @@ export function nextLesson(
         p.state === "planned" &&
         p.slotKey !== null &&
         p.mergedInto === null &&
-        !p.lessonId.startsWith("flex:"),
+        parseLessonId(p.lessonId).kind !== "spare",
     )
     .sort(
       (a, b) =>

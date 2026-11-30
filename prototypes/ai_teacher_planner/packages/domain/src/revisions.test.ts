@@ -1,7 +1,14 @@
-import { paceWorld } from "@planner/fixtures";
+import { paceWorld, spreadWorld } from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
 import { slotDate } from "./history.ts";
-import type { LessonLogEntry, Pin, PlanInputs, PlanSnapshot } from "./plan.ts";
+import { parseLessonId } from "./lessons.ts";
+import {
+  type LessonLogEntry,
+  type Pin,
+  type PlanInputs,
+  type PlanSnapshot,
+  spreadOf,
+} from "./plan.ts";
 import {
   acceptProposal,
   diffSnapshots,
@@ -720,5 +727,218 @@ describe("snapshotKey", () => {
     expect(snapshotKey(changed)).not.toBe(snapshotKey(first));
     const swapped = { ...first, placements: [...first.placements].reverse() };
     expect(snapshotKey(swapped)).not.toBe(snapshotKey(first));
+  });
+});
+
+// Task 2c.4: proposals, the up-to-date check and the metrics know the extra lessons.
+describe("extra lessons (M2c)", () => {
+  const w = spreadWorld();
+  const s = sequence(w);
+  const off = sequence({ ...w, spread: null });
+  const GROUPS = ["13 1", "13 3", "13 5"];
+  const isExtra = (id: string) => parseLessonId(id).kind === "extra";
+
+  test("the diff lists each new extra with its number and reason", () => {
+    const entries = diffSnapshots(off, s, w.slots).entries;
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        groupId: "13 1",
+        lessonId: "x:c28#1",
+        change: "added",
+        extra: { n: 1, of: 2, reason: "applies two invented models" },
+      }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        groupId: "13 3",
+        lessonId: "x:c29#2",
+        change: "added",
+        extra: {
+          n: 2,
+          of: 2,
+          reason:
+            "applies an invented matrix; set in most invented past papers",
+        },
+      }),
+    );
+    // 8 extras for each of the 3 groups, every one with its numbers; her lessons have none
+    const extras = entries.filter((e) => isExtra(e.lessonId));
+    expect(extras).toHaveLength(24);
+    for (const e of extras) {
+      expect(e.change).toBe("added");
+      expect(e.extra).toBeDefined();
+    }
+    for (const e of entries.filter((x) => !isExtra(x.lessonId)))
+      expect(e.extra).toBeUndefined();
+  });
+
+  test("a bigger buffer removes Topic 33 and Topic 34's extras in the diff", () => {
+    const bigger = sequence(spreadWorld({ buffer: 4 }));
+    const removed = diffSnapshots(s, bigger, w.slots).entries.filter((e) =>
+      isExtra(e.lessonId),
+    );
+    const mix = { n: 1, of: 1, reason: "applies the invented mix" };
+    expect(
+      removed
+        .map((e) => [e.groupId, e.lessonId, e.change, e.to, e.extra])
+        .sort(
+          (a, b) =>
+            String(a[1]).localeCompare(String(b[1])) ||
+            String(a[0]).localeCompare(String(b[0])),
+        ),
+    ).toEqual(
+      ["x:c33#1", "x:c34#1"].flatMap((id) =>
+        GROUPS.map((g) => [g, id, "removed", null, mix]),
+      ),
+    );
+    // each removed one says where it was
+    for (const e of removed)
+      expect(e.from).toBe(
+        s.placements.find(
+          (p) => p.groupId === e.groupId && p.lessonId === e.lessonId,
+        )?.slotKey,
+      );
+  });
+
+  test("with Assessment 30 on 1 March, the diff names the extras held back, given and moved", () => {
+    const h = sequence(spreadWorld({ a30: "2027-03-01" }));
+    const entries = diffSnapshots(s, h, w.slots).entries;
+    const find = (g: string, id: string) =>
+      entries.find((e) => e.groupId === g && e.lessonId === id);
+    expect(find("13 1", "x:c29#2")).toMatchObject({
+      change: "removed",
+      from: "13 1|2027-02-10|2",
+      extra: {
+        n: 2,
+        of: 2,
+        reason: "applies an invented matrix; set in most invented past papers",
+      },
+    });
+    expect(find("13 1", "x:c31#1")).toMatchObject({
+      change: "added",
+      to: "13 1|2027-03-12|6",
+      extra: { n: 1, of: 1, reason: "covers many invented points" },
+    });
+    expect(find("13 3", "x:c32#1")).toMatchObject({
+      change: "moved",
+      from: "13 3|2027-04-15|3",
+      to: "13 3|2027-04-08|4",
+      extra: { n: 1, of: 1, reason: "applies the invented mix" },
+    });
+    // Topic 28 keeps both extras on the same slots: not listed
+    expect(find("13 1", "x:c28#1")).toBeUndefined();
+  });
+
+  test("time passing is not a change: on 14 Dec the plan of 30 Nov is up to date", () => {
+    const fresh = sequence({ ...w, today: "2026-12-14", previous: s });
+    // the budget fell and Topic 28 started: neither is a change by itself
+    expect(spreadOf(fresh)?.budget).not.toBe(spreadOf(s)?.budget);
+    expect(spreadOf(fresh)?.given[0]?.kept).toBe(true);
+    expect(isUpToDate({ head: s, fresh, slots: w.slots, flexEdits: [] })).toBe(
+      true,
+    );
+    for (const today of ["2027-01-11", "2027-02-01"])
+      expect(
+        isUpToDate({
+          head: s,
+          fresh: sequence({ ...w, today, previous: s }),
+          slots: w.slots,
+          flexEdits: [],
+        }),
+      ).toBe(true);
+  });
+
+  test("what the extras are, or what is held back, is a change", () => {
+    const with4 = sequence({
+      ...spreadWorld({ buffer: 4 }),
+      today: "2026-12-14",
+      previous: s,
+    });
+    expect(
+      isUpToDate({ head: s, fresh: with4, slots: w.slots, flexEdits: [] }),
+    ).toBe(false);
+    const summary = spreadOf(s);
+    if (summary === null) throw new Error("no summary");
+    const held = {
+      ...s,
+      spread: {
+        ...summary,
+        heldBack: [
+          {
+            itemId: "c27",
+            count: 1,
+            guard: {
+              kind: "assessment" as const,
+              label: "Assessment 30",
+              date: "2027-03-08",
+            },
+            groupIds: GROUPS,
+          },
+        ],
+      },
+    };
+    expect(sameExceptHistoryStates(held, s)).toBe(false);
+    const fewer = {
+      ...s,
+      spread: { ...summary, given: summary.given.slice(1) },
+    };
+    expect(sameExceptHistoryStates(fewer, s)).toBe(false);
+    // the budget, the kept flag, the reason and the buffer warning are not compared
+    const told = {
+      ...s,
+      spread: {
+        ...summary,
+        budget: 0,
+        given: summary.given.map((g) => ({ ...g, kept: true, reason: "x" })),
+        belowBuffer: [{ groupId: "13 3", spares: 1 }],
+      },
+    };
+    expect(sameExceptHistoryStates(told, s)).toBe(true);
+    // a missing summary equals null, and a summary is not null
+    const { spread: _gone, ...stored } = off;
+    expect(sameExceptHistoryStates(stored as PlanSnapshot, off)).toBe(true);
+    expect(sameExceptHistoryStates({ ...s, spread: null }, s)).toBe(false);
+  });
+
+  test("metrics: spare lessons and extras apart", () => {
+    const m = planMetrics(s, w.slots).perGroup;
+    const was = planMetrics(off, w.slots).perGroup;
+    expect(m["13 3"]).toMatchObject({ placed: 43, spare: 2, extra: 8 });
+    for (const g of GROUPS) {
+      // her scheme's lessons are as without extras
+      expect(m[g]?.placed).toBe(was[g]?.placed);
+      expect(m[g]?.extra).toBe(8);
+      expect(was[g]?.extra).toBe(0);
+    }
+    expect(Object.fromEntries(GROUPS.map((g) => [g, m[g]?.spare]))).toEqual({
+      "13 1": 6,
+      "13 3": 2,
+      "13 5": 4,
+    });
+    // the last content lesson is the last one taught, an extra included
+    expect(m["13 3"]?.lastContentDate).toBe("2027-05-11");
+  });
+
+  test("metrics: an extra already taught is history, not counted as placed extra time", () => {
+    const today = "2027-01-13";
+    const later = sequence({ ...w, today, previous: s });
+    const m = planMetrics(later, w.slots).perGroup;
+    for (const g of GROUPS) {
+      const ahead = later.placements.filter(
+        (p) =>
+          p.groupId === g &&
+          isExtra(p.lessonId) &&
+          p.state === "planned" &&
+          p.slotKey !== null,
+      ).length;
+      expect(m[g]?.extra).toBe(ahead);
+    }
+    // 13 1 had both of Topic 28's extras on 8 and 11 Jan; 13 3 and 13 5 the first on 12 Jan
+    expect(Object.fromEntries(GROUPS.map((g) => [g, m[g]?.extra]))).toEqual({
+      "13 1": 6,
+      "13 3": 7,
+      "13 5": 7,
+    });
+    for (const g of GROUPS) expect(m[g]?.placed).toBe(43);
   });
 });

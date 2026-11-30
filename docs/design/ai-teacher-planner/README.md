@@ -94,9 +94,9 @@ Look for the seven shared pieces every screen reuses; the purple ones are where 
 
 ## 13. The head and its readers
 
-Look for the one arrow that writes: the board and Today, the check-in, the "up to date?" check and the reminders all read the head revision, and the check-in is the one reader that also writes. Her answer (taught, cover, skipped or homework, or "Sat as planned" and "Not sat" for a draft) is appended to the lesson log, never to the head, and for a lesson answered twice the latest entry wins. "Up to date?" makes a fresh plan today on top of the head (the pipeline of diagram 06) and compares the two, history states aside.
+Look for the one arrow that writes: the board and Today, the check-in, the "up to date?" check and the reminders all read the head revision, and the check-in is the one reader that also writes. Her answer (taught, cover, skipped or homework, or "Sat as planned" and "Not sat" for a draft) is appended to the lesson log, never to the head, and for a lesson answered twice the latest entry wins. "Up to date?" makes a fresh plan today on top of the head (the pipeline of diagram 06) and compares the two, history states aside. Of the spread it compares only which items got extra lessons, how many, and what was held back: a budget that falls as spare lessons pass, or an item that starts and keeps its extras, is not a change.
 
-![The head and its readers: the accept writes a new head revision (placements and drafts, undo goes to the parent); the board and Today, the check-in, the up-to-date check, parity (M3), coverage (M6) and reminders read it; the check-in appends her answer to the lesson log; a fresh plan made today from the head and the log is compared with the head for the up-to-date check](13-head-and-its-readers.svg)
+![The head and its readers: the accept writes a new head revision (placements, drafts and the spread summary, undo goes to the parent); the board and Today, the check-in, the up-to-date check, parity (M3), coverage (M6) and reminders read it; the check-in appends her answer to the lesson log; a fresh plan made today from the head and the log is compared with the head for the up-to-date check, history states and the spread's budget aside](13-head-and-its-readers.svg)
 
 ## How to update
 

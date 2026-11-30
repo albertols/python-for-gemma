@@ -1,8 +1,9 @@
 import { draftTitle } from "./assessment-rule.ts";
 import type { IsoDate } from "./dates.ts";
 import { draftReason } from "./drafts.ts";
+import type { SpreadSummary } from "./extra-time.ts";
 import { isHistory, slotDate } from "./history.ts";
-import type { LessonId } from "./lessons.ts";
+import { type LessonId, parseLessonId } from "./lessons.ts";
 import {
   type Conflict,
   type DraftPlacement,
@@ -19,6 +20,9 @@ import type { Slot, SlotKey } from "./slots.ts";
 import type { GroupId } from "./timetable.ts";
 
 const isFlex = (lessonId: LessonId) => lessonId.startsWith("flex:");
+/** An extra lesson (M2c), recognised only by `parseLessonId`: an official exam id also starts with `x:`. */
+const isExtra = (lessonId: LessonId) =>
+  parseLessonId(lessonId).kind === "extra";
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** The states only her answer in the lesson log can give a past lesson. */
 const ANSWERS: ReadonlySet<PlacementState> = new Set([
@@ -59,6 +63,12 @@ export interface PlanDiffEntry {
     replacedBy: string | null;
     covers?: { before: string[]; after: string[] };
   };
+  /**
+   * Set when `lessonId` is an extra lesson (M2c): its number among the item's
+   * extras, how many the item has, and why. Read from the plan that holds it:
+   * the old plan for a removed extra, the new one otherwise.
+   */
+  extra?: { n: number; of: number; reason: string };
 }
 export interface PlanDiff {
   entries: PlanDiffEntry[];
@@ -68,7 +78,10 @@ export interface PlanMetrics {
   perGroup: Record<
     GroupId,
     {
+      /** Lessons of her scheme with a placement; extra lessons are not hers, so not counted. */
       placed: number;
+      /** Extra lessons (M2c) still planned on a slot; history is not counted. */
+      extra: number;
       /** Spare lessons outside the revision block. */
       spare: number;
       /** Lessons of the revision block ("Revision and exam practice"). */
@@ -245,6 +258,13 @@ export function diffSnapshots(
     }
   }
 
+  for (const e of entries) {
+    const parsed = parseLessonId(e.lessonId);
+    if (parsed.kind !== "extra") continue;
+    const from = e.change === "removed" ? before : after;
+    if (from !== null) e.extra = extraWords(from, e.groupId, parsed);
+  }
+
   entries.push(...diffDrafts(before, after, hit, gone));
 
   const when = (e: PlanDiffEntry) => slotDate(e.to ?? e.from ?? "");
@@ -261,6 +281,33 @@ export function diffSnapshots(
   for (const e of entries)
     changedByGroup[e.groupId] = (changedByGroup[e.groupId] ?? 0) + 1;
   return { entries, changedByGroup };
+}
+
+/**
+ * An extra lesson's words for the diff, from the plan that holds it: `of` and
+ * the reason from the plan's spread summary, the summary being there whenever
+ * the plan carries extras (taught and frozen ones too, with the spread off).
+ * A summary that does not name the item falls back to the group's highest
+ * extra of it in the plan, and the reason the sequencer gives when none is known.
+ */
+function extraWords(
+  s: PlanSnapshot,
+  groupId: GroupId,
+  lesson: { itemId: string; n: number },
+): { n: number; of: number; reason: string } {
+  const given = spreadOf(s)?.given.find((g) => g.itemId === lesson.itemId);
+  let most = lesson.n;
+  for (const p of s.placements) {
+    if (p.groupId !== groupId) continue;
+    const x = parseLessonId(p.lessonId);
+    if (x.kind === "extra" && x.itemId === lesson.itemId && x.n > most)
+      most = x.n;
+  }
+  return {
+    n: lesson.n,
+    of: given?.extras ?? most,
+    reason: given?.reason ?? "extra time",
+  };
 }
 
 /** The draft entries of `diffSnapshots`: each group and draft id on its own, history never listed. */
@@ -407,15 +454,19 @@ export function neverPlaced(s: PlanSnapshot): Record<GroupId, LessonId[]> {
 
 /**
  * Numbers per group for the proposal summary.
- * - `placed`: lessons of the scheme that have a placement (a declared lesson
+ * - `placed`: lessons of her scheme that have a placement (a declared lesson
  *   counts; a skipped one does not, the lesson is waiting to be placed again).
+ *   Extra lessons (M2c) are not hers and are counted apart.
+ * - `extra`: extra lessons still planned on a slot (not history).
  * - `spare`: spare lessons in the whole plan, outside the revision block.
  * - `revision`: lessons of the revision block (`Placement.purpose`).
  * - `overflow`: lessons never placed, meaning not placed by the final content
  *   checkpoint. An overflow entry lists lessons that are late for one
  *   checkpoint, so a lesson can be listed at several and is counted once, and
- *   only when it has no placement at all. Placed plus overflow is the total.
- * - `lastContentDate`: the date of the last lesson of the scheme.
+ *   only when it has no placement at all. An extra that could not be placed
+ *   is counted too (only one she already had can be: a new extra is never
+ *   late), so placed plus overflow is her scheme's total when no extra is.
+ * - `lastContentDate`: the date of the last content lesson, an extra included.
  * - `officialExam`: the plan's first official exam checkpoint, if any. A
  *   checkpoint does not say which groups sit it, so every group gets it.
  * `slots` is kept for the contract of the plan index; the numbers do not need it.
@@ -438,13 +489,19 @@ export function planMetrics(
     );
     const lessons = mine.filter((p) => !isFlex(p.lessonId));
     const flex = mine.filter((p) => isFlex(p.lessonId) && p.slotKey !== null);
-    const placed = new Set(lessons.map((p) => p.lessonId));
+    const placed = new Set(
+      lessons.filter((p) => !isExtra(p.lessonId)).map((p) => p.lessonId),
+    );
+    const extra = lessons.filter(
+      (p) => isExtra(p.lessonId) && p.state === "planned" && p.slotKey !== null,
+    );
     const late = never[g] ?? [];
     const dates = lessons.flatMap((p) =>
       p.slotKey === null ? [] : [slotDate(p.slotKey)],
     );
     perGroup[g] = {
       placed: placed.size,
+      extra: extra.length,
       spare: flex.filter((p) => p.purpose !== "revision").length,
       revision: flex.filter((p) => p.purpose === "revision").length,
       overflow: late.length,
@@ -563,6 +620,12 @@ export function snapshotKey(s: PlanSnapshot): string {
  * a skipped lesson has to be taught again, so the plan behind it changes.
  * Drafts behind her are read the same way: assumed and taught are equal, a
  * draft that was not sat (`skipped`) is a change.
+ *
+ * The spread summary (M2c) is compared as what it gives (each item and its
+ * number of extras) and what it holds back. Its budget falls as spare lessons
+ * pass, and an item that starts becomes `kept`: neither is a change by itself,
+ * nor is the reason's wording or the buffer warning. A plan with no summary is
+ * not one with a summary, even an empty one.
  */
 export function sameExceptHistoryStates(
   a: PlanSnapshot,
@@ -576,8 +639,26 @@ export function sameExceptHistoryStates(
     drafts: draftsOf(s).map((d) =>
       d.state === "assumed" ? { ...d, state: "taught" } : d,
     ),
+    spread: comparedSpread(spreadOf(s)),
   });
   return snapshotKey(normal(a)) === snapshotKey(normal(b));
+}
+
+/** The parts of a spread summary that are the plan, as a summary with the rest blanked. */
+function comparedSpread(summary: SpreadSummary | null): SpreadSummary | null {
+  if (summary === null) return null;
+  return {
+    buffer: 0,
+    budget: 0,
+    given: summary.given.map((g) => ({
+      itemId: g.itemId,
+      extras: g.extras,
+      kept: false,
+      reason: "",
+    })),
+    heldBack: summary.heldBack,
+    belowBuffer: [],
+  };
 }
 
 /**

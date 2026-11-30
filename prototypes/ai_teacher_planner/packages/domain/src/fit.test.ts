@@ -1,4 +1,4 @@
-import { paceWorld } from "@planner/fixtures";
+import { paceWorld, spreadWorld } from "@planner/fixtures";
 import { expect, test } from "vitest";
 import { fitFor } from "./fit.ts";
 import type { PlanInputs } from "./plan.ts";
@@ -30,6 +30,7 @@ test("in the base world every group has its 12 lessons left and every content sl
       slotsLeft: contentSlots(w, groupId),
       fits: true,
       over: 0,
+      extraLessons: 0,
     })),
   );
 });
@@ -66,4 +67,19 @@ test("lessons already taught are not left, and an override counts for its group 
   expect(byGroup["13 1"]?.lessonsLeft).toBe(9);
   expect(byGroup["13 3"]?.lessonsLeft).toBe(12);
   expect(byGroup["13 5"]?.lessonsLeft).toBe(15);
+});
+
+// Task 2c.4 (contract correction 13): her lesson counts stay hers.
+test("fit: her lessons left are as without extras; extraLessons is 8", () => {
+  const w = spreadWorld();
+  const withExtras = fitFor(w);
+  const without = fitFor({ ...w, spread: null });
+  expect(without.map((f) => [f.lessonsLeft, f.extraLessons])).toEqual([
+    [37, 0],
+    [37, 0],
+    [37, 0],
+  ]);
+  expect(withExtras).toEqual(without.map((f) => ({ ...f, extraLessons: 8 })));
+  // the extras take spare slots: slotsLeft is the same either way
+  expect(withExtras.map((f) => f.slotsLeft)).toEqual([51, 47, 49]);
 });

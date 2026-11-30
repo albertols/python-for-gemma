@@ -1,4 +1,4 @@
-import { paceWorld } from "@planner/fixtures";
+import { paceWorld, spreadWorld } from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
 import {
   delivered,
@@ -657,6 +657,18 @@ describe("nextLesson", () => {
     expect(nextLesson(first, "13 1")).toBe("c1#1");
     expect(nextLesson(first, "13 3")).toBe("c1#1");
     expect(nextLesson(first, "nobody")).toBeNull();
+  });
+  test("the group's next lesson can be an extra", () => {
+    // Task 2c.4: an extra lesson is a lesson of the scheme; a spare lesson never is
+    const w = spreadWorld();
+    const s = sequence(w);
+    for (const g of ["13 1", "13 3", "13 5"]) {
+      const slot = s.placements.find(
+        (p) => p.groupId === g && p.lessonId === "x:c28#1",
+      )?.slotKey as string;
+      const that = sequence({ ...w, today: slotDate(slot), previous: s });
+      expect(nextLesson(that, g)).toBe("x:c28#1");
+    }
   });
   test("it is null when nothing is planned", () => {
     const w = world();

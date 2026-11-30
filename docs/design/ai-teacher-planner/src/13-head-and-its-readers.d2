@@ -20,7 +20,7 @@ title: |md
 direction: right
 
 accept: "Accept\n(diagram 06)" {class: warn}
-head: "Head revision\nplacements and drafts;\nundo = parent" {
+head: "Head revision\nplacements, drafts, the spread;\nundo = parent" {
   class: win
   shape: cylinder
 }
@@ -45,4 +45,4 @@ head -> reads: {class: flow}
 reads.checkin -> log: "appends her answer" {class: flow}
 log -> fresh: {class: flow}
 head -> fresh: "previous plan" {class: flow}
-fresh -> reads.uptodate: "compared,\nhistory states aside" {class: flow}
+fresh -> reads.uptodate: "compared: history states\nand the spread's budget aside" {class: flow}
