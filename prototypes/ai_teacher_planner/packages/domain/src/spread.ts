@@ -1,8 +1,17 @@
 // M2c: the spare lessons a plan has for extra time, which items have started,
-// the budget and the priority order. Counts, filters and sorts only; the walk
-// that spends the budget is in sequence.ts (Task 2c.3).
-import type { IsoDate } from "./dates.ts";
-import type { ExtraTimeRow } from "./extra-time.ts";
+// the budget, the priority order, the lateness check and the sentences. Counts,
+// filters, compares and sorts only; the walk that spends the budget is in
+// sequence.ts, which calls `newlyLate` and `spreadSummary`.
+import { type IsoDate, weekdayOf } from "./dates.ts";
+import { draftingOn, linkedItemIds } from "./drafts.ts";
+import {
+  type ExtraGiven,
+  type ExtraTimeRow,
+  extraReason,
+  type HeldBack,
+  type LateGuard,
+  type SpreadSummary,
+} from "./extra-time.ts";
 import { isHistory, slotDate } from "./history.ts";
 import {
   expandLessons,
@@ -10,9 +19,15 @@ import {
   parseLessonId,
   windowSpareCheckpoint,
 } from "./lessons.ts";
-import { finalContentIndex } from "./pace.ts";
-import type { Placement, PlanInputs, PlanSnapshot } from "./plan.ts";
+import { byCheckpointOrder, finalContentIndex } from "./pace.ts";
+import {
+  type Placement,
+  type PlanInputs,
+  type PlanSnapshot,
+  spreadOf,
+} from "./plan.ts";
 import type { SowItem } from "./scheme.ts";
+import type { SlotKey } from "./slots.ts";
 import type { GroupId } from "./timetable.ts";
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -213,4 +228,347 @@ export function fillOrder(
     for (let n = 0; n < row.cap; n++) out.push(row.itemId);
   }
   return out;
+}
+
+const byOrder = (a: SowItem, b: SowItem) =>
+  a.order - b.order || cmp(a.id, b.id);
+/** Slot order inside one group: date, then period. */
+const slotBefore = (a: SlotKey, b: SlotKey) =>
+  cmp(slotDate(a), slotDate(b)) < 0 ||
+  (slotDate(a) === slotDate(b) &&
+    Number(a.split("|")[2] ?? 0) < Number(b.split("|")[2] ?? 0));
+const titleOf = (i: SowItem | undefined, id: string) =>
+  i === undefined || i.title === "" ? id : i.title;
+
+interface Broken {
+  /** The checkpoint index it belongs to, then the rule (checkpoint, buffer, report), then scheme order. */
+  at: number;
+  rule: number;
+  order: number;
+  guard: LateGuard;
+  groupIds: Set<GroupId>;
+}
+
+/**
+ * Whether `trial` (the plan with one more extra lesson) makes a group of the
+ * course newly late compared with `ref` (the plan with only the kept extras),
+ * Contract correction 3. Checkpoints are taken in order up to the final content
+ * one; at each, for each group:
+ * - a lesson (an extra or hers) short at the checkpoint in `trial` that `ref`
+ *   does not list there is late there (the checkpoint's own kind, label and date);
+ * - one of her buffer lessons newly dropped (`absorbed`) gives `buffer`,
+ *   labelled with the item's title;
+ * - for her report-linked items in `trial.assessments` (drafting on): a lesson
+ *   of an earlier item that `ref` placed before the item's slot, and `trial`
+ *   does not, gives `report`, labelled with the item's title.
+ *
+ * Lateness that `ref` already has never counts (pre-flight finding 11). It
+ * returns the first broken guard, with every group broken there, else null.
+ */
+export function newlyLate(args: {
+  trial: PlanSnapshot;
+  ref: PlanSnapshot;
+  inputs: PlanInputs;
+}): (LateGuard & { groupIds: GroupId[] }) | null {
+  const { trial, ref, inputs } = args;
+  const checkpoints = [...trial.checkpoints].sort(byCheckpointOrder);
+  const final = finalContentIndex(checkpoints);
+  if (final < 0) return null;
+  const indexOf = new Map(checkpoints.map((c, i) => [c.id, i]));
+  const ours = new Set(
+    inputs.groups
+      .filter((g) => g.courseId === inputs.courseId)
+      .map((g) => g.id),
+  );
+  const items = new Map(inputs.items.map((i) => [i.id, i]));
+  const found = new Map<string, Broken>();
+  const add = (key: string, b: Omit<Broken, "groupIds">, g: GroupId) => {
+    const was = found.get(key);
+    if (was === undefined) {
+      found.set(key, { ...b, groupIds: new Set([g]) });
+      return;
+    }
+    was.groupIds.add(g);
+    if (b.at < was.at) {
+      was.at = b.at;
+      was.guard = b.guard;
+    }
+  };
+  const cpAt = (k: number) => checkpoints[Math.min(k, final)];
+
+  // 1. Newly short at a checkpoint.
+  const short = new Set(
+    ref.overflow.flatMap((o) =>
+      o.lessonIds.map((id) => `${o.groupId}\u0000${o.checkpointId}\u0000${id}`),
+    ),
+  );
+  for (const o of trial.overflow) {
+    if (!ours.has(o.groupId) || o.checkpointId === null) continue;
+    const k = indexOf.get(o.checkpointId);
+    const cp = k === undefined ? undefined : checkpoints[k];
+    if (k === undefined || k > final || cp === undefined) continue;
+    const isNew = o.lessonIds.some(
+      (id) => !short.has(`${o.groupId}\u0000${o.checkpointId}\u0000${id}`),
+    );
+    if (isNew)
+      add(
+        `cp\u0000${cp.id}`,
+        {
+          at: k,
+          rule: 0,
+          order: 0,
+          guard: { kind: cp.kind, label: cp.label, date: cp.date },
+        },
+        o.groupId,
+      );
+  }
+
+  // 2. Her buffer lesson newly dropped.
+  const absorbed = new Set(
+    ref.absorbed.map((a) => `${a.groupId}\u0000${a.lessonId}`),
+  );
+  for (const a of trial.absorbed) {
+    if (!ours.has(a.groupId) || absorbed.has(`${a.groupId}\u0000${a.lessonId}`))
+      continue;
+    const parsed = parseLessonId(a.lessonId);
+    const itemId = parsed.kind === "lesson" ? parsed.itemId : a.lessonId;
+    const item = items.get(itemId);
+    const k = Math.min(indexOf.get(a.checkpointId) ?? final, final);
+    const cp = cpAt(k);
+    if (cp === undefined) continue;
+    add(
+      `buffer\u0000${itemId}`,
+      {
+        at: k,
+        rule: 1,
+        order: item?.order ?? Number.POSITIVE_INFINITY,
+        guard: { kind: "buffer", label: titleOf(item, itemId), date: cp.date },
+      },
+      a.groupId,
+    );
+  }
+
+  // 3. A lesson no longer before her report-linked item.
+  const linked = draftingOn(inputs) ? linkedItemIds(inputs) : new Set<string>();
+  if (linked.size > 0) {
+    const placed = (s: PlanSnapshot) => {
+      const out = new Map<string, SlotKey>();
+      for (const p of s.placements)
+        if (p.slotKey !== null)
+          out.set(`${p.groupId}\u0000${p.lessonId}`, p.slotKey);
+      return out;
+    };
+    const inTrial = placed(trial);
+    for (const a of [...trial.assessments].sort(
+      (x, y) => cmp(x.groupId, y.groupId) || cmp(x.itemId, y.itemId),
+    )) {
+      if (!linked.has(a.itemId) || !ours.has(a.groupId)) continue;
+      const item = items.get(a.itemId);
+      if (item === undefined) continue;
+      const earlier = new Set(
+        inputs.items
+          .filter((i) => i.track === item.track && byOrder(i, item) < 0)
+          .map((i) => i.id),
+      );
+      const lost = ref.placements.some((p) => {
+        if (p.groupId !== a.groupId || p.slotKey === null) return false;
+        const x = parseLessonId(p.lessonId);
+        if (x.kind !== "lesson" && x.kind !== "extra") return false;
+        if (!earlier.has(x.itemId) || !slotBefore(p.slotKey, a.slotKey))
+          return false;
+        const now = inTrial.get(`${p.groupId}\u0000${p.lessonId}`);
+        return now === undefined || !slotBefore(now, a.slotKey);
+      });
+      if (!lost) continue;
+      const date = slotDate(a.slotKey);
+      let k = checkpoints.findIndex(
+        (c) => (c.perGroupDate?.[a.groupId] ?? c.date) >= date,
+      );
+      if (k < 0 || k > final) k = final;
+      add(
+        `report\u0000${a.itemId}`,
+        {
+          at: k,
+          rule: 2,
+          order: item.order,
+          guard: { kind: "report", label: titleOf(item, a.itemId), date },
+        },
+        a.groupId,
+      );
+    }
+  }
+
+  const first = [...found.entries()].sort(
+    ([ka, a], [kb, b]) =>
+      a.at - b.at || a.rule - b.rule || a.order - b.order || cmp(ka, kb),
+  )[0];
+  if (first === undefined) return null;
+  const [, b] = first;
+  return { ...b.guard, groupIds: [...b.groupIds].sort(cmp) };
+}
+
+/** What the walk found for one candidate extra lesson that it held back. */
+export interface HeldTry {
+  itemId: string;
+  guard: LateGuard & { groupIds: GroupId[] };
+}
+
+/**
+ * The spread's summary for the snapshot. `given`: each item of `extras` with
+ * at least one, in scheme order, `kept` when it is in `kept`, with its row's
+ * reason, else the head's reason, else "extra time". `heldBack`: the walk's held
+ * tries grouped by item and guard, in scheme order (then the order found), with
+ * the union of the groups. `belowBuffer`: when extras are kept, the groups that
+ * teach a listed or kept item and have fewer spare lessons than her buffer in
+ * `last` (Contract correction 4); empty when nothing is kept, since then the
+ * buffer holds by the budget.
+ */
+export function spreadSummary(args: {
+  inputs: PlanInputs;
+  last: PlanSnapshot;
+  horizonEnd: IsoDate | null;
+  budget: number;
+  extras: ReadonlyMap<string, number>;
+  kept: ReadonlyMap<string, number>;
+  held: readonly HeldTry[];
+}): SpreadSummary {
+  const { inputs, last, kept } = args;
+  const buffer = inputs.spread?.buffer ?? 0;
+  const items = new Map(inputs.items.map((i) => [i.id, i]));
+  const rank = (id: string) => items.get(id);
+  const schemeOrder = (a: string, b: string) => {
+    const x = rank(a);
+    const y = rank(b);
+    if (x && y) return byOrder(x, y);
+    return x ? -1 : y ? 1 : cmp(a, b);
+  };
+  const rowOf = new Map<string, ExtraTimeRow>();
+  for (const r of inputs.spread?.rows ?? [])
+    if (!rowOf.has(r.itemId)) rowOf.set(r.itemId, r);
+  const headReason = new Map(
+    (inputs.previous ? (spreadOf(inputs.previous)?.given ?? []) : []).map(
+      (g) => [g.itemId, g.reason],
+    ),
+  );
+  const reasonOf = (itemId: string) => {
+    const row = rowOf.get(itemId);
+    return row ? extraReason(row) : (headReason.get(itemId) ?? "extra time");
+  };
+  const given: ExtraGiven[] = [...args.extras.entries()]
+    .filter(([, n]) => n > 0)
+    .map(([itemId]) => itemId)
+    .sort(schemeOrder)
+    .map((itemId) => ({
+      itemId,
+      extras: args.extras.get(itemId) ?? 0,
+      kept: kept.has(itemId),
+      reason: reasonOf(itemId),
+    }));
+
+  const groups = new Map<string, HeldBack>();
+  const keyOf = (h: HeldTry) =>
+    [h.itemId, h.guard.kind, h.guard.label, h.guard.date].join("\u0000");
+  for (const h of args.held) {
+    const k = keyOf(h);
+    const was = groups.get(k);
+    const { groupIds, ...guard } = h.guard;
+    if (was === undefined)
+      groups.set(k, {
+        itemId: h.itemId,
+        count: 1,
+        guard,
+        groupIds: [...groupIds],
+      });
+    else {
+      was.count += 1;
+      was.groupIds = [...new Set([...was.groupIds, ...groupIds])].sort(cmp);
+    }
+  }
+  const found = [...groups.values()];
+  const heldBack = found
+    .map((h, i) => ({ h, i }))
+    .sort((a, b) => schemeOrder(a.h.itemId, b.h.itemId) || a.i - b.i)
+    .map(({ h }) => ({ ...h, groupIds: [...h.groupIds].sort(cmp) }));
+
+  const belowBuffer: SpreadSummary["belowBuffer"] = [];
+  if (kept.size > 0) {
+    const wanted = new Set([...rowOf.keys(), ...kept.keys()]);
+    const spares = spareCounts(last, args.horizonEnd);
+    for (const g of inputs.groups
+      .filter((x) => x.courseId === inputs.courseId)
+      .sort((a, b) => cmp(a.id, b.id))) {
+      const teaches = expandLessons(
+        inputs.items,
+        inputs.overrides,
+        g.id,
+        g.track,
+      ).some((l) => wanted.has(l.itemId));
+      const n = spares[g.id] ?? 0;
+      if (teaches && n < buffer) belowBuffer.push({ groupId: g.id, spares: n });
+    }
+  }
+  return { buffer, budget: args.budget, given, heldBack, belowBuffer };
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** "Fri 12 Feb". */
+function dayAndDate(d: IsoDate): string {
+  const [, m = "1", day = "1"] = d.split("-");
+  return `${DAYS[weekdayOf(d) - 1]} ${Number(day)} ${MONTHS[Number(m) - 1]}`;
+}
+/** "13 1", "13 1 and 13 3", "13 1, 13 3 and 13 5". */
+function andList(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/**
+ * Why extra lessons of an item were held back, for the proposal:
+ * '2 extra lessons held back for Topic 29: they would make the assessment
+ * "Assessment 30" late for 13 1, 13 3 and 13 5.' One lesson reads "1 extra
+ * lesson … it would". A block end is "the end of the block on Fri 12 Feb";
+ * revision and the exam are "the end of content before revision"; her buffer
+ * lesson is 'they would use your buffer lesson "Buffer" for 13 3.'
+ */
+export function heldBackSentence(h: HeldBack, itemTitle: string): string {
+  const one = h.count === 1;
+  const lessons = one ? "1 extra lesson" : `${h.count} extra lessons`;
+  const they = one ? "it" : "they";
+  const groups = andList(h.groupIds);
+  const start = `${lessons} held back for ${itemTitle}: ${they} would`;
+  switch (h.guard.kind) {
+    case "buffer":
+      return `${start} use your buffer lesson "${h.guard.label}" for ${groups}.`;
+    case "block-end":
+      return `${start} make the end of the block on ${dayAndDate(h.guard.date)} late for ${groups}.`;
+    case "revision":
+    case "exam":
+      return `${start} make the end of content before revision late for ${groups}.`;
+    case "assessment":
+    case "report":
+      return `${start} make the assessment "${h.guard.label}" late for ${groups}.`;
+  }
+}
+
+/** "13 3 has 1 spare lesson left, below your buffer of 2: extra lessons already started are kept." */
+export function belowBufferSentence(
+  b: SpreadSummary["belowBuffer"][number],
+  buffer: number,
+): string {
+  const lessons = b.spares === 1 ? "lesson" : "lessons";
+  return `${b.groupId} has ${b.spares} spare ${lessons} left, below your buffer of ${buffer}: extra lessons already started are kept.`;
 }

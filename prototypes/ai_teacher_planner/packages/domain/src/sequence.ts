@@ -12,7 +12,12 @@ import {
 } from "./drafts.ts";
 import type { ExternalExam } from "./exams.ts";
 import { carryHistory, freezeHorizonEnd, slotDate } from "./history.ts";
-import { expandLessons, type Lesson, type LessonId } from "./lessons.ts";
+import {
+  expandLessons,
+  type Lesson,
+  type LessonId,
+  parseLessonId,
+} from "./lessons.ts";
 import {
   byCheckpointOrder,
   finalContentIndex,
@@ -33,6 +38,15 @@ import {
 } from "./plan.ts";
 import type { SowItem } from "./scheme.ts";
 import { bySlotOrder, type Slot, type SlotKey } from "./slots.ts";
+import {
+  fillOrder,
+  type HeldTry,
+  keptExtras,
+  newlyLate,
+  spreadBudget,
+  spreadSummary,
+  startedItems,
+} from "./spread.ts";
 import type { Group, GroupId } from "./timetable.ts";
 
 /** A dated assessment is anchored at most this many days after its date. */
@@ -154,6 +168,7 @@ function prepareGroup(
   horizonEnd: IsoDate | null,
   drafting: Drafting,
   firstExam: IsoDate | null,
+  extras: ReadonlyMap<string, number>,
 ): Prepared | GroupPlan {
   const out: GroupPlan = {
     placements: [],
@@ -163,7 +178,13 @@ function prepareGroup(
     conflicts: [],
   };
   const { today } = inputs;
-  const lessons = expandLessons(inputs.items, inputs.overrides, g.id, g.track);
+  const lessons = expandLessons(
+    inputs.items,
+    inputs.overrides,
+    g.id,
+    g.track,
+    extras,
+  );
   const position = inputs.positions.find((p) => p.groupId === g.id);
   const declared = declaredLessons(lessons, position);
   const usable = inputs.slots
@@ -624,8 +645,9 @@ function planPaceSet(
   track: "core" | "hl",
   inputs: PlanInputs,
   checkpoints: readonly Checkpoint[],
+  extras: ReadonlyMap<string, number>,
 ): void {
-  const canonical = expandLessons(inputs.items, [], "", track);
+  const canonical = expandLessons(inputs.items, [], "", track, extras);
   const trackItems = inputs.items
     .filter((i) => i.track === track)
     .sort(byOrder);
@@ -879,10 +901,14 @@ const byKeys = (a: string[], b: string[]) => {
   return 0;
 };
 
-/** One sequencing pass, with the report anchors the drafting step chose (none in the first pass). */
+/**
+ * One sequencing pass, with the report anchors the drafting step chose (none in
+ * the first pass) and the extra lessons of each item (M2c; none but in the spread).
+ */
 function sequencePass(
   inputs: PlanInputs,
   anchors: readonly ReportAnchor[],
+  extras: ReadonlyMap<string, number>,
 ): PlanSnapshot {
   const drafting: Drafting = {
     anchors,
@@ -913,6 +939,7 @@ function sequencePass(
       horizonEnd,
       drafting,
       firstExam,
+      extras,
     ),
   );
   const prepared = results.filter((r): r is Prepared => "group" in r);
@@ -941,7 +968,7 @@ function sequencePass(
 
   for (const track of ["core", "hl"] as const) {
     const set = prepared.filter((p) => p.group.track === track);
-    if (set.length > 0) planPaceSet(set, track, inputs, checkpoints);
+    if (set.length > 0) planPaceSet(set, track, inputs, checkpoints, extras);
   }
 
   const plans = results.map((r) => ("group" in r ? r.out : r));
@@ -977,8 +1004,112 @@ function sequencePass(
     conflicts: plans
       .flatMap((p) => p.conflicts)
       .sort((a, b) => byKeys(conflictKey(a), conflictKey(b))),
-    // the spread of extra lessons arrives in Task 2c.3: until then, no extras
+    // set by the spread (`spreadExtras`), after the passes
     spread: null,
+  };
+}
+
+const NO_EXTRAS: ReadonlyMap<string, number> = new Map();
+
+/**
+ * The spread of extra lessons (M2c, Contract corrections 3 to 5 and 10), after
+ * the M2b passes. `p0` is the plan without extras of its own: taught and frozen
+ * extras are carried in it like any history. A listed item that has started for
+ * any group (declared, history, or frozen from the head) keeps the head's count
+ * of extras; the others are tried one extra lesson at a time in `fillOrder`,
+ * each a sequencer pass, and each kept only if no group becomes newly late
+ * compared with the plan with only the kept extras (`ref`). A held-back extra
+ * spends no budget. The walk stops when the budget is spent.
+ *
+ * Off (no spread, or no locked rows): `p0` as it is, so future extras go and
+ * taught and frozen ones stay; its summary names those (kept, with the count
+ * the plan holds and the head's reason), or is null when there are none.
+ */
+function spreadExtras(
+  inputs: PlanInputs,
+  anchors: readonly ReportAnchor[],
+  p0: PlanSnapshot,
+): PlanSnapshot {
+  const ours = new Set(
+    inputs.groups
+      .filter((g) => g.courseId === inputs.courseId)
+      .map((g) => g.id),
+  );
+  const horizonEnd = freezeHorizonEnd(
+    inputs.today,
+    inputs.slots.filter((s) => ours.has(s.groupId)),
+  );
+  const started = startedItems(p0, inputs.previous, horizonEnd);
+  const inScheme = new Set(inputs.items.map((i) => i.id));
+  // only items still in the scheme
+  const kept = new Map(
+    [...keptExtras(inputs.previous, started)].filter(([id]) =>
+      inScheme.has(id),
+    ),
+  );
+  const rows = inputs.spread?.rows ?? [];
+  if (rows.length === 0) {
+    const carried = new Map<string, Set<number>>();
+    for (const p of p0.placements) {
+      const x = parseLessonId(p.lessonId);
+      if (x.kind !== "extra") continue;
+      const set = carried.get(x.itemId) ?? new Set<number>();
+      set.add(x.n);
+      carried.set(x.itemId, set);
+    }
+    if (carried.size === 0) return { ...p0, spread: null };
+    const counts = new Map(
+      [...carried].map(([id, set]) => [id, set.size] as const),
+    );
+    return {
+      ...p0,
+      spread: {
+        ...spreadSummary({
+          inputs,
+          last: p0,
+          horizonEnd,
+          budget: 0,
+          extras: counts,
+          kept: counts,
+          held: [],
+        }),
+        // off gives no extras at all, so there is no buffer to warn about
+        belowBuffer: [],
+      },
+    };
+  }
+
+  const { budget } = spreadBudget({ base: p0, inputs, horizonEnd, kept });
+  const ref = kept.size === 0 ? p0 : sequencePass(inputs, anchors, kept);
+  let given = new Map(kept);
+  let spent = 0;
+  let last = ref;
+  const held: HeldTry[] = [];
+  for (const itemId of fillOrder(rows, inputs.items, started)) {
+    if (spent >= budget) break;
+    const trial = new Map(given);
+    trial.set(itemId, (trial.get(itemId) ?? 0) + 1);
+    const p = sequencePass(inputs, anchors, trial);
+    const late = newlyLate({ trial: p, ref, inputs });
+    if (late) {
+      held.push({ itemId, guard: late });
+      continue;
+    }
+    given = trial;
+    spent += 1;
+    last = p;
+  }
+  return {
+    ...last,
+    spread: spreadSummary({
+      inputs,
+      last,
+      horizonEnd,
+      budget,
+      extras: given,
+      kept,
+      held,
+    }),
   };
 }
 
@@ -999,6 +1130,10 @@ function sequencePass(
  * snapshot's `drafts` are the drafts behind her (history, never rewritten),
  * then the frozen and new ones. With the rule off, one pass as before; the
  * drafts already behind her are kept.
+ *
+ * Then the spread (M2c, `spreadExtras`) gives spare lessons to her locked
+ * "Needs more time" list, on the passes' anchors. Drafting stays on the passes
+ * without extras; only the drafts' covers are worked out on the final plan.
  */
 export function explainDrafts(inputs: PlanInputs): {
   snapshot: PlanSnapshot;
@@ -1022,15 +1157,23 @@ export function explainDrafts(inputs: PlanInputs): {
     log: inputs.log,
   });
   if (!draftingOn(inputs)) {
-    const snapshot = sequencePass(inputs, []);
+    const snapshot = spreadExtras(
+      inputs,
+      [],
+      sequencePass(inputs, [], NO_EXTRAS),
+    );
     return {
       snapshot: { ...snapshot, drafts: sortDrafts(carried.history) },
       reports: [],
     };
   }
-  const firstPass = sequencePass(inputs, []);
+  const firstPass = sequencePass(inputs, [], NO_EXTRAS);
   const result = draftAssessments(inputs, firstPass, carried);
-  const plan = sequencePass(inputs, result.anchors);
+  const plan = spreadExtras(
+    inputs,
+    result.anchors,
+    sequencePass(inputs, result.anchors, NO_EXTRAS),
+  );
   const drafts = draftCovers({
     inputs,
     firstPass,

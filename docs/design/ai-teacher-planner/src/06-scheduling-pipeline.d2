@@ -28,14 +28,14 @@ days: "Calendar days\nweek label,\npupil day" {class: concept}
 timetable: "Timetable\nWeek 1 | Week 2" {class: win}
 disruptions: "Disruptions\nabsence, closure,\ntrip" {class: win}
 slots: "Slots\nper group,\ndate, period" {class: concept}
-sow: "Scheme of work\norder, counts, anchors,\npins; from a locked pack" {class: win}
+sow: "Scheme of work\norder, counts, anchors,\npins; from a locked pack;\nher locked \"Needs more time\"\nlist and buffer" {class: win}
 lessons: "Lessons per group\nitem#n, overrides,\nno assessments" {class: concept}
 history: "History and freeze\nlog (latest entry wins) or assumed,\npast spare\nlessons dropped, used buffers\nstay used; today and next\nday frozen; drafts age the same" {class: concept}
 previous: "Previous plan (the head)\n+ lesson log\n(append-only)" {class: win}
 sequencing: "Sequencing per group\nposition, pins, dated anchors, her\nedited spares (by slot), revision block" {class: concept}
 exams: "Official exams\n+ course revision weeks" {class: win}
 drafting: "Drafts from her rule\nfirst pass decides what counts;\nwhole-lesson drafts anchor\nthe second pass" {class: concept}
-pace: "Pace line\nparallel groups level unless that\ncosts one its content; spare lessons" {class: concept}
+pace: "Pace line, then the spread\nparallel groups level unless that\ncosts one its content; spare lessons.\nSpares to her list by priority, one\nextra lesson a pass; buffer kept; held\nback if a group is newly late; started\nitems keep theirs" {class: concept}
 diff: "Candidate: diff, metrics + accept\nlessons and drafts that lost their slot first;\nskips and changed answers as\ncorrections; refused when the head or\nthe candidate changed" {class: warn}
 head: "Head revision\nundo = parent" {
   class: win
@@ -58,5 +58,6 @@ sequencing -> drafting: "first pass" {class: flow}
 workbook -> drafting: "report deadlines" {class: flow}
 drafting -> sequencing: "anchors" {class: flow}
 sequencing -> pace: "streams and windows" {class: flow}
+sow -> pace: "list and buffer" {class: flow}
 pace -> diff: "candidate revision" {class: flow}
 diff -> head: "accepted" {class: flow}

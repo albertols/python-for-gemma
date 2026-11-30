@@ -1,5 +1,6 @@
 // M2c: spare lessons spread onto the topics that need more time. The types, the
 // list's limits and its rules. The budget and the priority order are in spread.ts.
+import type { IsoDate } from "./dates.ts";
 import type { Checkpoint } from "./plan.ts";
 import type { Provenance, Source } from "./provenance.ts";
 import type { SowItem } from "./scheme.ts";
@@ -49,10 +50,17 @@ export interface SpreadInputs {
   buffer: number;
 }
 
-/** The deadline an extra lesson would have made late. */
+/**
+ * The deadline an extra lesson would have made late: a checkpoint (its own
+ * kind, label and date), her report-linked item (`report`: its title, and its
+ * slot's date) or her scheme's buffer lesson (`buffer`: the item's title, and
+ * the date of the checkpoint it would be dropped for). The date is for the
+ * block-end sentence (pre-flight finding 12).
+ */
 export interface LateGuard {
   kind: Checkpoint["kind"] | "report" | "buffer";
   label: string;
+  date: IsoDate;
 }
 
 /** Extra lessons of one item held back because they would make a group newly late. */
