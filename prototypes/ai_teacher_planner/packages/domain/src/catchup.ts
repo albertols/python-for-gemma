@@ -242,17 +242,22 @@ function levelDate(
  * The catch-up options for one group at one checkpoint, in this order:
  * condense, homework, hold-others, use-buffer, wait. For a group `n` lessons
  * short there:
- * - condense: two lessons of one item due and still to teach, side by side,
- *   merged; the latest such pair whose second lesson is at least `n − 1`
+ * - condense: two consecutive lessons of one item (n and n + 1, both due
+ *   and still to teach), merged; the latest such pair whose second lesson is at least `n − 1`
  *   lessons before the last lesson due and that both fit before the checkpoint
  *   once merged (tried latest first). Offered when one does.
  * - homework: the last lesson due set as homework.
  * - hold-others: before an assessment that is not the final content
- *   checkpoint, when another group of the set is not short there: a hold
- *   from the first lesson the group is short of, so every group teaches it
- *   after the assessment; the detail names how many spare lessons the others gain.
+ *   checkpoint, when another group of the set is not short there and the
+ *   hold leaves the group less short (a lesson carried short from an earlier
+ *   checkpoint cannot be held): a hold from the first lesson the group is
+ *   short of, so every group teaches it after the assessment; the detail
+ *   names how many spare lessons the others gain.
  * - use-buffer: when the group has buffer lessons between this checkpoint and
- *   the next; no change, the detail says which buffer takes the lessons.
+ *   the next; no change. The detail says which buffer lessons absorb the
+ *   lessons short, and `levelAgainOn` is the date of the last one used (the
+ *   next checkpoint's date for one already absorbed, which has no slot);
+ *   null when there are fewer buffer lessons than lessons short.
  * - wait: always; `levelAgainOn` is the first date in the plan on which the
  *   group has taught every lesson it was short of and is within the jitter of
  *   every other group of its set.
@@ -364,8 +369,9 @@ export function catchUpOptions(args: {
     const b = parseLessonId(second);
     if (a.kind === "spare" || a.kind === "other") continue;
     if (b.kind === "spare" || b.kind === "other") continue;
-    if (a.itemId !== b.itemId || merged.has(first) || merged.has(second))
-      continue;
+    // consecutive lessons of one item: never two around one she pinned
+    if (a.kind !== b.kind || a.itemId !== b.itemId || b.n !== a.n + 1) continue;
+    if (merged.has(first) || merged.has(second)) continue;
     const tried = decide({
       merges: [{ id: `catch-up:${groupId}:${first}`, groupId, first, second }],
     });
@@ -423,30 +429,33 @@ export function catchUpOptions(args: {
         },
       ],
     });
-    const slackAt = (s: PlanSnapshot) =>
-      parity({ snapshot: s, inputs, timetable, unitOf: () => "" })
-        .find((r) => r.groupIds.includes(groupId))
-        ?.checkpoints.find((c) => c.checkpoint.id === cp.id)?.slack ?? {};
-    const before = slackAt(fresh);
-    const after = slackAt(tried.proposal.candidate);
-    const gains = openOthers.map((h) => ({
-      h,
-      gain: Math.max(0, (after[h] ?? 0) - (before[h] ?? 0)),
-    }));
-    const same = gains.every((x) => x.gain === gains[0]?.gain);
-    const gained = gains.every((x) => x.gain === 0)
-      ? `${listed(openOthers)} ${openOthers.length === 1 ? "gains" : "gain"} no spare lesson.`
-      : same
-        ? `${listed(openOthers)} ${openOthers.length === 1 ? "gains" : "each gain"} ${plural(gains[0]?.gain ?? 0, "spare lesson")} before it.`
-        : `${listed(gains.map((x) => `${x.h} gains ${plural(x.gain, "spare lesson")}`))} before it.`;
-    options.push({
-      kind: "hold-others",
-      title: "Keep all groups together: teach it after the assessment",
-      detail: `Every group teaches ${name(firstShort)}${n > 1 ? " and what follows it" : ""} after ${cp.label}. ${gained}`,
-      ...tried,
-      shortBefore: n,
-      levelAgainOn: null,
-    });
+    // a hold from a lesson carried from an earlier checkpoint changes nothing: offer it only when it helps
+    if (tried.shortAfter < n) {
+      const slackAt = (s: PlanSnapshot) =>
+        parity({ snapshot: s, inputs, timetable, unitOf: () => "" })
+          .find((r) => r.groupIds.includes(groupId))
+          ?.checkpoints.find((c) => c.checkpoint.id === cp.id)?.slack ?? {};
+      const before = slackAt(fresh);
+      const after = slackAt(tried.proposal.candidate);
+      const gains = openOthers.map((h) => ({
+        h,
+        gain: Math.max(0, (after[h] ?? 0) - (before[h] ?? 0)),
+      }));
+      const same = gains.every((x) => x.gain === gains[0]?.gain);
+      const gained = gains.every((x) => x.gain === 0)
+        ? `${listed(openOthers)} ${openOthers.length === 1 ? "gains" : "gain"} no spare lesson.`
+        : same
+          ? `${listed(openOthers)} ${openOthers.length === 1 ? "gains" : "each gain"} ${plural(gains[0]?.gain ?? 0, "spare lesson")} before it.`
+          : `${listed(gains.map((x) => `${x.h} gains ${plural(x.gain, "spare lesson")}`))} before it.`;
+      options.push({
+        kind: "hold-others",
+        title: "Keep all groups together: teach it after the assessment",
+        detail: `Every group teaches ${name(firstShort)}${n > 1 ? " and what follows it" : ""} after ${cp.label}. ${gained}`,
+        ...tried,
+        shortBefore: n,
+        levelAgainOn: null,
+      });
+    }
   }
 
   // use-buffer: buffer lessons between this checkpoint and the next take it
@@ -471,33 +480,50 @@ export function catchUpOptions(args: {
     const absorbed = fresh.absorbed.filter(
       (a) => a.groupId === groupId && a.checkpointId === next.id,
     );
-    const buffers = [
-      ...inNext.map((p) => p.lessonId),
-      ...absorbed.map((a) => a.lessonId),
+    // planned ones in slot order with their date, then the ones already absorbed (no slot)
+    const buffers: { lessonId: LessonId; date: IsoDate | null }[] = [
+      ...inNext
+        .sort((a, b) => bySlot(a.slotKey, b.slotKey))
+        .map((p) => ({ lessonId: p.lessonId, date: slotDate(p.slotKey) })),
+      ...absorbed.map((a) => ({ lessonId: a.lessonId, date: null })),
     ];
     if (buffers.length > 0) {
+      const takes = Math.min(buffers.length, n);
+      const used = buffers.slice(0, takes);
       const titles = [
         ...new Set(
-          buffers.map((id) => {
-            const parsed = parseLessonId(id);
+          used.map(({ lessonId }) => {
+            const parsed = parseLessonId(lessonId);
             return parsed.kind === "lesson" || parsed.kind === "extra"
               ? (byId.get(parsed.itemId)?.title ?? parsed.itemId)
-              : id;
+              : lessonId;
           }),
         ),
       ];
-      const takes = Math.min(buffers.length, n);
-      const by = dateFor(next, groupId, fresh);
-      const what =
+      // the date the last buffer lesson it uses is taught; an absorbed one has
+      // no slot, so the next checkpoint's date stands in for it
+      const lastDate = used.at(-1)?.date ?? null;
+      const by = lastDate ?? dateFor(next, groupId, fresh);
+      const when =
+        lastDate === null
+          ? `before ${next.label}`
+          : `${takes === 1 ? "on" : "up to"} ${dayInWords(lastDate)}`;
+      const subject = `The ${listed(titles)} ${takes === 1 ? "lesson" : "lessons"} ${when}`;
+      const verb = takes === 1 ? "absorbs" : "absorb";
+      const object =
         takes < n
-          ? `takes ${takes} of the ${n} lessons ${groupId} is short of`
+          ? `${takes} of the ${n} lessons ${groupId} is short of`
           : n === 1
-            ? `takes the lesson ${groupId} is short of`
-            : `takes the ${n} lessons ${groupId} is short of`;
+            ? "it"
+            : `the ${n} lessons ${groupId} is short of`;
+      const level =
+        takes < n
+          ? "."
+          : `; ${groupId} is level again by ${lastDate === null ? dayInWords(by) : "then"}.`;
       options.push({
         kind: "use-buffer",
-        title: "Use the buffer lesson",
-        detail: `${listed(titles)}, before ${next.label}, ${what}${takes < n ? "." : `: ${groupId} is level again by ${dayInWords(by)}.`}`,
+        title: takes === 1 ? "Use the buffer lesson" : "Use the buffer lessons",
+        detail: `${subject} ${verb} ${object}${level}`,
         change: null,
         proposal: null,
         shortBefore: n,

@@ -232,9 +232,14 @@ describe("use-buffer", () => {
     const o = pick(optionsFor(a.head, a.inputs), "use-buffer");
     expect(o.title).toBe("Use the buffer lesson");
     expect([o.change, o.proposal]).toEqual([null, null]);
-    expect(o.detail).toContain("Catch-up buffer");
-    expect(o.detail).toContain("22 December 2026");
-    expect(o.levelAgainOn).toBe("2026-12-22");
+    // 13 3's buffer lesson is planned on 1 December: that is the date, not the block's end
+    expect(
+      placementOf(freshOnHead(a.inputs, a.head), "13 3", "b1#1")?.slotKey,
+    ).toBe("13 3|2026-12-01|5");
+    expect(o.detail).toBe(
+      "The Catch-up buffer lesson on 1 December 2026 absorbs it; 13 3 is level again by then.",
+    );
+    expect(o.levelAgainOn).toBe("2026-12-01");
     expect(optionsFor(a.head, a.inputs).map((x) => x.kind)).toEqual([
       "condense",
       "homework",
@@ -250,6 +255,60 @@ describe("use-buffer", () => {
     expect(
       optionsFor(b.head, b.inputs).some((x) => x.kind === "use-buffer"),
     ).toBe(false);
+  });
+});
+
+describe("options are offered only when they help", () => {
+  test("condense merges only consecutive lessons: never two around one she pinned", () => {
+    const { head, inputs } = one();
+    // c2#2 pinned where the plan has it: due runs c1#1..c1#4, c2#1, c2#3
+    const pinned: PlanInputs = {
+      ...inputs,
+      pins: [
+        {
+          id: "p:mine",
+          groupId: "13 3",
+          lessonId: "c2#2",
+          kind: "slot",
+          slotKey: "13 3|2026-11-24|5",
+        },
+      ],
+    };
+    const o = pick(optionsFor(head, pinned), "condense");
+    expect(o.change).toMatchObject({
+      merges: [{ groupId: "13 3", first: "c1#3", second: "c1#4" }],
+    });
+    expect(o.shortAfter).toBe(0);
+  });
+
+  test("hold-others is not offered when the hold cannot close the gap (the lesson is carried from an earlier checkpoint)", () => {
+    // a2 straight after a1: 13 3 has no lesson between them, so c2#3,
+    // short at a1, is carried and still short at a2. A hold at a2 from a
+    // carried lesson changes nothing.
+    const world = shortWorld();
+    const a1 = world.items.find((i) => i.id === "a1") as SowItem;
+    world.items = [
+      ...world.items,
+      {
+        ...a1,
+        id: "a2",
+        order: 3.5,
+        title: "a2",
+        assessment: a1.assessment
+          ? { ...a1.assessment, date: "2026-11-26" }
+          : null,
+      },
+    ];
+    const { head, inputs } = setUp(world, ["13 3|2026-11-17|5"]);
+    expect(freshOnHead(inputs, head).overflow).toContainEqual({
+      checkpointId: "cp:a2",
+      groupId: "13 3",
+      lessonIds: ["c2#3"],
+    });
+    const list = optionsFor(head, inputs, "13 3", "cp:a2");
+    expect(list.some((o) => o.kind === "hold-others")).toBe(false);
+    for (const o of list)
+      if (o.change !== null) expect(o.shortAfter).toBeLessThan(o.shortBefore);
   });
 });
 
