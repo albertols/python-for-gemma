@@ -15,6 +15,7 @@ export const SEED_STATES = [
   "m2b-reports",
   "m2c-extra-time",
   "m2c-list-locked",
+  "m3-short",
 ] as const;
 export type SeedState = (typeof SEED_STATES)[number];
 
@@ -22,6 +23,8 @@ const COURSE = "ial-business-u4";
 /** The first plan is made as if on this day, so that by 20 Nov three weeks wait in the check-in. */
 const PLANNED_ON = "2026-10-26";
 const GROUPS = ["13 1", "13 3", "13 5"];
+/** "m3-short" re-plans as on the browser tests' today. */
+const SHORT_ON = "2026-11-20";
 
 /**
  * Fills the synthetic M2 data for the IAL course, through the same use cases
@@ -36,6 +39,10 @@ const GROUPS = ["13 1", "13 3", "13 5"];
  *   (Markets and Prices) and locks it as it came.
  * - "m2b-reports": the same. The caller (`resetToSeed`) then imports the calendar with her Year 13
  *   reports, so the head was accepted before they existed and holds no drafts (the first proposal brings them).
+ * - "m3-short": "m2-planned", then ch3 (Markets) has 8 lessons instead of 4 and a second plan is
+ *   accepted as computed on 20 Nov 2026. Before the ch3 assessment only 13 1 keeps a spare lesson,
+ *   so one lost 13 3 lesson there (3 Dec, period 3) leaves 13 3 one short (ch3#8); one lost on
+ *   26 Nov, period 3 (before the ch2 test, where 13 3 has a spare lesson) leaves nobody short.
  * The database must hold the seed (firstRun) and the synthetic calendar already.
  */
 export async function seedM2(
@@ -100,5 +107,31 @@ export async function seedM2(
     PLANNED_ON,
     { baseRevisionId: null, candidateKey: proposal.candidateKey },
     { id: "r:seed-first-plan", createdAt: now().toISOString() },
+  );
+  if (state === "m3-short") longerMarkets(repos, packs, now);
+}
+
+/** "m3-short": ch3 gets 8 lessons, and the plan that gives is accepted on top of the first. */
+function longerMarkets(repos: Repos, packs: PackStore, now: () => Date): void {
+  saveScheme(
+    repos,
+    packs,
+    COURSE,
+    repos.scheme
+      .items(COURSE)
+      .map((i) => (i.id === "ch3" ? { ...i, lessons: 8 } : i)),
+    repos.scheme.overrides(COURSE),
+  );
+  const proposal = proposePlan(repos, packs, COURSE, SHORT_ON);
+  acceptPlan(
+    repos,
+    packs,
+    COURSE,
+    SHORT_ON,
+    {
+      baseRevisionId: repos.plans.head(COURSE)?.id ?? null,
+      candidateKey: proposal.candidateKey,
+    },
+    { id: "r:seed-short-plan", createdAt: now().toISOString() },
   );
 }

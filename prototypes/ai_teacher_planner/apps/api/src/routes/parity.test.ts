@@ -250,3 +250,88 @@ test("catch-up options are the teacher's: a head of department may not see them"
   const app = await planner("m2-planned", { role: "head-of-department" });
   expect((await get(app, optionsUrl("13 3", "cp:a-ch3"))).status).toBe(403);
 });
+
+// ---- Task 3.9: the "m3-short" seed state, where one lost 13 3 lesson leaves it short ----
+
+/** 13 3's lesson on one day, period 3, cancelled for a closure: previewed, then recorded and applied. */
+async function closeAndApply(app: App, date: string) {
+  const change = {
+    kind: "add-disruption",
+    input: {
+      scope: "groups",
+      groupIds: ["13 3"],
+      from: date,
+      to: date,
+      periods: [3],
+      reason: "Closure",
+    },
+    coverChoices: [],
+  };
+  const preview = await send(app, "POST", "/api/changes/preview", change);
+  expect(preview.status).toBe(200);
+  const applied = await send(app, "POST", "/api/changes/apply", {
+    change,
+    mode: "apply",
+    accept: preview.body.proposals.map((p: Json) => ({
+      planId: p.planId,
+      baseRevisionId: p.baseRevisionId,
+      candidateKey: p.candidateKey,
+    })),
+  });
+  expect(applied.status).toBe(200);
+  expect(applied.body.accepted).toHaveLength(1);
+}
+const shortAt = (body: Json, checkpointId: string) =>
+  body.reports[0].checkpoints.find(
+    (c: Json) => c.checkpoint.id === checkpointId,
+  )?.lessonsShort;
+
+test("m3-short: ch3 has 8 lessons, a second plan was accepted on 20 November, and only 13 1 has a spare lesson before the ch3 assessment", async () => {
+  const app = await planner("m3-short");
+  const scheme = (await get(app, `/api/scheme/${COURSE}`)).body;
+  expect(scheme.items.find((i: Json) => i.id === "ch3").lessons).toBe(8);
+  const status = (await get(app, `/api/plans/${COURSE}`)).body;
+  expect(status.head.id).toBe("r:seed-short-plan");
+  expect(status.canUndo).toBe(true);
+  const res = await get(app, `/api/parity/${COURSE}`);
+  expect(res.body.upToDate).toBe(true);
+  expect(slackAt(res.body, "cp:a-ch3")).toEqual({
+    "13 1": 1,
+    "13 3": 0,
+    "13 5": 0,
+  });
+  for (const c of res.body.reports[0].checkpoints)
+    expect(Object.values(c.lessonsShort).flat()).toEqual([]);
+});
+
+test("m3-short: 13 3's lesson on 3 December, period 3, lost and applied, leaves 13 3 one short before the ch3 assessment, with options", async () => {
+  const app = await planner("m3-short");
+  await closeAndApply(app, "2026-12-03");
+  const res = await get(app, `/api/parity/${COURSE}`);
+  expect(res.body.upToDate).toBe(true);
+  expect(shortAt(res.body, "cp:a-ch3")).toEqual({
+    "13 1": [],
+    "13 3": ["ch3#8"],
+    "13 5": [],
+  });
+  expect(slackAt(res.body, "cp:a-ch3")["13 3"]).toBe(-1);
+  const options = await get(app, optionsUrl("13 3", "cp:a-ch3"));
+  expect(options.status).toBe(200);
+  expect(
+    options.body.options.filter((o: Json) => o.change !== null).length,
+  ).toBeGreaterThan(0);
+  expect(options.body.options[0]).toMatchObject({
+    kind: "condense",
+    title: "Condense two lessons into one",
+    shortBefore: 1,
+    shortAfter: 0,
+  });
+});
+
+test("m3-short: 13 3's lesson on 26 November, period 3, lost and applied, takes its spare lesson and nobody is short", async () => {
+  const app = await planner("m3-short");
+  await closeAndApply(app, "2026-11-26");
+  const res = await get(app, `/api/parity/${COURSE}`);
+  for (const c of res.body.reports[0].checkpoints)
+    expect(Object.values(c.lessonsShort).flat()).toEqual([]);
+});

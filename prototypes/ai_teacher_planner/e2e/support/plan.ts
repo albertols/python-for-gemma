@@ -20,7 +20,8 @@ export async function resetTo(
     | "m2-planned"
     | "m2b-reports"
     | "m2c-extra-time"
-    | "m2c-list-locked",
+    | "m2c-list-locked"
+    | "m3-short",
 ): Promise<void> {
   const res = await request.post("/api/test/reset", {
     headers: TEST,

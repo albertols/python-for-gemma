@@ -1,6 +1,8 @@
 import {
   type AssessmentRule,
+  type CatchUpOption,
   lastDaysBeforeBreaks,
+  type ParityReport,
   type PlanInputs,
   type Position,
   type Proposal,
@@ -1417,5 +1419,57 @@ export function useDraftExtraList(courseId: string) {
       void qc.invalidateQueries({ queryKey: ["ai"] });
       invalidateExtraTime(qc, courseId);
     },
+  });
+}
+
+// ---- M3: parity and catch-up options ----
+
+/** What the parity screen reads: GET /api/parity/{courseId}. */
+export interface ParityData {
+  /** The accepted plan it is counted on; null when there is no plan yet. */
+  revisionId: string | null;
+  /** False: it counts lessons she has not yet re-planned. */
+  upToDate: boolean;
+  /** One per set of groups that share a plan; empty with a plan when only one group follows it. */
+  reports: ParityReport[];
+}
+
+/** A catch-up option with its proposal and the key the apply sends back. */
+export type CatchUpOptionData = Omit<CatchUpOption, "proposal"> & {
+  proposal: PlanProposal | null;
+};
+
+/**
+ * Parity for one course's plan. Under "board", so every stored change
+ * (a cancellation, an applied option, a re-plan) counts it again.
+ */
+export function useParity(courseId: string) {
+  return useQuery({
+    queryKey: ["board", "parity", courseId],
+    queryFn: () =>
+      call<ParityData>(() =>
+        api.api.parity[":courseId"].$get({ param: { courseId } }),
+      ),
+  });
+}
+
+/** One group's catch-up options before one checkpoint; null while none is open. Stores nothing. */
+export function useCatchUpOptions(
+  courseId: string,
+  at: { groupId: string; checkpointId: string } | null,
+) {
+  return useQuery({
+    queryKey: ["board", "parity-options", courseId, at],
+    enabled: at !== null,
+    queryFn: () =>
+      call<{ revisionId: string | null; options: CatchUpOptionData[] }>(() =>
+        api.api.parity[":courseId"].options.$get({
+          param: { courseId },
+          query: {
+            groupId: at?.groupId ?? "",
+            checkpointId: at?.checkpointId ?? "",
+          },
+        }),
+      ),
   });
 }

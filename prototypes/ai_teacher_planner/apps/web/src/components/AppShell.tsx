@@ -14,6 +14,7 @@ const NAV = [
   { to: "/", label: "Today", end: true },
   { to: "/board", label: "Board", end: false },
   { to: "/scheme", label: "Scheme of work", end: false },
+  { to: "/parity", label: "Parity", end: false },
   { to: "/audit", label: "Slot audit", end: false },
   { to: "/setup", label: "Setup", end: true },
   { to: "/setup/courses", label: "Curriculum", end: false },
