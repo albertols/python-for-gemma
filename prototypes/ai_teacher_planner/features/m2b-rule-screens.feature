@@ -43,5 +43,6 @@ Feature: My assessment rule on screen
     When I accept the proposal
     Then the board on 5 March 2027 shows 13 1's "Assessment for Report 4" with "Assessment (from your rule)"
     When I open "Why is this here?" on it
-    Then I see "7 days before Report 4 (12 Mar)"
+    Then the open panel on it says "7 days before Report 4 (12 Mar)"
     And the page has no serious accessibility violations
+    And the page has no serious accessibility violations in the light theme

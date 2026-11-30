@@ -1,3 +1,4 @@
+import { reportNameOf, shortReportName } from "@planner/domain";
 import { ApiError } from "../api/client.ts";
 import { useMakeItMine, useSetSkip } from "../api/queries.ts";
 import { MAKE_IT_MINE, NOT_THIS_TIME, WHY_HERE } from "../lib/plan-words.ts";
@@ -13,6 +14,25 @@ function coversLine(titles: readonly string[]): string {
   if (titles.length === 1) return `Covers ${titles[0]}`;
   if (titles.length === 2) return `Covers ${titles[0]} and ${titles[1]}`;
   return `Covers ${titles[0]} to ${titles.at(-1)} (${titles.length} topics)`;
+}
+
+/** What a successful answer says: where to review it and how to take it back. */
+export function DraftAnswered({
+  kind,
+  reportName,
+}: {
+  kind: "mine" | "skip";
+  reportName: string;
+}) {
+  return (
+    <p role="status" className="mt-1">
+      {kind === "mine"
+        ? `${reportName} is now your own assessment.`
+        : `${reportName} is left out this time.`}{" "}
+      Press See what changes to review the plan. You can undo this on the scheme
+      of work.
+    </p>
+  );
 }
 
 /**
@@ -34,6 +54,7 @@ export function DraftWhy({
   const busy = mine.isPending || skip.isPending;
   const failure = mine.error ?? skip.error;
   const covers = coversLine(rule.covers);
+  const reportName = shortReportName(reportNameOf(rule.reportKey));
   return (
     <span className="mt-0.5 block">
       <Disclosure
@@ -46,13 +67,19 @@ export function DraftWhy({
         {rule.notice ? <p className="mt-1">{rule.notice}</p> : null}
         {covers ? <p className="mt-1">{covers}</p> : null}
         {rule.state === "planned" ? (
-          <div className="mt-2 flex flex-wrap gap-2">
+          <p className="mt-2 font-medium">
+            {`These answer ${reportName} for all your groups`}
+          </p>
+        ) : null}
+        {rule.state === "planned" ? (
+          <div className="mt-1 flex flex-wrap gap-2">
             <Button
               type="button"
               disabled={busy}
               onClick={() => mine.mutate(rule.reportKey)}
             >
               {MAKE_IT_MINE}
+              <span className="sr-only">{` for ${reportName}`}</span>
             </Button>
             <Button
               type="button"
@@ -62,8 +89,14 @@ export function DraftWhy({
               }
             >
               {NOT_THIS_TIME}
+              <span className="sr-only">{` for ${reportName}`}</span>
             </Button>
           </div>
+        ) : null}
+        {mine.isSuccess ? (
+          <DraftAnswered kind="mine" reportName={reportName} />
+        ) : skip.isSuccess ? (
+          <DraftAnswered kind="skip" reportName={reportName} />
         ) : null}
         {failure ? (
           <p role="alert" className="mt-1 text-danger">

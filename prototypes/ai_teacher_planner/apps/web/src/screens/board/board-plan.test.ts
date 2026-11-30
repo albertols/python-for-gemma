@@ -16,6 +16,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { AssessmentView, PlacementView } from "../../api/queries.ts";
+import { DraftAnswered } from "../../components/DraftWhy.tsx";
 import { LessonCard, spareWordsOf } from "../../components/LessonCard.tsx";
 import {
   DRAFT_LABEL,
@@ -728,4 +729,29 @@ test("a draft that is behind her offers no Make it mine or Not this time", () =>
   expect(open).toContain("7 days before Report 4 (12 Mar)");
   expect(open).not.toContain(MAKE_IT_MINE);
   expect(open).not.toContain(NOT_THIS_TIME);
+});
+
+test("the panel says its buttons answer the report for all groups, and each button names the report", () => {
+  const c = cardsFor([], [draftView()]).get("13 1|2027-03-05|6") as CardModel;
+  const open = draftMarkup(c, true);
+  expect(open).toContain("These answer Report 4 for all your groups");
+  expect(open).toContain(
+    `${MAKE_IT_MINE}<span class="sr-only"> for Report 4</span>`,
+  );
+  expect(open).toContain(
+    `${NOT_THIS_TIME}<span class="sr-only"> for Report 4</span>`,
+  );
+});
+
+test("after an answer a status line points to See what changes and to undoing on the scheme of work", () => {
+  for (const kind of ["mine", "skip"] as const) {
+    const out = renderToStaticMarkup(
+      createElement(DraftAnswered, { kind, reportName: "Report 4" }),
+    );
+    expect(out).toContain('role="status"');
+    expect(out).toContain("Report 4");
+    expect(out).toContain("See what changes");
+    expect(out).toContain("undo");
+    expect(out).toContain("scheme of work");
+  }
 });

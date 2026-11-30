@@ -254,3 +254,14 @@ When("I open {string} on it", async ({ page }, name: string) => {
     .getByRole("button", { name, exact: true })
     .click();
 });
+
+Then("the open panel on it says {string}", async ({ page }, text: string) => {
+  // the cell's hidden description already holds the reason, so look at the panel itself
+  const cell = cellOf(page, "2027-03-05", 6);
+  await expect(
+    cell.getByRole("button", { name: "Why is this here?", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  const panel = cell.getByRole("dialog", { name: "Why is this here?" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(text);
+});
