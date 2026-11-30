@@ -124,7 +124,7 @@ Recorded in spec appendix D as well. Say so if any is wrong.
 | Her IAL sheet's total | It lists 70 classes across chapters 22 to 37 and states 65, because chapter 22's five were taught in Year 12. The import keeps both numbers |
 | Speaker notes | Never sent to a model: that is where notes about students are written |
 | Assessment in an exam week | Judged by the date she gave it in the scheme, not by the slot it moved to |
-| Browser tests | Run with today fixed at 20 November 2026 and re-seed before every scenario. `POST /api/test/reset` takes an optional `{ state }`: `"m1b"` (default, what every M1 and M1b scenario expects), `"m2-draft-pack"`, `"m2-no-positions"`, `"m2-planned"` (Task 2.12) |
+| Browser tests | Run with today fixed at 20 November 2026 and re-seed before every scenario. `POST /api/test/reset` takes an optional `{ state }`: `"m1b"` (default, what every M1 and M1b scenario expects), `"m2-draft-pack"`, `"m2-no-positions"`, `"m2-planned"` (Task 2.12), `"m2b-reports"`, `"m2c-extra-time"`, `"m2c-list-locked"` (M2b, M2c), `"m3-short"` (M3 Task 3.9: `m2-planned` with ch3 at 8 lessons, so one cancelled 13 3 lesson leaves it short) |
 | Revision block | A group's last `revisionWeeks` Monday-to-Sunday weeks that hold a usable slot, counted back from the week of its last usable slot before the plan's first official exam (or its last usable slot when there is no exam). All usable slots in them are spare lessons. 0 turns it off (M2 pre-flight, 25 Nov 2026) |
 | Official exam | Each exam of the plan's groups is a checkpoint, and the latest is the plan's last. Block ends after it are dropped. Slots after a group's exam get no lesson and no spare lesson; the proposal says "N lessons after the official exam" |
 | Past spare lessons | A spare lesson dated before today is dropped from the new snapshot. It is not history and not in the check-in, unless she edited it (`FlexEdit`), when it stays as `assumed` |
@@ -214,7 +214,7 @@ Dependency direction: `domain` imports nothing. `importers`, `exporters`, `ai` a
 
 **Reuse, do not redefine.** Domain: `bySlotOrder`, `versionOn`, `teachingBlocks`, `disruptionHitsSlot`, `lessonsHitBy`, `disruptionsFromEvents`, `possibleDisruptions`, `possibleTextsFor`, `lastDaysBeforeBreaks`, `auditSlots(...).lastLesson` (open slots only; the sequencer's last usable slot includes cover, so it needs its own one-liner with another name). Importers: `sha256Hex`, `parseLooseDate(text, academicYear)`, `ImportFinding`, `FindingKind`. API: `ApiError`, `createRouter`, `guard`, `schemas.ts` (`isoDate`, `period`, `slot`), `testConfig`, `migratedDb`, `fakeGateway`, `syntheticGateway` (extend them in `apps/api/src/test-support.ts`, never copy). Web: `call()`, the `InferResponseType` pattern in `api/queries.ts`, `groupColour`, `GroupBadge`, `components/ui/states.tsx`, `lib/dates.ts`.
 
-**Migrations** are applied by sorted file name and the runner records the name. M1b reached `0007_todos.sql`. M2 uses `0008_ai.sql` (Task 2.9), `0009_scheme_plans.sql` (Task 2.12), `0010_ai_run_note.sql` (Task 2.14 fix) and `0011_lesson_notes.sql` (Task 2.17b). M2b uses `0012_assessment_rule.sql`. M2c uses `0013_extra_time.sql`; M3 takes `0014`. Later milestones take the next free number. A task that adds Drizzle tables also updates the mirror comment at the top of `db/schema.ts`.
+**Migrations** are applied by sorted file name and the runner records the name. M1b reached `0007_todos.sql`. M2 uses `0008_ai.sql` (Task 2.9), `0009_scheme_plans.sql` (Task 2.12), `0010_ai_run_note.sql` (Task 2.14 fix) and `0011_lesson_notes.sql` (Task 2.17b). M2b uses `0012_assessment_rule.sql`. M2c uses `0013_extra_time.sql`. M3 needs no migration (its cover choices, homework and holds already live in `plan_decisions`, absences in `disruptions`, AI suggestions in `ai_items`); a task that does need one takes `0014`. Later milestones take the next free number. A task that adds Drizzle tables also updates the mirror comment at the top of `db/schema.ts`.
 
 **Feature tags.** A scenario whose browser steps arrive in a later task is tagged `@engine @e2e @e2e-later`; the playwright config filters `@e2e and not @e2e-later`, so `pnpm e2e` stays green. The task that writes the browser steps removes `@e2e-later`.
 
@@ -318,7 +318,7 @@ export type Origin = "engine" | "ai" | "teacher" | "import";
 export type ReviewState = "suggested" | "accepted" | "edited" | "rejected";
 export interface Source { url: string; title: string | null; opened: boolean }
 export interface Provenance { origin: Origin; ai: { runId: string; provider: string; model: string; skillId: string; at: string; sources: Source[]; review: ReviewState } | null }
-// EventClassification.provenance becomes `Origin` (values unchanged, "teacher" in M1b, no migration). M3 Task 3.2 decides whether it widens to Provenance.
+// EventClassification.provenance is `Origin` (always "teacher": her confirmation). M3 keeps it; an AI suggestion is an `event-suggestion` row in ai_items with its own provenance.
 
 // M2b adds `assessment-rule.ts` and `drafts.ts` (her rule, report keys, which of her assessments count, and the drafts); `AssessmentSpec` gains `forReport?: ReportKey` and `PlanInputs` gains `drafting: DraftingInputs | null`. See the M2b plan.
 
@@ -360,6 +360,7 @@ export type Conflict =
   | { kind: "pin-frozen"; pinId: string; groupId: GroupId; lessonId: LessonId; slotKey: SlotKey }   // a slot pin would move a lesson in the freeze horizon; it stays. Message: "This lesson is in the next two teaching days, so it stays where it is."
   | { kind: "anchor-frozen"; groupId: GroupId; itemId: string; date: IsoDate; slotKey: SlotKey }   // a dated assessment in the freeze horizon was re-dated to another slot; it stays on `slotKey`. Message: "This assessment is in the next two teaching days, so it stays where it is."
   | { kind: "pin-slot-unavailable"; pinId: string; groupId: GroupId; lessonId: LessonId; slotKey: SlotKey }
+  | { kind: "swap-unavailable"; groupId: GroupId; lessonId: LessonId; slotKey: SlotKey }   // M3: the swap lesson is unknown, already taught or frozen; the cover slot falls back to keep
   | { kind: "not-after-missed"; pinId: string; groupId: GroupId; lessonId: LessonId; date: IsoDate; plannedDate: IsoDate | null }
   | { kind: "hl-prerequisite"; groupId: GroupId; lessonId: LessonId; prerequisiteItemId: string; finishesOn: IsoDate | null };   // from M4
 export interface PlanSnapshot { courseId: CourseId; today: IsoDate; placements: Placement[]; assessments: AssessmentPlacement[]; checkpoints: Checkpoint[]; overflow: Overflow[]; absorbed: { groupId: GroupId; lessonId: LessonId; checkpointId: string }[]; conflicts: Conflict[] }
@@ -374,14 +375,14 @@ export function sequence(inputs: PlanInputs): PlanSnapshot;
 export interface StreamAssessment { kind: "assessment"; id: string /* the item id */; itemId: string }   // an undated whole-slot assessment uses a slot in the stream
 export type StreamEntry = Lesson | StreamAssessment;
 export interface WindowPlan { checkpoint: Checkpoint; perGroup: Record<GroupId, { slots: SlotKey[]; required: LessonId[]; broughtForward: LessonId[]; spare: number; short: LessonId[]; absorbed: LessonId[] /* buffer lessons dropped to make room */ }> }
-export function planWindows(args: { groups: readonly Group[]; checkpoints: readonly Checkpoint[] /* sorted inside */; streams: Record<GroupId, readonly StreamEntry[]>; windowSlots: (groupId: GroupId, checkpoint: Checkpoint) => SlotKey[]; requiredBefore: (checkpoint: Checkpoint) => Set<string>; canonical: Lesson[]; itemOrder: readonly string[] /* the track's item ids in scheme order: items are ranked by their place in the scheme */ }): WindowPlan[];   // a short group is short alone: the run is computed from the groups that are not short (spec 10.6)
+export function planWindows(args: { groups: readonly Group[]; checkpoints: readonly Checkpoint[] /* sorted inside */; streams: Record<GroupId, readonly StreamEntry[]>; windowSlots: (groupId: GroupId, checkpoint: Checkpoint) => SlotKey[]; requiredBefore: (checkpoint: Checkpoint) => { items: Set<string>; deferred: Set<LessonId> } /* M3: a lesson is due when its item is due and it is not deferred by a PaceHold; nothing from the first deferred lesson on is brought forward into that window */; canonical: Lesson[]; itemOrder: readonly string[] /* the track's item ids in scheme order: items are ranked by their place in the scheme */ }): WindowPlan[];   // a short group is short alone: the run is computed from the groups that are not short (spec 10.6)
 export function finalContentIndex(checkpoints: readonly Checkpoint[]): number;   // revision, else the first exam, else the last checkpoint: everything left is due there, later windows are spare only
 export function byCheckpointOrder(a: Checkpoint, b: Checkpoint): number;          // date, then kind (assessment, block-end, revision, exam), then id
 
 // revisions.ts
-export interface PlanDiffEntry { groupId: GroupId; lessonId: LessonId; change: "moved" | "added" | "removed" | "state" | "correction"; from: SlotKey | null; to: SlotKey | null; fromState: PlacementState | null; toState: PlacementState | null; hitByDisruption: boolean; slotGone: boolean /* Task 2.17 fix: the old slot is not in `slots` at all; implies hitByDisruption */ }
+export interface PlanDiffEntry { groupId: GroupId; lessonId: LessonId; change: "moved" | "added" | "removed" | "state" | "correction" | "covers"; from: SlotKey | null; to: SlotKey | null; fromState: PlacementState | null; toState: PlacementState | null; hitByDisruption: boolean; slotGone: boolean /* Task 2.17 fix: the old slot is not in `slots` at all; implies hitByDisruption */; draft?: { title: string; reason: string; replacedBy: string | null; covers?: { before: string[]; after: string[] } } /* M2b */; extra?: { n: number; of: number; reason: string } /* M2c */ }
 export interface PlanDiff { entries: PlanDiffEntry[]; changedByGroup: Record<GroupId, number> }
-export interface PlanMetrics { perGroup: Record<GroupId, { placed: number; spare: number; overflow: number; lastContentDate: IsoDate | null; officialExam: { code: string; date: IsoDate } | null }> }
+export interface PlanMetrics { perGroup: Record<GroupId, { placed: number; extra: number /* M2c */; spare: number; revision: number; overflow: number; lastContentDate: IsoDate | null; officialExam: { code: string; date: IsoDate } | null }> }
 export function sameExceptHistoryStates(a: PlanSnapshot, b: PlanSnapshot): boolean;   // via snapshotKey of a copy with history states normalised, except `skipped` (a skip is a change); Task 2.12's upToDate uses it
 export function isUpToDate(args: { head: PlanSnapshot; fresh: PlanSnapshot /* sequence of today's inputs on top of head */; slots: readonly Slot[]; flexEdits: readonly FlexEdit[] }): boolean;   // Task 2.12: sameExceptHistoryStates(fresh, the head as of fresh.today: past planned lessons assumed, past spare lessons, assessments and checkpoints gone), and every head lesson or assessment from today still on a usable slot
 export interface Proposal { planId: string; baseRevisionId: string | null; label: string; candidate: PlanSnapshot; diff: PlanDiff; before: PlanMetrics | null; after: PlanMetrics; conflicts: Conflict[] }
@@ -417,7 +418,7 @@ export function loadPlanInputs(repos: Repos, packs: PackStore, courseId: CourseI
 ### AI port (M2, `packages/ai/src/port.ts`)
 
 ```ts
-export type SkillId = "planner-import-timetable" | "planner-build-curriculum-pack" | "planner-classify-calendar-events" | "planner-suggest-lesson-counts" | "planner-hl-prerequisites" | "content-refresh-resource" | "content-cover-lesson" | "content-independent-task";
+export type SkillId = "planner-import-timetable" | "planner-build-curriculum-pack" | "planner-classify-calendar-events" | "planner-suggest-lesson-counts" | "planner-rank-extra-time" | "planner-hl-prerequisites" | "content-refresh-resource" | "content-cover-lesson" | "content-independent-task";
 export interface AiTask<T> { skillId: SkillId; input: unknown; text: string | null; attachments: { path: string; mediaType: string }[]; schema: z.ZodType<T>; tools: ("WebSearch" | "WebFetch")[] }
 export interface AiMeta { provider: string; model: string; skillId: SkillId; startedAt: string; durationMs: number; sources: Source[] }
 export interface AiResult<T> { data: T; meta: AiMeta }
@@ -430,7 +431,7 @@ export class AiError extends Error { reason: "unavailable" | "signed-out" | "tim
 // apps/api (Task 2.9): jobs and item handlers take a context, not AppDeps
 export interface JobContext { repos: Repos; ai: AiProvider | null; now: () => Date; config: Config }
 export interface AiItem { id: string; runId: string; kind: string; target: string; courseId: CourseId | null; data: unknown; review: ReviewState; reviewedAt: string | null; sources: Source[] }
-export interface ItemHandler { kind: string; resource: Resource; toItems(output: unknown, input: unknown): { target: string; courseId: CourseId | null; data: unknown }[]; apply(item: AiItem, ctx: JobContext): Promise<void> }
+export interface ItemHandler { kind: string; resource: Resource; toItems(output: unknown, input: unknown): { target: string; courseId: CourseId | null; data: unknown }[]; apply(item: AiItem, ctx: JobContext, original: AiItem): Promise<void> }
 export function startJob(ctx: JobContext, request: { skillId: SkillId; input: unknown; text: string | null; attachments: string[] }): AiRun;
 // `AiItem.courseId` lets Task 2.19 leave out only the pending items of the course being exported.
 // Task 2.14: a `lesson-count` item's data is `{ itemId, title, from, to, reason, tricky }` (`to` is the suggested count, 1 to 99; `from` is her number when asked, and accepting refuses with 409 if the scheme's count is no longer `from`).
