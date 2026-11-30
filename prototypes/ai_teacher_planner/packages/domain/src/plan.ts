@@ -241,6 +241,24 @@ export type Conflict =
       slotKey: SlotKey;
     }
   | {
+      /**
+       * M3: her homework names a lesson that is not in the group's scheme
+       * (`unknown`), or one in today or the next teaching day (`frozen`), which
+       * stays where it is. Homework on a lesson already behind her is moot and
+       * not reported.
+       */
+      kind: "homework-unavailable";
+      groupId: GroupId;
+      lessonId: LessonId;
+      reason: "unknown" | "frozen";
+    }
+  | {
+      /** M3: her pace hold starts from a lesson no group of the course has: nothing is held back. */
+      kind: "hold-lesson-unknown";
+      holdId: string;
+      lessonId: LessonId;
+    }
+  | {
       kind: "not-after-missed";
       pinId: string;
       groupId: GroupId;

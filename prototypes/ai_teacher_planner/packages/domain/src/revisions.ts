@@ -742,6 +742,11 @@ function headAsOf(
       case "anchor-frozen":
       case "swap-unavailable":
         return past(c.slotKey);
+      case "homework-unavailable":
+        // a frozen lesson is soon behind her, and then homework on it is moot
+        return (
+          c.reason === "frozen" && done.has(`${c.groupId}\u0000${c.lessonId}`)
+        );
       default:
         return false;
     }

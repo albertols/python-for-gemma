@@ -19,7 +19,7 @@ import type {
   PlanInputs,
   PlanSnapshot,
 } from "./plan.ts";
-import { propose } from "./revisions.ts";
+import { isUpToDate, propose } from "./revisions.ts";
 import { sequence } from "./sequence.ts";
 import type { Disruption } from "./slots.ts";
 
@@ -248,6 +248,80 @@ describe("homework and holds", () => {
         ],
       }),
     ).toEqual(sequence(w));
+  });
+
+  test("homework on a lesson frozen in the next two teaching days is reported, and the lesson stays", () => {
+    // today 16 Nov: c2#1 is frozen on 17 Nov P5
+    const s = sequence({
+      ...paceWorld(),
+      today: "2026-11-16",
+      previous: first,
+      homework: [{ groupId: "13 3", lessonId: "c2#1" }],
+    });
+    expect(placementOf(s, "13 3", "c2#1")).toMatchObject({
+      slotKey: "13 3|2026-11-17|5",
+      state: "planned",
+    });
+    expect(s.conflicts).toContainEqual({
+      kind: "homework-unavailable",
+      groupId: "13 3",
+      lessonId: "c2#1",
+      reason: "frozen",
+    });
+  });
+
+  test("homework on a lesson not in the scheme is reported; on a lesson already behind her it is moot", () => {
+    const w = paceWorld();
+    w.positions = w.positions.map((p) =>
+      p.groupId === "13 3" ? { ...p, nextLessonId: "c1#2" } : p,
+    );
+    const s = sequence({
+      ...w,
+      homework: [
+        { groupId: "13 3", lessonId: "zz#9" },
+        { groupId: "13 3", lessonId: "c1#1" },
+      ],
+    });
+    expect(s.conflicts).toEqual([
+      {
+        kind: "homework-unavailable",
+        groupId: "13 3",
+        lessonId: "zz#9",
+        reason: "unknown",
+      },
+    ]);
+    expect(placementOf(s, "13 3", "c1#1")?.state).toBe("declared");
+    expect({ ...s, conflicts: [] }).toEqual(sequence(w));
+  });
+
+  test("a hold from a lesson no group has is reported once, and holds nothing back", () => {
+    const w = short();
+    const s = sequence({
+      ...w,
+      holds: [
+        { id: "h1", checkpointId: "cp:a1", firstDeferredLessonId: "zz#1" },
+      ],
+    });
+    expect(s.conflicts).toEqual([
+      { kind: "hold-lesson-unknown", holdId: "h1", lessonId: "zz#1" },
+    ]);
+    expect({ ...s, conflicts: [] }).toEqual(sequence(w));
+  });
+
+  test("once the frozen lesson is behind her, the homework conflict is moot and the plan stays up to date", () => {
+    const homework = [{ groupId: "13 3", lessonId: "c2#1" }];
+    const head = sequence({
+      ...paceWorld(),
+      today: "2026-11-16",
+      previous: first,
+      homework,
+    });
+    const later = { ...paceWorld(), today: "2026-11-18", homework };
+    const fresh = sequence({ ...later, previous: head });
+    expect(fresh.conflicts).toEqual([]);
+    expect(isUpToDate({ head, fresh, slots: later.slots, flexEdits: [] })).toBe(
+      true,
+    );
   });
 });
 

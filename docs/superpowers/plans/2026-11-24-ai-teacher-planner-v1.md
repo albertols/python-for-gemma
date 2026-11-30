@@ -361,6 +361,8 @@ export type Conflict =
   | { kind: "anchor-frozen"; groupId: GroupId; itemId: string; date: IsoDate; slotKey: SlotKey }   // a dated assessment in the freeze horizon was re-dated to another slot; it stays on `slotKey`. Message: "This assessment is in the next two teaching days, so it stays where it is."
   | { kind: "pin-slot-unavailable"; pinId: string; groupId: GroupId; lessonId: LessonId; slotKey: SlotKey }
   | { kind: "swap-unavailable"; groupId: GroupId; lessonId: LessonId; slotKey: SlotKey }   // M3: the swap lesson is unknown, already taught or frozen; the cover slot falls back to keep
+  | { kind: "homework-unavailable"; groupId: GroupId; lessonId: LessonId; reason: "unknown" | "frozen" }   // M3: homework on a lesson not in the scheme, or in today or the next teaching day (it stays where it is); on a lesson already behind her it is moot and not reported
+  | { kind: "hold-lesson-unknown"; holdId: string; lessonId: LessonId }   // M3: a pace hold from a lesson no group has; nothing is held back. It names no group
   | { kind: "not-after-missed"; pinId: string; groupId: GroupId; lessonId: LessonId; date: IsoDate; plannedDate: IsoDate | null }
   | { kind: "hl-prerequisite"; groupId: GroupId; lessonId: LessonId; prerequisiteItemId: string; finishesOn: IsoDate | null };   // from M4
 export interface PlanSnapshot { courseId: CourseId; today: IsoDate; placements: Placement[]; assessments: AssessmentPlacement[]; checkpoints: Checkpoint[]; overflow: Overflow[]; absorbed: { groupId: GroupId; lessonId: LessonId; checkpointId: string }[]; conflicts: Conflict[] }

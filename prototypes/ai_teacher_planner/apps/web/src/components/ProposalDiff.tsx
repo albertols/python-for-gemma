@@ -168,6 +168,12 @@ export function conflictSentence(c: Conflict, names: LessonNames): string {
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} is pinned to ${whenOf(c.slotKey)}, which has no lesson now.`;
     case "swap-unavailable":
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} cannot be taught in the cover lesson on ${whenOf(c.slotKey)}, because it is already taught, in the next two teaching days or not in the scheme. The lesson planned there stays, with cover.`;
+    case "homework-unavailable":
+      return c.reason === "frozen"
+        ? `${c.groupId}, ${names.lesson(c.groupId, c.lessonId)}: This lesson is in today or the next teaching day, so it stays where it is and is not set as homework.`
+        : `${c.groupId}: homework names ${unknownLesson(c.groupId, c.lessonId, names)}, so nothing is set as homework.`;
+    case "hold-lesson-unknown":
+      return `A hold names "${c.lessonId}", which is not in the scheme, so no lesson is held back.`;
     case "not-after-missed":
       return `${c.groupId}: ${names.lesson(c.groupId, c.lessonId)} should be taught by ${longDate(c.date)} but ${c.plannedDate ? `is planned for ${longDate(c.plannedDate)}` : "does not fit in the plan"}.`;
     case "hl-prerequisite":

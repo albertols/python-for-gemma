@@ -209,7 +209,7 @@ describe("sequence properties with cover choices, homework and holds", () => {
       run,
     ));
 
-  test("a lesson set as homework that is still to teach takes no slot and is delivered", () =>
+  test("a lesson set as homework that is still to teach takes no slot and is delivered; a frozen one is reported", () =>
     fc.assert(
       fc.property(scenario, (s) => {
         const { w, snap } = plan(s);
@@ -232,6 +232,15 @@ describe("sequence properties with cover choices, homework and holds", () => {
               (p) => p.slotKey !== null && slotDate(p.slotKey) <= horizon,
             );
           expect(behind || frozen).toBe(true);
+          // a frozen one is reported; one behind her is moot
+          const reported = snap.conflicts.some(
+            (c) =>
+              c.kind === "homework-unavailable" &&
+              c.groupId === h.groupId &&
+              c.lessonId === h.lessonId &&
+              c.reason === "frozen",
+          );
+          expect(reported).toBe(!behind);
         }
       }),
       run,

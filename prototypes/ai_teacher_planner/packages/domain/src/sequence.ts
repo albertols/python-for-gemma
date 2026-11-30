@@ -304,13 +304,26 @@ function prepareGroup(
   const frozenLessons = new Set(carried.frozen.map((f) => f.lessonId));
 
   // Her homework (M3): a lesson still to teach is set as homework and takes no
-  // slot. It counts as delivered. A lesson frozen in the horizon stays where it is.
+  // slot. It counts as delivered. A lesson frozen in the horizon stays where it
+  // is, and one not in the scheme is reported; one already behind her is moot.
   const homework = [
     ...new Set(
       inputs.homework.filter((h) => h.groupId === g.id).map((h) => h.lessonId),
     ),
   ].sort(cmp);
   for (const lessonId of homework) {
+    const reason = !known.has(lessonId)
+      ? "unknown"
+      : undeclared.has(lessonId) && frozenLessons.has(lessonId)
+        ? "frozen"
+        : null;
+    if (reason !== null)
+      out.conflicts.push({
+        kind: "homework-unavailable",
+        groupId: g.id,
+        lessonId,
+        reason,
+      });
     if (!undeclared.has(lessonId) || frozenLessons.has(lessonId)) continue;
     undeclared.delete(lessonId);
     out.placements.push({
@@ -1053,11 +1066,12 @@ interface Drafting {
 }
 
 const conflictKey = (c: Conflict): string[] => [
-  c.groupId,
+  "groupId" in c ? c.groupId : "",
   c.kind,
   "itemId" in c ? c.itemId : "",
   "lessonId" in c ? c.lessonId : "",
   "pinId" in c ? c.pinId : "",
+  "holdId" in c ? c.holdId : "",
 ];
 const byKeys = (a: string[], b: string[]) => {
   for (let i = 0; i < a.length; i++) {
@@ -1138,6 +1152,25 @@ function sequencePass(
   }
 
   const plans = results.map((r) => ("group" in r ? r.out : r));
+  // A pace hold from a lesson no group has holds nothing back: reported once (M3).
+  const anyLesson = new Set(
+    [
+      ...groups.flatMap((g) =>
+        expandLessons(inputs.items, inputs.overrides, g.id, g.track, extras),
+      ),
+      ...(["core", "hl"] as const).flatMap((t) =>
+        expandLessons(inputs.items, [], "", t, extras),
+      ),
+    ].map((l) => l.id),
+  );
+  const holdConflicts: Conflict[] = [...inputs.holds]
+    .sort(byId)
+    .filter((h) => !anyLesson.has(h.firstDeferredLessonId))
+    .map((h) => ({
+      kind: "hold-lesson-unknown",
+      holdId: h.id,
+      lessonId: h.firstDeferredLessonId,
+    }));
   const cpIndex = new Map(checkpoints.map((c, i) => [c.id, i]));
   const atCheckpoint = (o: Overflow) =>
     o.checkpointId === null
@@ -1167,9 +1200,9 @@ function sequencePass(
     absorbed: plans
       .flatMap((p) => p.absorbed)
       .sort((a, b) => cmp(a.groupId, b.groupId) || cmp(a.lessonId, b.lessonId)),
-    conflicts: plans
-      .flatMap((p) => p.conflicts)
-      .sort((a, b) => byKeys(conflictKey(a), conflictKey(b))),
+    conflicts: [...plans.flatMap((p) => p.conflicts), ...holdConflicts].sort(
+      (a, b) => byKeys(conflictKey(a), conflictKey(b)),
+    ),
     // set by the spread (`spreadExtras`), after the passes
     spread: null,
   };

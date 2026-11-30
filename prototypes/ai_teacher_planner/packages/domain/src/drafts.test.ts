@@ -531,9 +531,9 @@ describe("her linked item", () => {
       ),
     );
     expect(statusOf(unknown, R6)).toBe("date-unknown");
-    expect(unknown.conflicts.map((c) => [c.kind, c.groupId])).toEqual(
-      G.map((g) => ["draft-no-lesson", g]),
-    );
+    expect(
+      unknown.conflicts.map((c) => [c.kind, "groupId" in c ? c.groupId : null]),
+    ).toEqual(G.map((g) => ["draft-no-lesson", g]));
   });
 });
 

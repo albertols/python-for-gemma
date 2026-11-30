@@ -132,6 +132,28 @@ test("every kind of conflict is one plain sentence naming the group and the less
     ],
     [
       {
+        kind: "homework-unavailable",
+        groupId: "13 1",
+        lessonId: "ch3#3",
+        reason: "frozen",
+      },
+      "13 1, Markets 3 of 4: This lesson is in today or the next teaching day, so it stays where it is and is not set as homework.",
+    ],
+    [
+      {
+        kind: "homework-unavailable",
+        groupId: "13 1",
+        lessonId: "zz#9",
+        reason: "unknown",
+      },
+      '13 1: homework names "zz#9", which is not in the scheme, so nothing is set as homework.',
+    ],
+    [
+      { kind: "hold-lesson-unknown", holdId: "h1", lessonId: "zz#1" },
+      'A hold names "zz#1", which is not in the scheme, so no lesson is held back.',
+    ],
+    [
+      {
         kind: "not-after-missed",
         pinId: "p1",
         groupId: "13 1",
