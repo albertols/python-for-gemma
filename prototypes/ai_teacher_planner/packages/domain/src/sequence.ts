@@ -257,6 +257,21 @@ function prepareGroup(
     const slot = f.slotKey === null ? undefined : usableByKey.get(f.slotKey);
     return slot ? { ...f, viaCover: slot.status === "cover" } : f;
   };
+  // Her assessments behind her are history and stay in every plan, unless she
+  // has since dated the item today or later (it is planned again there).
+  const redated = new Set(
+    inputs.items
+      .filter(
+        (i) =>
+          i.assessment?.status === "planned" &&
+          i.assessment.date != null &&
+          i.assessment.date >= today,
+      )
+      .map((i) => i.id),
+  );
+  const behind = carried.pastAssessments.filter((a) => !redated.has(a.itemId));
+  out.assessments.push(...behind);
+  const behindIds = new Set(behind.map((a) => a.itemId));
   if (declared === null) {
     // Nothing new is planned, but nothing is lost either: her history, the
     // declared lessons and everything frozen stay as in the previous plan
@@ -422,7 +437,7 @@ function prepareGroup(
       i.assessment &&
       i.assessment.date === null &&
       // behind her, like a lesson only planned there: it leaves the stream
-      !carried.pastAssessmentIds.has(i.id)
+      !behindIds.has(i.id)
     )
       markers.set(i.id, i.assessment.slotUse);
   const anchorOf = new Map<string, Slot>();
@@ -1523,7 +1538,6 @@ export function explainDrafts(given: PlanInputs): {
     inputs,
     firstPass,
     plan,
-    behind: carried.behind,
     drafts: [
       ...carried.history,
       ...result.anchors.flatMap((a) => (a.draft ? [a.draft] : [])),

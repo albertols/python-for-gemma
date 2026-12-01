@@ -12,6 +12,7 @@ import {
   snapshotKey,
   undo,
 } from "./revisions.ts";
+import type { SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
 
 const base = paceWorld();
@@ -26,6 +27,10 @@ const isDeepStrictEqual = (a: unknown, b: unknown): boolean => {
   }
 };
 const run = { numRuns: 25 };
+/** ruleWorld's Report 4 (due 12 Mar 2027), for a quiz linked to it. */
+const REPORT_4 = Object.keys(ruleWorld().drafting?.rule.choices ?? {}).find(
+  (k) => k.endsWith("Report 4: Long"),
+) as NonNullable<NonNullable<SowItem["assessment"]>["forReport"]>;
 const cancelled = (keys: string[], today: string): PlanInputs => ({
   ...base,
   today,
@@ -161,7 +166,10 @@ describe("revision properties", () => {
    * item (c5) so content runs into the spring reports, an undated assessment
    * after one item, some slots cancelled before the plan is made, other
    * revision weeks, an official exam (paceWorld; ruleWorld has its own), the
-   * plan accepted on one of a few days, and some later days.
+   * plan accepted on one of a few days, and some later days. In ruleWorld the
+   * quiz may be linked to Report 4 (`link`). `change` re-accepts the plan on
+   * one of the later days (`at`), after a real change or none: a slot of ours
+   * cancelled ahead, or one more lesson of an item.
    */
   const timeCases = fc.record({
     base: fc.constantFrom("pace" as const, "ib" as const, "rule" as const),
@@ -174,6 +182,18 @@ describe("revision properties", () => {
       fc.record({
         after: fc.nat(5),
         slotUse: fc.constantFrom("whole" as const, "in-lesson" as const),
+        link: fc.boolean(),
+      }),
+    ),
+    change: fc.option(
+      fc.record({
+        at: fc.nat(10_000),
+        kind: fc.constantFrom(
+          "none" as const,
+          "cancel" as const,
+          "count" as const,
+        ),
+        pick: fc.nat(10_000),
       }),
     ),
     cut: fc.array(fc.nat(10_000), { maxLength: 8 }),
@@ -230,6 +250,7 @@ describe("revision properties", () => {
           slotUse: c.quiz.slotUse,
           status: "planned",
           covers: [after.id],
+          ...(c.quiz.link && c.base === "rule" ? { forReport: REPORT_4 } : {}),
         },
       });
     const ours = new Set(w.groups.map((g) => g.id));
@@ -271,24 +292,74 @@ describe("revision properties", () => {
     };
   }
 
-  test("nothing changed: the accepted plan is up to date on every later day", () =>
+  /** The world after a real change made on `today` (or none). */
+  function changed(
+    world: PlanInputs,
+    change: NonNullable<TimeCase["change"]>,
+    today: string,
+  ): PlanInputs {
+    const w = { ...world, today };
+    if (change.kind === "cancel") {
+      const ours = new Set(w.groups.map((g) => g.id));
+      const ahead = w.slots.filter(
+        (s) => ours.has(s.groupId) && s.date > today && s.status === "open",
+      );
+      const key = ahead[change.pick % Math.max(ahead.length, 1)]?.key;
+      return {
+        ...w,
+        slots: w.slots.map((s) =>
+          s.key === key ? { ...s, status: "cancelled" as const } : s,
+        ),
+      };
+    }
+    if (change.kind === "count") {
+      const teaching = w.items.filter((i) => i.kind !== "assessment");
+      const id = teaching[change.pick % teaching.length]?.id;
+      return {
+        ...w,
+        items: w.items.map((i) =>
+          i.id === id ? { ...i, lessons: i.lessons + 1 } : i,
+        ),
+      };
+    }
+    return w;
+  }
+
+  const upToDateOn = (world: PlanInputs, head: PlanSnapshot, today: string) => {
+    const w = { ...world, today };
+    return isUpToDate({
+      head,
+      fresh: freshOnHead(w, head),
+      slots: w.slots,
+      flexEdits: w.flexEdits,
+    });
+  };
+
+  test("nothing changed: the accepted plan is up to date on every later day, also after re-accepting it for a change", () =>
     fc.assert(
       fc.property(timeCases, (c) => {
         const { world, later } = timeWorld(c);
-        const head = sequence(world);
-        for (const today of later) {
-          const w = { ...world, today };
-          const fresh = freshOnHead(w, head);
-          expect({
+        const first = sequence(world);
+        for (const today of later)
+          expect({ today, upToDate: upToDateOn(world, first, today) }).toEqual({
             today,
-            upToDate: isUpToDate({
-              head,
-              fresh,
-              slots: w.slots,
-              flexEdits: w.flexEdits,
-            }),
-          }).toEqual({ today, upToDate: true });
-        }
+            upToDate: true,
+          });
+        if (!c.change) return;
+        // she accepts a new plan on a later day, as acceptProposal stores it
+        const days = [...new Set(world.slots.map((s) => s.date))]
+          .filter((d) => d > world.today)
+          .sort();
+        const at = days[c.change.at % days.length];
+        if (at === undefined) return;
+        const next = changed(world, c.change, at);
+        const head = copy(freshOnHead(next, first));
+        for (const today of later.filter((d) => d > at))
+          expect({
+            at,
+            today,
+            upToDate: upToDateOn(next, head, today),
+          }).toEqual({ at, today, upToDate: true });
       }),
       run,
     ));

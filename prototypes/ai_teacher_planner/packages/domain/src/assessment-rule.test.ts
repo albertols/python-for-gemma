@@ -11,7 +11,6 @@ import {
   reportRows,
   reportsFor,
 } from "./assessment-rule.ts";
-import type { PlanSnapshot } from "./plan.ts";
 import type { ReportWindow } from "./reminders.ts";
 import { type SowItem, validateScheme } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
@@ -254,49 +253,6 @@ describe("which of her assessments count", () => {
       periods: reportPeriods(RULE_REPORTS),
     });
     expect(c.get(R4)).toEqual(["p1"]);
-  });
-  test("a planned undated assessment behind her counts by the slot the previous plan gave it; the first pass wins for a group it places", () => {
-    const w = ruleWorld();
-    const base = w.items.find((i) => i.id === "a1") as SowItem;
-    const quiz: SowItem = {
-      ...base,
-      id: "q1",
-      assessment: {
-        ...(base.assessment as NonNullable<SowItem["assessment"]>),
-        date: null,
-        slotUse: "in-lesson",
-        status: "planned",
-      },
-    };
-    const none: PlanSnapshot = { ...sequence(w), assessments: [] };
-    const at = (groupId: string, slotKey: string) => ({
-      groupId,
-      itemId: "q1",
-      slotKey,
-      slotUse: "in-lesson" as const,
-    });
-    const count = (
-      firstPass: PlanSnapshot,
-      behind: ReturnType<typeof at>[] = [],
-    ) =>
-      countsFor({
-        items: [quiz],
-        firstPass,
-        groupIds: G,
-        periods: reportPeriods(RULE_REPORTS),
-        behind,
-      });
-    // without a date and with no placement it counts for nothing
-    expect([...count(none).values()].flat()).toEqual([]);
-    // behind her on 1 Mar (Report 4's period): it still counts for Report 4
-    expect(count(none, [at("13 1", "13 1|2027-03-01|5")]).get(R4)).toEqual([
-      "q1",
-    ]);
-    // 13 1 skipped that lesson and the first pass places the quiz on 15 Mar: that date wins
-    const placed = { ...none, assessments: [at("13 1", "13 1|2027-03-15|5")] };
-    expect(count(placed, [at("13 1", "13 1|2027-03-01|5")]).get(R4)).toBe(
-      undefined,
-    );
   });
   test("an item linked to a report counts for it, and only by the link when undated", () => {
     const w = ruleWorld();

@@ -422,7 +422,6 @@ describe("drafts age like lessons", () => {
       history: [],
       frozen: [],
       frozenLinked: [],
-      behind: [],
     });
   });
 });

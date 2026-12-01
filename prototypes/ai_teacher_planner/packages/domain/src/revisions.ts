@@ -775,12 +775,15 @@ function comparedSpread(summary: SpreadSummary | null): SpreadSummary | null {
 /**
  * The head as a new plan made today would show it if nothing else had changed:
  * lessons and drafts dated before today that were only planned are assumed, past spare
- * lessons on slots she did not edit are dropped (a new plan drops them), and past
- * assessments, checkpoints and the overflow at those checkpoints are gone.
+ * lessons on slots she did not edit are dropped (a new plan drops them), past
+ * assessments stay as history (a new plan keeps them), and past checkpoints
+ * and the overflow at them are gone.
  * Conflicts that a new plan no longer reports go too: a pin or deadline on a
- * lesson that is now behind her is moot, and a frozen assessment whose slot is
- * past is no longer frozen. Absorbed buffer lessons are kept as they are: they
- * carry no date, and a new plan absorbs them again while their checkpoint is ahead.
+ * lesson that is now behind her is moot, a frozen assessment whose slot is
+ * past is no longer frozen, and a report with no lesson for a draft is moot
+ * once its deadline (read from the head's drafts of that report) is before
+ * today. Absorbed buffer lessons are kept as they are: they carry no date, and
+ * a new plan absorbs them again while their checkpoint is ahead.
  */
 function headAsOf(
   head: PlanSnapshot,
@@ -810,8 +813,17 @@ function headAsOf(
       .filter((p) => DELIVERED_STATES.has(p.state))
       .map((p) => `${p.groupId}\u0000${p.lessonId}`),
   );
+  const deadlineOf = new Map(
+    draftsOf(head).map((d) => [d.reportKey, d.deadline]),
+  );
   const moot = (c: Conflict): boolean => {
     switch (c.kind) {
+      case "draft-no-lesson":
+        // a new plan says nothing about a draft for a report already due
+        return (
+          c.itemId.startsWith("draft:") &&
+          (deadlineOf.get(c.reportKey) ?? today) < today
+        );
       case "pin-frozen":
       case "pin-slot-unavailable":
       case "not-after-missed":
@@ -840,7 +852,6 @@ function headAsOf(
     placements,
     drafts,
     conflicts: head.conflicts.filter((c) => !moot(c)),
-    assessments: head.assessments.filter((a) => !past(a.slotKey)),
     checkpoints,
     overflow: head.overflow.filter(
       (o) => o.checkpointId === null || kept.has(o.checkpointId),
@@ -858,9 +869,10 @@ function headAsOf(
  * the plan does not move until she accepts a new one.
  *
  * Once the head's revision block has begun (its "Before revision" checkpoint
- * is before today), the head's checkpoint is gone, and a new plan's is only
- * the first revision lesson from today on, a day later each day: it is not
- * compared, nor is the overflow at it.
+ * is before today), a new plan's checkpoint is only the first revision lesson
+ * from today on, a day later each day: its row is not compared. Lessons that
+ * are never placed are compared per group wherever the overflow lists them
+ * (`neverPlacedApart`), as they move on when the checkpoint listing them passes.
  */
 export function isUpToDate(args: {
   head: PlanSnapshot;
@@ -885,28 +897,53 @@ export function isUpToDate(args: {
   )
     return false;
   const edited = new Set(args.flexEdits.map((e) => e.slotKey));
+  // once the head's revision block has begun, a new plan's checkpoint row
+  // is only its first revision lesson from today on: not compared
+  const begun = head.checkpoints.find(
+    (c) => c.kind === "revision" && c.date < today,
+  );
   return sameExceptHistoryStates(
-    withoutBegunRevision(fresh, head),
-    headAsOf(head, today, edited),
+    neverPlacedApart(
+      begun === undefined
+        ? fresh
+        : {
+            ...fresh,
+            checkpoints: fresh.checkpoints.filter((c) => c.id !== begun.id),
+          },
+      fresh,
+    ),
+    neverPlacedApart(headAsOf(head, today, edited), head),
   );
 }
 
-/** `fresh` without the revision checkpoints (and their overflow) that the head has before `fresh.today`. */
-function withoutBegunRevision(
-  fresh: PlanSnapshot,
-  head: PlanSnapshot,
-): PlanSnapshot {
-  const begun = new Set(
-    head.checkpoints
-      .filter((c) => c.kind === "revision" && c.date < fresh.today)
-      .map((c) => c.id),
-  );
-  if (begun.size === 0) return fresh;
+/**
+ * `s` with the lessons `whole` never places (`neverPlaced`) taken out of its
+ * overflow entries and listed apart, one entry per group at no checkpoint,
+ * sorted. Such a lesson moves to a later checkpoint, or to none, once the
+ * checkpoint that listed it is behind her: it is compared as never placed,
+ * wherever it is listed. Lessons late for a checkpoint but placed after it
+ * stay in their entries.
+ */
+function neverPlacedApart(s: PlanSnapshot, whole: PlanSnapshot): PlanSnapshot {
+  const never = neverPlaced(whole);
+  const isNever = (groupId: GroupId, id: LessonId) =>
+    never[groupId]?.includes(id) ?? false;
   return {
-    ...fresh,
-    checkpoints: fresh.checkpoints.filter((c) => !begun.has(c.id)),
-    overflow: fresh.overflow.filter(
-      (o) => o.checkpointId === null || !begun.has(o.checkpointId),
-    ),
+    ...s,
+    overflow: [
+      ...s.overflow
+        .map((o) => ({
+          ...o,
+          lessonIds: o.lessonIds.filter((id) => !isNever(o.groupId, id)),
+        }))
+        .filter((o) => o.lessonIds.length > 0),
+      ...Object.keys(never)
+        .sort(cmp)
+        .map((groupId) => ({
+          checkpointId: null,
+          groupId,
+          lessonIds: [...(never[groupId] ?? [])].sort(cmp),
+        })),
+    ],
   };
 }

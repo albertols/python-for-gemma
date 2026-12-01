@@ -55,20 +55,17 @@ export interface ReportAnchor {
 
 /**
  * From the previous plan (`carryDrafts` fills it): drafts behind her, drafts in the
- * freeze horizon, the frozen placements of her items linked to a report, and
- * her assessments behind her (`behind`), which still count for their report.
+ * freeze horizon, and the frozen placements of her items linked to a report.
  */
 export interface CarriedDrafts {
   history: DraftPlacement[];
   frozen: DraftPlacement[];
   frozenLinked: AssessmentPlacement[];
-  behind: AssessmentPlacement[];
 }
 export const NO_CARRIED: CarriedDrafts = {
   history: [],
   frozen: [],
   frozenLinked: [],
-  behind: [],
 };
 
 export interface DraftResult {
@@ -201,7 +198,6 @@ export function draftAssessments(
     firstPass,
     groupIds: G,
     periods,
-    behind: carried.behind,
   });
   const linkedItems = inputs.items
     .filter((i) => i.courseId === inputs.courseId && isLinked(i))
@@ -280,11 +276,21 @@ export function draftAssessments(
     const outcome = (status: ReportOutcome["status"]) =>
       outcomes.push({ ...row, status, yours });
     const linked = linkedItems.find((i) => i.assessment?.forReport === key);
+    // Her linked item behind her for a group: history in the first pass, done with.
+    const linkedBehind = (g: GroupId) =>
+      linked !== undefined &&
+      firstPass.assessments.some(
+        (a) =>
+          a.itemId === linked.id &&
+          a.groupId === g &&
+          slotDate(a.slotKey) < today,
+      );
     const deadline = row.deadline;
     // Her linked item cannot be placed without a deadline in the future: say so, never drop it silently.
     if (deadline === null || deadline < today) {
       outcome(deadline === null ? "date-unknown" : "past");
-      if (linked) for (const g of G) noLesson(g, key, linked.id);
+      if (linked)
+        for (const g of G) if (!linkedBehind(g)) noLesson(g, key, linked.id);
       continue;
     }
     const wants =
@@ -309,8 +315,8 @@ export function draftAssessments(
     const slotUse = linked?.assessment?.slotUse ?? draftUse;
     let placed = false;
     for (const g of G) {
-      // A group that sat this report's draft is done with it, whether or not she made it hers since.
-      if (sat(key, g)) {
+      // A group that sat this report's draft, or her linked item, is done with it.
+      if (sat(key, g) || linkedBehind(g)) {
         placed = true;
         continue;
       }
@@ -425,9 +431,6 @@ export function sortDrafts(
  * - `frozenLinked`: the previous plan's assessments from today to `horizonEnd`
  *   on slots still in `usable`. The drafting step reads only those of her items
  *   linked to a report (the others are frozen by `carryHistory`).
- * - `behind`: the previous plan's assessments on slots before today. Her
- *   assessment there is behind her and still counts for the report whose
- *   period it fell in (`countsFor`, `draftCovers`): a past one never causes a draft.
  * `usable` holds the open slots of the course from today: a draft never uses a cover slot.
  */
 export function carryDrafts(args: {
@@ -438,8 +441,7 @@ export function carryDrafts(args: {
   log: readonly LessonLogEntry[];
 }): CarriedDrafts {
   const { previous, today, usable } = args;
-  if (previous === null)
-    return { history: [], frozen: [], frozenLinked: [], behind: [] };
+  if (previous === null) return { history: [], frozen: [], frozenLinked: [] };
   const end = args.horizonEnd ?? "9999-12-31";
   const answers = args.log
     .filter(
@@ -483,14 +485,10 @@ export function carryDrafts(args: {
         cmp(a.slotKey, b.slotKey) ||
         cmp(a.itemId, b.itemId),
     );
-  const behind = previous.assessments
-    .filter((a) => slotDate(a.slotKey) < today)
-    .map((a) => ({ ...a }));
   return {
     history: sortDrafts(history),
     frozen: sortDrafts(frozen),
     frozenLinked,
-    behind,
   };
 }
 
@@ -516,12 +514,15 @@ function before(a: SlotKey, b: SlotKey, orSame: boolean): boolean {
  * for every group: the teaching items, in scheme order, of which every group
  * with a planned draft of the report has each lesson declared, delivered in
  * history, or placed before its draft's slot (the same slot counts for an
- * in-lesson draft). An item with no lesson for a group asks nothing of that
- * group; an item with no lesson for any of them is not covered. Left out:
+ * in-lesson draft). A group whose draft of the report is sat and behind her
+ * still counts, by the lessons placed before its slot (declared ones too), so
+ * the covers do not change as the groups' drafts pass one by one. An item
+ * with no lesson for a group asks nothing of that group; an item with no
+ * lesson for any of them is not covered. Left out:
  * items covered by her assessments dated before a group's draft (dated as
  * `countsFor` dates them: a sat one by its date, a planned one by the first
  * pass, her linked item by its place in this plan, either of them behind her
- * by the slot the previous plan gave it, `behind`), and items covered by the
+ * by the slot it kept as history), and items covered by the
  * drafts of earlier reports. History drafts keep the covers they had.
  */
 export function draftCovers(args: {
@@ -529,9 +530,8 @@ export function draftCovers(args: {
   firstPass: PlanSnapshot;
   plan: PlanSnapshot;
   drafts: readonly DraftPlacement[];
-  behind?: readonly AssessmentPlacement[];
 }): DraftPlacement[] {
-  const { inputs, firstPass, plan, drafts, behind = [] } = args;
+  const { inputs, firstPass, plan, drafts } = args;
   const live = drafts.filter((d) => d.state === "planned");
   if (live.length === 0) return [...drafts];
   const trackOf = new Map(inputs.groups.map((g) => [g.id, g.track]));
@@ -566,9 +566,9 @@ export function draftCovers(args: {
     if (spec === null) return null;
     if (spec.status === "sat") return spec.date;
     const from = isLinked(i) ? plan : firstPass;
-    const mine = (a: AssessmentPlacement) =>
-      a.itemId === i.id && a.groupId === g;
-    const at = from.assessments.find(mine) ?? behind.find(mine);
+    const at = from.assessments.find(
+      (a) => a.itemId === i.id && a.groupId === g,
+    );
     return at ? slotDate(at.slotKey) : spec.date;
   };
 
@@ -581,19 +581,28 @@ export function draftCovers(args: {
   const coversOf = new Map<ReportKey, string[]>();
   const earlier = new Set<string>();
   for (const { key } of order) {
-    const mine = live.filter((d) => d.reportKey === key);
-    if (mine.length === 0) {
+    if (!live.some((d) => d.reportKey === key)) {
       for (const d of drafts)
         if (d.reportKey === key) for (const c of d.covers) earlier.add(c);
       continue;
     }
+    // the report's planned drafts, and its sat ones behind her: a group's draft
+    // passing does not change what the others cover
+    const mine = drafts.filter(
+      (d) => d.reportKey === key && (d.state === "planned" || isSat(d)),
+    );
     const done = (d: DraftPlacement, lessonId: string) =>
-      (placementsOf.get(`${d.groupId}\u0000${lessonId}`) ?? []).some(
-        (p) =>
-          DONE_STATES.has(p.state) ||
-          (p.state === "planned" &&
-            p.slotKey !== null &&
-            before(p.slotKey, d.slotKey, d.slotUse === "in-lesson")),
+      (placementsOf.get(`${d.groupId}\u0000${lessonId}`) ?? []).some((p) =>
+        d.state === "planned"
+          ? DONE_STATES.has(p.state) ||
+            (p.state === "planned" &&
+              p.slotKey !== null &&
+              before(p.slotKey, d.slotKey, d.slotUse === "in-lesson"))
+          : // a sat draft: what came before its own slot, as it was then
+            p.state !== "skipped" &&
+            (p.slotKey === null
+              ? p.state === "declared"
+              : before(p.slotKey, d.slotKey, d.slotUse === "in-lesson")),
       );
     const covered = new Set<string>();
     for (const d of mine) {

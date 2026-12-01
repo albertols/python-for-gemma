@@ -1056,10 +1056,9 @@ describe("a plan stays up to date as days pass", () => {
     expect(lesson?.lessonId).toBe("c3#4");
     const today = "2026-12-01";
     const fresh = freshOnHead(on(w, today), head);
+    // behind her for 13 1 (30 Nov): kept there as history, not placed again
     expect(fresh.assessments.filter((a) => a.itemId === "q1")).toEqual(
-      head.assessments.filter(
-        (a) => a.itemId === "q1" && slotDate(a.slotKey) >= today,
-      ),
+      head.assessments.filter((a) => a.itemId === "q1"),
     );
     expect(fresh.conflicts).toEqual([]);
     const log: LessonLogEntry[] = [
@@ -1202,5 +1201,184 @@ describe("a plan stays up to date as days pass", () => {
     const fresh = freshOnHead(on(w, "2027-02-22"), head);
     expect(covers(fresh)).toEqual(covers(head));
     expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  /** Accepts `fresh` as the new head, as `acceptProposal` stores it (plain JSON). */
+  const accept = (fresh: PlanSnapshot): PlanSnapshot =>
+    JSON.parse(JSON.stringify(fresh)) as PlanSnapshot;
+  const withCount = (w: PlanInputs, itemId: string, add: number) => ({
+    ...w,
+    items: w.items.map((i) =>
+      i.id === itemId ? { ...i, lessons: i.lessons + add } : i,
+    ),
+  });
+
+  test("re-accepted after a real change on 1 Dec, the quiz behind her stays history and the new plan is up to date on every later day", () => {
+    const w = herLikeWorld();
+    const first = sequence(w);
+    const quizzes = (s: PlanSnapshot) =>
+      s.assessments
+        .filter((a) => a.itemId === "q1")
+        .map((a) => a.slotKey)
+        .sort();
+    expect(quizzes(first)).toEqual([
+      "13 1|2026-11-30|5",
+      "13 3|2026-12-01|5",
+      "13 5|2026-11-30|6",
+    ]);
+    // a real change on 1 Dec: a February lesson of 13 1 cancelled
+    const lesson = first.placements.find(
+      (p) =>
+        p.groupId === "13 1" &&
+        !p.lessonId.startsWith("flex:") &&
+        slotDate(p.slotKey ?? "") >= "2027-02-01",
+    );
+    const changed = cancel(on(w, "2026-12-01"), lesson?.slotKey ?? "");
+    const head = accept(freshOnHead(changed, first));
+    expect(quizzes(head)).toEqual(quizzes(first));
+    const stale = laterDays(changed).filter((d) => !upToDate(changed, head, d));
+    expect(stale).toEqual([]);
+    expect(quizzes(freshOnHead(on(changed, "2026-12-02"), head))).toEqual(
+      quizzes(first),
+    );
+  });
+
+  test("the draft world re-accepted on 3 Mar: her quiz behind her still covers Report 4 after any number of plans", () => {
+    const w = ruleQuizWorld(16);
+    const first = sequence(w);
+    const head = accept(freshOnHead(on(w, "2027-03-03"), first));
+    expect(draftsOf(head)).toEqual([]);
+    const again = accept(freshOnHead(on(w, "2027-03-09"), head));
+    expect(draftsOf(again)).toEqual([]);
+    expect(again.conflicts).toEqual([]);
+    const after = (h: PlanSnapshot, from: string) =>
+      laterDays(w)
+        .filter((d) => d > from)
+        .filter((d) => !upToDate(w, h, d));
+    expect(after(head, "2027-03-03")).toEqual([]);
+    expect(after(again, "2027-03-09")).toEqual([]);
+  });
+
+  test("her assessment linked to a report, once behind her, is not placed again and brings no draft conflict", () => {
+    const base = ruleWorld();
+    const a1 = base.items.find((i) => i.id === "a1") as SowItem;
+    const report4 = Object.keys(base.drafting?.rule.choices ?? {}).find((k) =>
+      k.endsWith("Report 4: Long"),
+    ) as string;
+    const a4: SowItem = {
+      ...a1,
+      id: "a4",
+      title: "a4",
+      assessment: {
+        date: null,
+        type: "Test",
+        marks: 20,
+        durationMinutes: 30,
+        slotUse: "whole",
+        status: "planned",
+        covers: ["c3"],
+        forReport: report4 as NonNullable<
+          NonNullable<SowItem["assessment"]>["forReport"]
+        >,
+      },
+    };
+    const w = { ...base, items: [...base.items, a4] };
+    const head = sequence(w);
+    const linked = (s: PlanSnapshot) =>
+      s.assessments
+        .filter((a) => a.itemId === "a4")
+        .map((a) => a.slotKey)
+        .sort();
+    const slots = linked(head);
+    expect(slots).toHaveLength(3);
+    expect(slots.every((k) => slotDate(k) < "2027-03-08")).toBe(true);
+    for (const today of ["2027-03-08", "2027-03-15"]) {
+      const fresh = freshOnHead(on(w, today), head);
+      expect(linked(fresh)).toEqual(slots);
+      expect(fresh.conflicts).toEqual([]);
+    }
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+    // and after re-accepting on 8 Mar
+    const again = accept(freshOnHead(on(w, "2027-03-08"), head));
+    expect(linked(again)).toEqual(slots);
+    expect(
+      laterDays(w)
+        .filter((d) => d > "2027-03-08")
+        .filter((d) => !upToDate(w, again, d)),
+    ).toEqual([]);
+  });
+
+  test("during the revision block, lessons that no longer fit (overflow at it) are a change", () => {
+    const w = undatedOnly(paceWorld());
+    const head = sequence(w);
+    const revision = head.checkpoints.find((c) => c.kind === "revision");
+    expect(revision?.date).toBe("2027-06-21");
+    const today = "2027-06-24";
+    expect(upToDate(w, head, today)).toBe(true);
+    // c4 is behind her; three more lessons of it fit nowhere before the block
+    const more = on(withCount(w, "c4", 3), today);
+    const fresh = freshOnHead(more, head);
+    expect(
+      fresh.overflow.filter((o) => o.checkpointId === "cp:revision"),
+    ).not.toEqual([]);
+    expect(isUpToDate({ head, fresh, slots: more.slots, flexEdits: [] })).toBe(
+      false,
+    );
+  });
+
+  test("a real change with nothing cancelled is seen: one more lesson of an item ahead shifts the spares after it", () => {
+    const w = undatedOnly(paceWorld());
+    const head = sequence(w);
+    const later = on(withCount(w, "c4", 1), "2026-11-16");
+    expect(
+      isUpToDate({
+        head,
+        fresh: freshOnHead(later, head),
+        slots: later.slots,
+        flexEdits: [],
+      }),
+    ).toBe(false);
+  });
+
+  test("what a report's drafts cover does not change as one group's draft passes", () => {
+    // c5 (17 lessons) ends before 13 1's and 13 5's drafts on 5 Mar, but 13 3
+    // loses 4 Mar P3 and ends c5 on 9 Mar, after its draft on 4 Mar: c5 is not covered
+    const base = ruleWorld();
+    const c4 = base.items.find((i) => i.id === "c4") as SowItem;
+    const w = cancel(
+      {
+        ...base,
+        items: [...base.items, { ...c4, id: "c5", title: "c5", lessons: 17 }],
+      },
+      "13 3|2027-03-04|3",
+    );
+    const head = sequence(w);
+    const covers = (s: PlanSnapshot) =>
+      draftsOf(s).map((d) => [d.groupId, d.slotKey, d.covers]);
+    expect(covers(head)).toEqual([
+      ["13 1", "13 1|2027-03-05|6", ["c3", "c4"]],
+      ["13 3", "13 3|2027-03-04|4", ["c3", "c4"]],
+      ["13 5", "13 5|2027-03-05|4", ["c3", "c4"]],
+    ]);
+    // on 5 Mar 13 3's draft is behind her; the others still cover what they did
+    const fresh = freshOnHead(on(w, "2027-03-05"), head);
+    expect(covers(fresh)).toEqual(covers(head));
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  test("a report with no lesson for one group's draft is moot once the report is due", () => {
+    const w = ruleWorld();
+    const first = sequence(w);
+    // on 3 Mar 13 3's draft slot (4 Mar P4) is cancelled, and no other fits
+    const changed = cancel(on(w, "2027-03-03"), "13 3|2027-03-04|4");
+    const head = accept(freshOnHead(changed, first));
+    expect(head.conflicts).toEqual([
+      expect.objectContaining({ kind: "draft-no-lesson", groupId: "13 3" }),
+    ]);
+    // Report 4 is due 12 Mar: from then on a new plan says nothing about it
+    expect(freshOnHead(on(changed, "2027-03-15"), head).conflicts).toEqual([]);
+    expect(
+      laterDays(changed).filter((d) => !upToDate(changed, head, d)),
+    ).toEqual([]);
   });
 });
