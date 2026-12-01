@@ -53,6 +53,6 @@ flow: "" {
   review: "4. Review" {
     teacher -> web: "accept, edit or reject\n(accepting an event suggestion confirms nothing)"
     web -> api: "review state saved, once (a second review is refused)"
-    api -> api: "applied with provider, model, skill, time and review state\n(Lock the list: Claude's rows accepted or edited,\nher rows hers, older drafts rejected)"
+    api -> api: "applied with provider, model, skill, time and review state\n(Lock the list: Claude's rows accepted or edited,\nher rows hers, older drafts rejected;\nan HL map suggestion: that topic's prerequisites\nwith AI provenance, refused while the map is locked\nor when it makes a loop)"
   }
 }

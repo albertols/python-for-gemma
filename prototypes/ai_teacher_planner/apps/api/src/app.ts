@@ -23,6 +23,7 @@ import { eventRoutes } from "./routes/events.ts";
 import { examRoutes } from "./routes/exams.ts";
 import { exportRoutes } from "./routes/export.ts";
 import { extraTimeRoutes } from "./routes/extra-time.ts";
+import { hlMapRoutes } from "./routes/hl-map.ts";
 import { lessonNoteRoutes } from "./routes/lesson-notes.ts";
 import { packRoutes } from "./routes/packs.ts";
 import { parityRoutes } from "./routes/parity.ts";
@@ -39,6 +40,7 @@ import { todayOf } from "./today.ts";
 import { failInterrupted } from "./usecases/ai-jobs.ts";
 import { registerEventSuggestionHandler } from "./usecases/classify-events.ts";
 import { firstRun } from "./usecases/first-run.ts";
+import { registerHlMapHandler } from "./usecases/hl-map.ts";
 import { registerTimetableGridHandler } from "./usecases/import-timetable-image.ts";
 import { registerExtraTimeHandler } from "./usecases/rank-extra-time.ts";
 import { registerLessonCountHandler } from "./usecases/suggest-counts.ts";
@@ -119,6 +121,7 @@ export function createApp(deps: AppDeps) {
   registerTimetableGridHandler();
   registerExtraTimeHandler();
   registerEventSuggestionHandler();
+  registerHlMapHandler();
   // a job that was running when the planner closed can never finish
   failInterrupted(repos);
   const ai = createAiState({ config, ai: deps.ai, repos, now });
@@ -178,6 +181,7 @@ export function createApp(deps: AppDeps) {
     .route("/", schemeRoutes({ ai, config, gateway, repos, packs, now }))
     .route("/", assessmentRuleRoutes({ config, repos, packs, now }))
     .route("/", extraTimeRoutes({ ai, config, gateway, repos, packs, now }))
+    .route("/", hlMapRoutes({ ai, repos, packs, now }))
     .route("/", planRoutes({ config, repos, packs, now }))
     .route("/", changeRoutes({ config, repos, packs, now }))
     .route("/", parityRoutes({ config, repos, packs, now }))

@@ -1,0 +1,187 @@
+import { expect, type Page } from "@playwright/test";
+import { Given, Then, When } from "../support/fixtures.ts";
+import { openSetup } from "../support/setup.ts";
+
+const TEST = { "x-planner-test": "1" };
+const IB = "ib-business";
+const H1 = "Invented chapter 6";
+const H2 = "Invented HL extension";
+const P3 = "Paper 3 preparation";
+/** The fake map's reasons (fixtures/src/fake-ai.ts). */
+const REASONS: Record<string, string> = {
+  [H1]: "This topic is worked from the content of k2, so k2 comes first.",
+  [H2]: "This topic can be taught on its own, without any core topic first.",
+  [P3]: "Paper 3 preparation practises exam skills and needs no core topic first.",
+};
+
+const topics = (page: Page) => page.getByRole("list", { name: "HL topics" });
+const topic = (page: Page, title: string) =>
+  topics(page).getByRole("listitem", { name: title, exact: true });
+
+Given(
+  "the IB scheme has no prerequisite map yet and I open the map from Setup",
+  async ({ request, page }) => {
+    const reset = await request.post("/api/test/reset", {
+      headers: TEST,
+      data: { state: "m4-hl-map" },
+    });
+    expect(reset.ok()).toBe(true);
+    await openSetup(page, "groups");
+    await page
+      .getByRole("link", {
+        name: "Prerequisite map for IB Business Management",
+      })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "HL prerequisite map: IB Business Management",
+      }),
+    ).toBeVisible();
+    await expect(topics(page).getByRole("listitem")).toHaveCount(3);
+  },
+);
+
+When("I ask for a prerequisite map", async ({ page }) => {
+  await page.getByRole("button", { name: "Ask Claude for a map" }).click();
+  await expect(
+    topics(page).getByRole("img", { name: "AI suggestion, not reviewed" }),
+  ).toHaveCount(3);
+});
+
+Then(
+  "each HL topic shows what it needs, a reason, and the AI badge",
+  async ({ page }) => {
+    for (const [title, needs] of [
+      [H1, "Claude suggests: needs Invented chapter 2 first."],
+      [H2, "Claude suggests: needs nothing first."],
+      [P3, "Claude suggests: needs nothing first."],
+    ] as const) {
+      const row = topic(page, title);
+      await expect(row).toContainText(needs);
+      await expect(row).toContainText(REASONS[title] as string);
+      await expect(
+        row.getByRole("img", { name: "AI suggestion, not reviewed" }),
+      ).toBeVisible();
+      // nothing is stored before she reviews it
+      await expect(row).toContainText("Needs nothing first.");
+    }
+    // the map cannot be locked while a suggestion waits
+    await expect(
+      page.getByRole("button", { name: "Lock the map", exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByText("3 suggestions are waiting")).toBeVisible();
+  },
+);
+
+When("I accept one, edit one and reject one", async ({ page }) => {
+  await topic(page, H1).getByRole("button", { name: "Reject" }).click();
+  await expect(
+    topic(page, H1).getByRole("button", { name: "Reject" }),
+  ).toHaveCount(0);
+
+  const h2 = topic(page, H2);
+  await h2.getByRole("button", { name: "Edit" }).click();
+  await h2
+    .getByRole("group", { name: `${H2}: needs first` })
+    .getByRole("checkbox", { name: "Invented chapter 1" })
+    .check();
+  await h2.getByRole("button", { name: "Save the edit" }).click();
+  await expect(h2.getByRole("button", { name: "Edit" })).toHaveCount(0);
+
+  await topic(page, P3).getByRole("button", { name: "Accept" }).click();
+  await expect(
+    topic(page, P3).getByRole("button", { name: "Accept" }),
+  ).toHaveCount(0);
+});
+
+Then(
+  "each shows its own mark, and the rejected topic has no prerequisites",
+  async ({ page }) => {
+    for (const [title, mark, needs] of [
+      [H1, "AI suggestion, rejected", "Needs nothing first."],
+      [H2, "AI suggestion, edited by you", "Needs Invented chapter 1 first."],
+      [P3, "AI suggestion, accepted", "Needs nothing first."],
+    ] as const) {
+      const row = topic(page, title);
+      await expect(row.getByRole("img", { name: mark })).toBeVisible();
+      await expect(row).toContainText(needs);
+    }
+    await expect(
+      page.getByRole("button", { name: "Lock the map", exact: true }),
+    ).toBeEnabled();
+  },
+);
+
+Given("every suggestion is reviewed", async ({ request, page }) => {
+  const asked = await request.post(`/api/hl-map/${IB}/propose`);
+  expect(asked.status()).toBe(202);
+  const { id } = (await asked.json()) as { id: string };
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (await request.get(`/api/ai/jobs/${id}`)).json()) as {
+            status: string;
+          }
+        ).status,
+    )
+    .toBe("done");
+  const map = (await (await request.get(`/api/hl-map/${IB}`)).json()) as {
+    topics: { suggestion: { id: string } }[];
+  };
+  for (const t of map.topics) {
+    const reviewed = await request.post(
+      `/api/ai/items/${t.suggestion.id}/review`,
+      { data: { state: "accepted" } },
+    );
+    expect(reviewed.ok()).toBe(true);
+  }
+  await page.reload();
+  await expect(
+    topic(page, H1).getByRole("img", { name: "AI suggestion, accepted" }),
+  ).toBeVisible();
+});
+
+When("I lock the map", async ({ page }) => {
+  await page.getByRole("button", { name: "Lock the map", exact: true }).click();
+});
+
+Then("the map is read-only and says when it was locked", async ({ page }) => {
+  await expect(
+    page.getByText(/^Locked on \w{3} \d{1,2} \w{3} \d{4}$/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Unlock the map" }),
+  ).toBeVisible();
+  for (const name of ["Ask Claude for a map", "Lock the map"])
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+      0,
+    );
+  // only the "who made this" details stay open to her
+  for (const name of [/^Change/, "Accept", "Edit", "Reject"])
+    await expect(topics(page).getByRole("button", { name })).toHaveCount(0);
+  await expect(topic(page, H1)).toContainText(
+    "Needs Invented chapter 2 first.",
+  );
+});
+
+When("I unlock the map, I am asked to confirm first", async ({ page }) => {
+  await page.getByRole("button", { name: "Unlock the map" }).click();
+  const dialog = page.getByRole("dialog", { name: "Unlock the map?" });
+  await expect(dialog).toBeVisible();
+  // nothing changes until she confirms
+  await expect(page.getByText(/^Locked on /)).toBeVisible();
+  await dialog.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(dialog).toBeHidden();
+});
+
+Then("the map can be changed again", async ({ page }) => {
+  await expect(page.getByText(/^Locked on /)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Lock the map", exact: true }),
+  ).toBeVisible();
+  await expect(
+    topic(page, H1).getByRole("button", { name: `Change what ${H1} needs` }),
+  ).toBeVisible();
+});

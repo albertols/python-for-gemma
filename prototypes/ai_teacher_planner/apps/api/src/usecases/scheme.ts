@@ -10,6 +10,10 @@ import {
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
+import {
+  carryPrerequisitesProvenance,
+  refusePrerequisiteChangeWhileLocked,
+} from "./hl-map.ts";
 import { courseOrThrow, groupsOf, requireLockedPack } from "./plan-inputs.ts";
 import { unitOfTotalKey } from "./split-unit-totals.ts";
 
@@ -55,19 +59,26 @@ function overrideIssues(
 
 /**
  * Replaces the course's scheme: its items and the groups' own counts. Refused
- * (409) until the pack is locked, and (422) with one sentence per reason when
- * the items or counts make no sense. Assessment lengths are whole minutes; the
- * request schema refuses anything else.
+ * (409) until the pack is locked, (409 `map-locked`) when it changes a prerequisite
+ * while her HL prerequisite map is locked, and (422) with one sentence per reason
+ * when the items or counts make no sense. Assessment lengths are whole minutes; the
+ * request schema refuses anything else. Who set each item's prerequisites is kept
+ * by the server (carryPrerequisitesProvenance), never taken from the request.
  */
 export function saveScheme(
   repos: Repos,
   packs: PackStore,
   courseId: CourseId,
-  items: readonly SowItem[],
+  given: readonly SowItem[],
   overrides: readonly GroupOverride[],
 ): void {
   courseOrThrow(repos, courseId);
   requireLockedPack(packs, courseId);
+  refusePrerequisiteChangeWhileLocked(repos, courseId, given);
+  const items = carryPrerequisitesProvenance(
+    repos.scheme.items(courseId),
+    given,
+  );
   const chapters = new Set(
     (packs.locked(courseId)?.chapters ?? []).map((c) => c.id),
   );

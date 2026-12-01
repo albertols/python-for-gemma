@@ -366,6 +366,8 @@ export const sowItem = z.object({
   track: z.enum(["core", "hl"]),
   packRefs: z.array(z.string()),
   prerequisites: z.array(z.string()),
+  /** Exact, so the parsed item fits `SowItem.prerequisitesProvenance?` under exactOptionalPropertyTypes. */
+  prerequisitesProvenance: provenance.exactOptional(),
   availableFrom: isoDate.nullable(),
   note: z.string().nullable(),
   assessment: z

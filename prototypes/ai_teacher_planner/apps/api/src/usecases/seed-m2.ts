@@ -17,6 +17,7 @@ export const SEED_STATES = [
   "m2c-list-locked",
   "m3-short",
   "m4-ib-pack",
+  "m4-hl-map",
 ] as const;
 export type SeedState = (typeof SEED_STATES)[number];
 
@@ -46,6 +47,8 @@ const SHORT_ON = "2026-11-20";
  *   26 Nov, period 3 (before the ch2 test, where 13 3 has a spare lesson) leaves nobody short.
  * - "m4-ib-pack": the same as "m2-planned". The caller (`resetToSeed`) then locks the synthetic
  *   pack for the IB course (`lockIbPack`), with no IB scheme yet.
+ * - "m4-hl-map": the same as "m2-planned". The caller then locks the IB pack and saves the IB
+ *   scheme the prerequisite map is reviewed on (`seedHlMap`).
  * The database must hold the seed (firstRun) and the synthetic calendar already.
  */
 export async function seedM2(

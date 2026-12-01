@@ -33,6 +33,8 @@ export interface SowItem {
   track: "core" | "hl";
   packRefs: string[];
   prerequisites: string[];
+  /** Who set `prerequisites` (M4): a reviewed AI map suggestion, or her own edit. Absent: set by her or by an import. */
+  prerequisitesProvenance?: Provenance;
   /** Used from M4. */
   availableFrom: IsoDate | null;
   note: string | null;

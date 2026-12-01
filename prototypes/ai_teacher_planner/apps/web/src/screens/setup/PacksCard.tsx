@@ -41,6 +41,15 @@ export function PacksCard() {
                   <span className="sr-only"> for {c.title}</span>
                 </Link>
               )}
+              {c.groups.some((g) => g.track === "hl") ? (
+                <Link
+                  to={`/setup/courses/${c.id}/hl-map`}
+                  className="text-link underline"
+                >
+                  Prerequisite map
+                  <span className="sr-only"> for {c.title}</span>
+                </Link>
+              ) : null}
             </li>
           ))}
         </ul>

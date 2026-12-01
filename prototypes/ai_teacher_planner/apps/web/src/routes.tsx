@@ -5,6 +5,7 @@ import { BoardScreen } from "./screens/board/BoardScreen.tsx";
 import { ParityCourses, ParityScreen } from "./screens/parity/ParityScreen.tsx";
 import { SchemeCourses, SchemeScreen } from "./screens/scheme/SchemeScreen.tsx";
 import { NotFoundScreen } from "./screens/screens.tsx";
+import { HlMapReview } from "./screens/setup/HlMapReview.tsx";
 import { PackReview } from "./screens/setup/PackReview.tsx";
 import { PacksScreen } from "./screens/setup/PacksCard.tsx";
 import {
@@ -35,6 +36,10 @@ export function AppRoutes() {
         ))}
         <Route path="setup/courses" element={<PacksScreen />} />
         <Route path="setup/courses/:courseId/pack" element={<PackReview />} />
+        <Route
+          path="setup/courses/:courseId/hl-map"
+          element={<HlMapReview />}
+        />
         <Route path="*" element={<NotFoundScreen />} />
       </Route>
     </Routes>

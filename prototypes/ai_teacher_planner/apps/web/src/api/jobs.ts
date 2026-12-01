@@ -143,6 +143,16 @@ export function describeItem(item: AiItemView): {
       detail: typeof d.reason === "string" ? d.reason : null,
     };
   }
+  if (item.kind === "hl-prerequisites" && isObject(d)) {
+    const name = typeof d.title === "string" ? d.title : item.target;
+    const n = Array.isArray(d.prerequisiteItemIds)
+      ? d.prerequisiteItemIds.length
+      : 0;
+    return {
+      title: `${name}: ${n === 0 ? "needs no core topic first" : n === 1 ? "needs 1 core topic first" : `needs ${n} core topics first`}`,
+      detail: typeof d.reason === "string" ? d.reason : null,
+    };
+  }
   if (item.kind === "timetable-grid") {
     const unsure = isObject(d) && Array.isArray(d.unsure) ? d.unsure.length : 0;
     return {

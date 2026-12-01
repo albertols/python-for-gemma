@@ -84,6 +84,30 @@ export const FAKE_AI_OUTPUTS: Record<string, unknown> = {
       },
     ],
   },
+  // The HL prerequisite map for the IB world (ibWorld and the "m4-hl-map" seed): h1 needs k2;
+  // h2 and Paper 3 preparation need nothing first.
+  "planner-hl-prerequisites": {
+    links: [
+      {
+        hlItemId: "h1",
+        prerequisiteItemIds: ["k2"],
+        reason:
+          "This topic is worked from the content of k2, so k2 comes first.",
+      },
+      {
+        hlItemId: "h2",
+        prerequisiteItemIds: [],
+        reason:
+          "This topic can be taught on its own, without any core topic first.",
+      },
+      {
+        hlItemId: "p3",
+        prerequisiteItemIds: [],
+        reason:
+          "Paper 3 preparation practises exam skills and needs no core topic first.",
+      },
+    ],
+  },
   // The "needs more time" list for the seeded scheme: Markets (applies a model) and Prices
   // (examined often, one source opened and one not; and broad). Invented pages on example.org.
   "planner-rank-extra-time": {

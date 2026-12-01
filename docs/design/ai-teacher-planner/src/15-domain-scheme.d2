@@ -25,7 +25,8 @@ pack: "Course pack (locked)" {
 scheme: "Her scheme and lists (stored rows)" {
   class: group
 
-  item: "SowItem\norder, kind, track, lessons (0 = not set:\nno plan until set), provenance; prereqs\nname core topics, no loops; available from (HL)" {class: win}
+  item: "SowItem\norder, kind, track, lessons (0 = not set:\nno plan until set), provenance; prereqs\nname core topics, no loops, with who set\nthem (M4 map); available from (HL)" {class: win}
+  hllock: "HL map lock (M4)\nlocked at; while locked no save may\nchange a prerequisite (the plan\nreads them either way)" {class: win}
   unittotal: "UnitTotal (M4)\nher lessons for one pack unit and\ntrack (u1 core, u1:hl HL only), 1 to 999;\na split shares it across those topics" {class: win}
   override: "GroupOverride\nlessons for one group" {class: win}
   assessment: "AssessmentSpec\ndate, type, marks, length,\nwhole slot or in lesson;\nforReport links it to a report" {class: win}
@@ -51,6 +52,8 @@ scheme.override -> lesson: "changes the count\nfor one group" {class: flow}
 scheme.extra -> lesson: "only a locked list: spare lessons\nbecome extra lessons x:item#n (M2c)" {class: flow}
 provenance -> scheme: "on every stored item" {class: aiflow}
 provenance -> scheme.airun: "review state" {class: aiflow}
+scheme.hllock -> scheme.item: "freezes prerequisites" {class: flow}
+scheme.airun -> scheme.item: "a reviewed map suggestion\nsets one HL topic's prereqs" {class: aiflow}
 
 vars: {
   d2-legend: {

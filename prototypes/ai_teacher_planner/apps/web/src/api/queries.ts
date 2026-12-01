@@ -705,10 +705,15 @@ export type SchemeData = Omit<RawSchemeData, "items"> & { items: SowItem[] };
 
 /** The response type of a JSON route says `forReport?: string | undefined`; JSON has no `undefined`, so dropping the key changes nothing. */
 export function exactItem(item: RawSchemeData["items"][number]): SowItem {
-  if (item.assessment === null) return { ...item, assessment: null };
+  const { prerequisitesProvenance, ...own } = item;
+  const base =
+    prerequisitesProvenance === undefined
+      ? own
+      : { ...own, prerequisitesProvenance };
+  if (item.assessment === null) return { ...base, assessment: null };
   const { forReport, ...rest } = item.assessment;
   return {
-    ...item,
+    ...base,
     assessment: forReport === undefined ? rest : { ...rest, forReport },
   };
 }
@@ -758,6 +763,8 @@ export function usePlanInputs(courseId: string, enabled: boolean) {
 /** A changed scheme or revision length changes the totals, the plan's freshness, the board, Today and the audit. */
 export function invalidateScheme(qc: QueryClient, courseId: string) {
   void qc.invalidateQueries({ queryKey: ["scheme", courseId] });
+  // the HL prerequisite map shows the scheme's prerequisites
+  void qc.invalidateQueries({ queryKey: ["hl-map", courseId] });
   void qc.invalidateQueries({ queryKey: ["plan-inputs", courseId] });
   // her own assessments decide which drafts the rule still makes
   void qc.invalidateQueries({ queryKey: ["assessment-rule", courseId] });
@@ -869,6 +876,75 @@ export function useSuggestCounts(courseId: string) {
       ),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["ai"] }),
   });
+}
+
+// ---- M4: the HL prerequisite map ----
+
+export type HlMapData = InferResponseType<
+  (typeof api.api)["hl-map"][":courseId"]["$get"],
+  200
+>;
+
+/** GET /api/hl-map/{courseId}: the HL topics, what each needs first, its newest suggestion and the lock. */
+export function useHlMap(courseId: string) {
+  return useQuery({
+    queryKey: ["hl-map", courseId],
+    queryFn: () =>
+      call<HlMapData>(() =>
+        api.api["hl-map"][":courseId"].$get({ param: { courseId } }),
+      ),
+  });
+}
+
+/** Every write to the map answers with the map as it is now. */
+function useMapWrite<V>(
+  courseId: string,
+  request: (vars: V) => Promise<Response>,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: V) => call<HlMapData>(() => request(vars)),
+    onSuccess: (view) => {
+      qc.setQueryData(["hl-map", courseId], view);
+      invalidateScheme(qc, courseId);
+    },
+  });
+}
+
+/** "Ask Claude for a map": the job is followed with `useJob`; the suggestions arrive as AI items. */
+export function useProposeHlMap(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      call<{ id: string }>(() =>
+        api.api["hl-map"][":courseId"].propose.$post({ param: { courseId } }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["ai"] }),
+  });
+}
+
+/** Her own change to what one HL topic needs first. */
+export function useSaveHlPrerequisites(courseId: string) {
+  return useMapWrite(
+    courseId,
+    ({ itemId, prerequisites }: { itemId: string; prerequisites: string[] }) =>
+      api.api["hl-map"][":courseId"][":itemId"].$put({
+        param: { courseId, itemId },
+        json: { prerequisites },
+      }),
+  );
+}
+
+export function useLockHlMap(courseId: string) {
+  return useMapWrite(courseId, (_: undefined) =>
+    api.api["hl-map"][":courseId"].lock.$post({ param: { courseId } }),
+  );
+}
+
+export function useUnlockHlMap(courseId: string) {
+  return useMapWrite(courseId, (_: undefined) =>
+    api.api["hl-map"][":courseId"].unlock.$post({ param: { courseId } }),
+  );
 }
 
 // ---- Plans: positions, proposals, accept, undo, and what the board shows ----

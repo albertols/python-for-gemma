@@ -66,5 +66,19 @@ export function createSchemeRepo(db: Database): SchemeRepo {
           insert.run(courseId, unitId, lessons);
       })();
     },
+    hlMapLockedAt(courseId) {
+      const r = db
+        .prepare("select locked_at from hl_map_locks where course_id = ?")
+        .get(courseId) as { locked_at: string } | undefined;
+      return r?.locked_at ?? null;
+    },
+    lockHlMap(courseId, at) {
+      db.prepare(
+        "insert into hl_map_locks (course_id, locked_at) values (?, ?) on conflict (course_id) do nothing",
+      ).run(courseId, at);
+    },
+    unlockHlMap(courseId) {
+      db.prepare("delete from hl_map_locks where course_id = ?").run(courseId);
+    },
   };
 }

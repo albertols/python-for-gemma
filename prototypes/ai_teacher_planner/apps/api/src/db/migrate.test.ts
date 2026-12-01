@@ -34,6 +34,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0012_assessment_rule",
     "0013_extra_time",
     "0014_unit_totals",
+    "0015_hl_map",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -55,6 +56,7 @@ test("migrating an empty database creates the tables and records the version", (
       "terms",
       "timetable_versions",
       "unit_totals",
+      "hl_map_locks",
     ]),
   );
   expect(db.prepare("select version from schema_migrations").all()).toEqual([
@@ -72,6 +74,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0012_assessment_rule" },
     { version: "0013_extra_time" },
     { version: "0014_unit_totals" },
+    { version: "0015_hl_map" },
   ]);
 });
 
@@ -152,7 +155,11 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     migrationsDir: realDir,
     beforeMigrating: () => {},
   });
-  expect(second.applied).toEqual(["0013_extra_time", "0014_unit_totals"]);
+  expect(second.applied).toEqual([
+    "0013_extra_time",
+    "0014_unit_totals",
+    "0015_hl_map",
+  ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
   ).toEqual([

@@ -296,6 +296,12 @@ export interface SchemeRepo {
     courseId: CourseId,
     totals: Readonly<Record<string, number>>,
   ): void;
+  /** When her HL prerequisite map was locked, or null when it is not. */
+  hlMapLockedAt(courseId: CourseId): string | null;
+  /** Locks the map at `at` (keeps the first time when it is locked already). */
+  lockHlMap(courseId: CourseId, at: string): void;
+  /** Does nothing when it is not locked. */
+  unlockHlMap(courseId: CourseId): void;
 }
 
 /** Her decisions about one course's plan. Each list is sorted by its key. */

@@ -22,7 +22,7 @@ import { firstRun } from "./first-run.ts";
 import { importCalendar } from "./import-calendar.ts";
 import { draftExtraTime, registerExtraTimeHandler } from "./rank-extra-time.ts";
 import { type SeedState, seedM2 } from "./seed-m2.ts";
-import { lockIbPack } from "./seed-m4.ts";
+import { lockIbPack, seedHlMap } from "./seed-m4.ts";
 
 const FILE = "Synthetic Secondary Calendar 2026-27.xlsx";
 const COURSE = "ial-business-u4";
@@ -144,4 +144,5 @@ export async function resetToSeed(
   if (state === "m2c-list-locked")
     await lockFakeList(repos, stores.packs, stores.dataDir, now);
   if (state === "m4-ib-pack") await lockIbPack(stores.packs, now);
+  if (state === "m4-hl-map") await seedHlMap(repos, stores.packs, now);
 }

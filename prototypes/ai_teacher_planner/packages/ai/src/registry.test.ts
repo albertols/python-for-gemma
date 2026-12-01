@@ -35,6 +35,7 @@ const input = {
 const OTHER_SKILLS: SkillId[] = [
   "planner-build-curriculum-pack",
   "planner-classify-calendar-events",
+  "planner-hl-prerequisites",
   "planner-import-timetable",
   "planner-rank-extra-time",
 ];
@@ -674,6 +675,91 @@ describe("planner-classify-calendar-events", () => {
     expect(
       classify().input.safeParse(JSON.parse(readFileSync(file, "utf8")))
         .success,
+    ).toBe(true);
+  });
+});
+
+describe("planner-hl-prerequisites", () => {
+  const hl = () => getSkill("planner-hl-prerequisites");
+  const topic = (id: string, code = "", title = `Topic ${id}`) => ({
+    id,
+    code,
+    title,
+  });
+
+  test("the skill is registered with no tools on sonnet, and its SKILL.md and schema.json are current", () => {
+    expect(hl().tools).toEqual([]);
+    expect(hl().model).toBe("sonnet");
+    expect(hl().promptPath).toBe(
+      ".claude/skills/planner-hl-prerequisites/SKILL.md",
+    );
+    expect(PENDING_SKILL_TEXT).not.toContain("planner-hl-prerequisites");
+    expect(skillFileProblems(repoRoot(), PENDING_SKILL_TEXT)).toEqual([]);
+  });
+
+  test("it takes ids, codes and titles only, and returns one link per HL topic with a reason", () => {
+    const given = {
+      hlItems: [topic("h1", "6")],
+      coreItems: [topic("k1", "1"), topic("k2")],
+    };
+    expect(hl().input.safeParse(given).success).toBe(true);
+    // anything else is dropped before the model sees it
+    expect(
+      hl().input.parse({
+        courseId: "ib-business",
+        hlItems: [{ ...topic("h1", "6"), lessons: 2, note: "a note" }],
+        coreItems: [
+          { ...topic("k1", "1"), availableFrom: "2027-01-04" },
+          topic("k2"),
+        ],
+      }),
+    ).toEqual(given);
+
+    const out = (link: Record<string, unknown>) =>
+      hl().output.safeParse({
+        links: [
+          {
+            hlItemId: "h1",
+            prerequisiteItemIds: ["k2"],
+            reason: "Needs k2.",
+            ...link,
+          },
+        ],
+      }).success;
+    expect(out({})).toBe(true);
+    expect(out({ prerequisiteItemIds: [] })).toBe(true);
+    expect(out({ reason: "" })).toBe(false);
+    expect(out({ reason: "x".repeat(300) })).toBe(true);
+    expect(out({ reason: "x".repeat(301) })).toBe(false);
+    expect(out({ hlItemId: "" })).toBe(false);
+    expect(hl().output.safeParse({ links: [] }).success).toBe(true);
+  });
+
+  test("its SKILL.md says what the plan asks: only when it cannot be taught without, none before a weak link, one sentence in the syllabus's terms, core topics only", () => {
+    const text = readSkillText(hl());
+    expect(descriptionOf(text)).toMatch(
+      /^Used by the AI Teacher Planner app \(headless\)\. Not for interactive use\./,
+    );
+    for (const words of [
+      "cannot be taught without",
+      "Prefer none to a weak link",
+      "one sentence",
+      "syllabus's own terms",
+      "only ids from `coreItems`",
+      "introduction",
+      "every `hlItems` topic",
+      "student's name",
+    ])
+      expect(text, words).toContain(words);
+  });
+
+  test("the input for `pnpm ai:try` matches the skill's input", () => {
+    const file = resolve(
+      repoRoot(),
+      "prototypes/ai_teacher_planner/fixtures/ai/hl-prerequisites.input.json",
+    );
+    expect(
+      hl().input.safeParse(JSON.parse(readFileSync(file, "utf8"))).success,
     ).toBe(true);
   });
 });
