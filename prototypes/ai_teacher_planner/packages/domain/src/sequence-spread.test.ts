@@ -347,7 +347,10 @@ describe("off", () => {
     expect(off.placements.some(isExtra)).toBe(false);
     const none = sequence(spreadWorld({ rows: [] }));
     expect(spreadOf(none)).toBeNull();
-    expect(none).toEqual(off);
+    // equal plans; their report matches key different inputs (Task 4.2b)
+    const { reportMatch: _a, ...nonePlan } = none;
+    const { reportMatch: _b, ...offPlan } = off;
+    expect(nonePlan).toEqual(offPlan);
   });
 
   test("off removes future extras only: taught and frozen extras stay, with their count and reason", () => {

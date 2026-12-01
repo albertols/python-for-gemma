@@ -444,14 +444,16 @@ describe("what suppresses a draft", () => {
   });
 
   test("drafting off, or the rule switched off, drafts nothing", () => {
-    expect(run({ ...ruleWorld(), drafting: null })).toEqual({
+    const nothing = {
       anchors: [],
       reports: [],
       conflicts: [],
-    });
+      reportMatch: null,
+    };
+    expect(run({ ...ruleWorld(), drafting: null })).toEqual(nothing);
     const w = ruleWorld();
     if (w.drafting) w.drafting.rule = { ...w.drafting.rule, enabled: false };
-    expect(run(w)).toEqual({ anchors: [], reports: [], conflicts: [] });
+    expect(run(w)).toEqual(nothing);
   });
 
   test("a draft is never on or after the group's first official exam", () => {

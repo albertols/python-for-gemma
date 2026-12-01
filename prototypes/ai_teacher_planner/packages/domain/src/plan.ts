@@ -316,6 +316,41 @@ export interface PlanSnapshot {
    * before M2c; `sequence` always sets it (null: no extras). Read it with `spreadOf`.
    */
   spread?: SpreadSummary | null;
+  /**
+   * Which report each of her planned assessments counts for (Task 4.2b fix
+   * round), and what it was matched on. Absent before then, and when drafting
+   * is off; a re-plan then matches afresh once.
+   */
+  reportMatch?: ReportMatch;
+}
+/**
+ * The report match a plan carries, so a re-plan keeps it until something real
+ * changes. `extras` is the matching basis: the extra lessons of the pass
+ * without drafts that dated her assessments (item id to count); a re-plan
+ * starts from it. `periods` is the report periods it used, as text.
+ */
+export interface ReportMatch {
+  extras: Record<string, number>;
+  periods: string;
+  /**
+   * A key of every input that can really change the plan (`realInputsKey`):
+   * while a re-plan's key is the same, it keeps these entries as they are.
+   */
+  inputs: string;
+  entries: ReportMatchEntry[];
+}
+/**
+ * One of her planned assessments for one group: `spec` is the assessment as
+ * matched (date, slot use, link, status) as text, `slotKey` where the
+ * matching pass placed it (null: dated by its own date, or not placed), and
+ * `reportKey` the report it counts for, or null for none.
+ */
+export interface ReportMatchEntry {
+  itemId: string;
+  groupId: GroupId;
+  spec: string;
+  slotKey: SlotKey | null;
+  reportKey: string | null;
 }
 /** The plan's drafts; a snapshot stored before M2b has none. */
 export function draftsOf(s: PlanSnapshot): DraftPlacement[] {

@@ -175,7 +175,8 @@ function dateOfSlotKey(slotKey: string): IsoDate | null {
  * - Undated with `forReport`: for that report, by the link alone.
  * - `planned`: by each group's date in the first pass (one behind her keeps
  *   its past slot there as history, and still counts for the report whose
- *   period it fell in), else by its own date.
+ *   period it fell in), else by its own date. With `matched` (the plan's
+ *   report match, by `${groupId}\u0000${itemId}`, Task 4.2b), by that match.
  * An item counts for a report when any of those dates falls in its period.
  */
 export function countsFor(args: {
@@ -183,8 +184,9 @@ export function countsFor(args: {
   firstPass: PlanSnapshot;
   groupIds: readonly GroupId[];
   periods: readonly ReportPeriod[];
+  matched?: ReadonlyMap<string, ReportKey | null>;
 }): Map<ReportKey, string[]> {
-  const { items, firstPass, groupIds, periods } = args;
+  const { items, firstPass, groupIds, periods, matched } = args;
   const out = new Map<ReportKey, string[]>();
   const add = (key: ReportKey, id: string) => {
     const ids = out.get(key) ?? [];
@@ -199,6 +201,12 @@ export function countsFor(args: {
       dates = spec.date === null ? [] : [spec.date];
     } else if (spec.date === null && spec.forReport !== undefined) {
       add(spec.forReport, item.id);
+      continue;
+    } else if (matched) {
+      for (const g of groupIds) {
+        const key = matched.get(`${g}\u0000${item.id}`);
+        if (key) add(key, item.id);
+      }
       continue;
     } else {
       dates = firstPass.assessments

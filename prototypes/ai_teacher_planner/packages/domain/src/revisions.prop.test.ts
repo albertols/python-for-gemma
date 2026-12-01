@@ -1,7 +1,7 @@
 import { ibWorld, paceWorld, ruleWorld, spreadWorld } from "@planner/fixtures";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import type { PlanInputs, PlanSnapshot } from "./plan.ts";
+import { draftsOf, type PlanInputs, type PlanSnapshot } from "./plan.ts";
 import {
   acceptProposal,
   freshOnHead,
@@ -389,4 +389,90 @@ describe("revision properties", () => {
       ),
     60_000,
   );
+
+  /** A case of the property, checked on every later day (and after its change). */
+  const staleDays = (c: TimeCase): string[] => {
+    const { world } = timeWorld(c);
+    const first = sequence(world);
+    const days = [...new Set(world.slots.map((s) => s.date))]
+      .filter((d) => d > world.today)
+      .sort();
+    return days.filter((d) => !upToDateOn(world, first, d));
+  };
+
+  // Task 4.2b review, Important 1: the one-step matching re-run stored a head
+  // whose report match rested on other extras than the ones it holds.
+  test("counterexample CE1 (run 2619): the head keeps its report match on 9 Dec", () => {
+    const c: TimeCase = {
+      base: "spread",
+      homework: { group: 0, item: 7 },
+      buffer: 2,
+      more: 0,
+      counts: [1, 6, 5, 4, 3, 6],
+      quiz: { after: 5, slotUse: "whole", link: false },
+      change: null,
+      cut: [],
+      revisionWeeks: 2,
+      exam: null,
+      start: "2026-12-07",
+      days: [0],
+    };
+    const { world } = timeWorld(c);
+    const head = sequence(world);
+    const fresh = freshOnHead({ ...world, today: "2026-12-09" }, head);
+    expect(draftsOf(fresh).map((d) => [d.groupId, d.slotKey])).toEqual(
+      draftsOf(head).map((d) => [d.groupId, d.slotKey]),
+    );
+    expect(head.reportMatch).toEqual(fresh.reportMatch);
+    expect(staleDays(c)).toEqual([]);
+  });
+
+  test("counterexample CE2 (run 2783, seed 245425172): the head's Report 4 drafts stay on 3 Mar", () => {
+    const c: TimeCase = {
+      base: "spread",
+      homework: null,
+      buffer: 0,
+      more: 13,
+      counts: [1, 3, 6, 2, 1, 4],
+      quiz: { after: 5, slotUse: "whole", link: false },
+      change: null,
+      cut: [6532],
+      revisionWeeks: 0,
+      exam: null,
+      start: "2027-01-11",
+      days: [4756, 0],
+    };
+    const { world } = timeWorld(c);
+    const head = sequence(world);
+    const fresh = freshOnHead({ ...world, today: "2027-03-03" }, head);
+    expect(draftsOf(fresh).map((d) => [d.groupId, d.slotKey, d.state])).toEqual(
+      draftsOf(head).map((d) => [
+        d.groupId,
+        d.slotKey,
+        d.slotKey.split("|")[1] === undefined ||
+        (d.slotKey.split("|")[1] ?? "") >= "2027-03-03"
+          ? d.state
+          : "assumed",
+      ]),
+    );
+    expect(staleDays(c)).toEqual([]);
+  });
+
+  test("counterexample CE3 (seed 2002, run 756): the head's held-back entries stand while nothing changed", () => {
+    const c: TimeCase = {
+      base: "spread",
+      homework: null,
+      buffer: 0,
+      more: 7,
+      counts: [1, 2, 1, 6, 1, 1],
+      quiz: { after: 5, slotUse: "whole", link: true },
+      change: null,
+      cut: [2035],
+      revisionWeeks: 3,
+      exam: null,
+      start: "2027-01-11",
+      days: [0],
+    };
+    expect(staleDays(c)).toEqual([]);
+  });
 });

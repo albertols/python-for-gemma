@@ -8,6 +8,7 @@ import {
   linkedItemIds,
   type ReportAnchor,
   type ReportOutcome,
+  realInputsKey,
   sortDrafts,
   undatedPlacements,
 } from "./drafts.ts";
@@ -1390,6 +1391,7 @@ function spreadExtras(
   inputs: PlanInputs,
   anchors: readonly ReportAnchor[],
   p0: PlanSnapshot,
+  unchanged = false,
 ): PlanSnapshot {
   const ours = new Set(
     inputs.groups
@@ -1469,6 +1471,35 @@ function spreadExtras(
   for (const itemId of carried) add(given, itemId, 1);
   let last = ref;
   const held: HeldTry[] = [];
+  // Nothing real changed since the head (`unchanged`, by `realInputsKey`):
+  // the head's extras and held-back entries stand as they are.
+  if (unchanged && carrying) {
+    const plan = given.size === 0 ? p0 : sequencePass(inputs, anchors, given);
+    const { budget } = spreadBudget({
+      base: p0,
+      inputs,
+      horizonEnd,
+      kept: given,
+    });
+    return {
+      ...plan,
+      spread: spreadSummary({
+        inputs,
+        last: plan,
+        horizonEnd,
+        budget,
+        extras: given,
+        kept,
+        pushing: given,
+        held: [],
+        keptHeld: (
+          spreadOf(inputs.previous as PlanSnapshot)?.heldBack ?? []
+        ).filter(
+          (h) => inScheme.has(h.itemId) && guardStands(h.guard, inputs.items),
+        ),
+      }),
+    };
+  }
   // Kept unless they make a group late: newly late both against the head (so
   // only a real change counts, not days passing) and against `ref` (so it is
   // the extras' doing, not the change's own). All together first; if that is
@@ -1636,52 +1667,93 @@ export function explainDrafts(given: PlanInputs): {
     ),
     log: inputs.log,
   });
+  // A key of the inputs that can really change the plan (Task 4.2b): while it
+  // is the head's, the head's report match and spread decisions stand.
+  const inputsKey = realInputsKey(inputs);
+  const unchanged = inputs.previous?.reportMatch?.inputs === inputsKey;
   if (!draftingOn(inputs)) {
     const snapshot = spreadExtras(
       inputs,
       [],
       sequencePass(inputs, [], NO_EXTRAS),
+      unchanged,
     );
+    // with the spread on, the plan still carries the key
+    const spreadOn = (inputs.spread?.rows.length ?? 0) > 0;
     return {
-      snapshot: { ...snapshot, drafts: sortDrafts(carried.history) },
+      snapshot: {
+        ...snapshot,
+        drafts: sortDrafts(carried.history),
+        ...(spreadOn
+          ? {
+              reportMatch: {
+                extras: {},
+                periods: "[]",
+                inputs: inputsKey,
+                entries: [],
+              },
+            }
+          : {}),
+      },
       reports: [],
     };
   }
   const firstPass = sequencePass(inputs, [], NO_EXTRAS);
-  // Report matching reads a pass without drafts but with the plan's extra
-  // lessons (Task 4.2b): the head's, or none with no head. When the plan
-  // gives other extras and that moves her undated assessments, the run is
-  // made once more with a matching pass of those extras.
-  const run = (matching: PlanSnapshot) => {
-    const result = draftAssessments(inputs, firstPass, carried, matching);
+  // Report matching (and which slots her assessments hold for the drafts)
+  // reads a pass without drafts but with extra lessons: the matching basis
+  // (Task 4.2b). The plan carries its report match and its basis; a re-plan
+  // starts from the head's basis and keeps the head's entries until something
+  // real changes (`matchReports`). With no head, or a head stored before the
+  // match was carried, the basis starts empty (the first pass). The basis must
+  // agree with the extras the plan holds, or the pass moves as days pass (an
+  // extra in the basis but not in the plan is never carried as history): when
+  // the plan's extras place her undated assessments elsewhere than the basis
+  // did, the run is made again on the plan's extras, at most four runs in all.
+  const inSchemeIds = new Set(inputs.items.map((i) => i.id));
+  const headMatch = inputs.previous?.reportMatch;
+  const run = (basis: ReadonlyMap<string, number>) => {
+    const matching =
+      basis.size === 0 ? firstPass : sequencePass(inputs, [], basis);
+    const result = draftAssessments(inputs, firstPass, carried, matching, {
+      extras: basis,
+      previous: headMatch,
+      inputs: inputsKey,
+    });
     const plan = spreadExtras(
       inputs,
       result.anchors,
       sequencePass(inputs, result.anchors, NO_EXTRAS),
+      unchanged,
     );
-    return { result, plan };
+    return { matching, result, plan };
   };
-  const extrasOf = (s: PlanSnapshot | null) =>
-    new Map(
-      (s ? (spreadOf(s)?.given ?? []) : []).map((g) => [g.itemId, g.extras]),
+  const extrasOf = (s: PlanSnapshot) =>
+    new Map((spreadOf(s)?.given ?? []).map((g) => [g.itemId, g.extras]));
+  let basis: ReadonlyMap<string, number> = new Map(
+    Object.entries(headMatch?.extras ?? {}).filter(([id]) =>
+      inSchemeIds.has(id),
+    ),
+  );
+  let { matching, result, plan } = run(basis);
+  // nothing real changed: the head's match and basis stand as they are
+  for (let runs = 1; !unchanged; runs++) {
+    const planExtras = extrasOf(plan);
+    if (sameCounts(planExtras, basis)) break;
+    const next =
+      planExtras.size === 0 ? firstPass : sequencePass(inputs, [], planExtras);
+    const same = sameCounts(
+      undatedPlacements(inputs, next),
+      undatedPlacements(inputs, matching),
     );
-  const headExtras = extrasOf(inputs.previous);
-  let matching =
-    headExtras.size === 0 ? firstPass : sequencePass(inputs, [], headExtras);
-  let { result, plan } = run(matching);
-  const planExtras = extrasOf(plan);
-  if (!sameCounts(planExtras, headExtras)) {
-    const next = sequencePass(inputs, [], planExtras);
-    if (
-      !sameCounts(
-        undatedPlacements(inputs, next),
-        undatedPlacements(inputs, matching),
-      )
-    ) {
-      matching = next;
-      ({ result, plan } = run(matching));
-    }
+    basis = planExtras;
+    // the plan's extras date her assessments as the basis did: it is the basis
+    if (same || runs >= 4) break;
+    ({ matching, result, plan } = run(basis));
   }
+  if (result.reportMatch)
+    result.reportMatch.extras = Object.fromEntries(
+      [...basis].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
   const drafts = draftCovers({
     inputs,
     firstPass,
@@ -1699,6 +1771,7 @@ export function explainDrafts(given: PlanInputs): {
         byKeys(conflictKey(a), conflictKey(b)),
       ),
       drafts: sortDrafts(drafts),
+      ...(result.reportMatch ? { reportMatch: result.reportMatch } : {}),
     },
     reports: result.reports,
   };

@@ -1687,6 +1687,16 @@ describe("a plan stays up to date as days pass", () => {
     expect(
       isUpToDate({ head, fresh: moved, slots: more.slots, flexEdits: [] }),
     ).toBe(false);
+    // the head carries its report match: q1 counts for Report 4 for 13 1 and
+    // 13 3, for Report 3 for 13 5 (23 Feb is its last day); the real change
+    // matches it afresh, for no report
+    const q1 = (s: PlanSnapshot) =>
+      (s.reportMatch?.entries ?? [])
+        .filter((e) => e.itemId === "q1")
+        .map((e) => e.reportKey);
+    const report3 = report4Of(w).replace("Report 4", "Report 3");
+    expect(q1(head)).toEqual([report4Of(w), report4Of(w), report3]);
+    expect(q1(moved)).toEqual([null, null, null]);
   });
 
   test("4.2b: a pin whose slot is behind her raises no conflict", () => {

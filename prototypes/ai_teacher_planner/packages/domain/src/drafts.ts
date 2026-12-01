@@ -2,6 +2,7 @@ import {
   countsFor,
   draftId,
   type ReportKey,
+  type ReportPeriod,
   type ReportRow,
   reportPeriods,
   reportRows,
@@ -18,6 +19,8 @@ import type {
   LessonLogEntry,
   PlanInputs,
   PlanSnapshot,
+  ReportMatch,
+  ReportMatchEntry,
 } from "./plan.ts";
 import { draftsOf } from "./plan.ts";
 import { defaultDuration, defaultSlotUse, type SowItem } from "./scheme.ts";
@@ -72,9 +75,137 @@ export interface DraftResult {
   anchors: ReportAnchor[];
   reports: ReportOutcome[];
   conflicts: Conflict[];
+  /** The report match this run made (null when the rule is off). */
+  reportMatch: ReportMatch | null;
 }
 
-const NOTHING: DraftResult = { anchors: [], reports: [], conflicts: [] };
+const NOTHING: DraftResult = {
+  anchors: [],
+  reports: [],
+  conflicts: [],
+  reportMatch: null,
+};
+
+/** FNV-1a, 32 bits, as 8 hex digits. */
+function fnv1a(text: string, seed = 0x811c9dc5): string {
+  let h = seed >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+/**
+ * A key of every input that can really change a plan (Task 4.2b fix round):
+ * everything but `today`, the head (`previous`), her answers about past
+ * lessons except a skip (a skipped lesson is taught again), and a slot's room
+ * and the reasons behind its status. Arrays are read in any order. Two 32-bit
+ * hashes of the canonical text.
+ */
+export function realInputsKey(inputs: PlanInputs): string {
+  // canonical text: object keys sorted, arrays sorted (the engine is order-free)
+  const canon = (v: unknown): string => {
+    if (Array.isArray(v)) return `[${v.map(canon).sort().join(",")}]`;
+    if (v !== null && typeof v === "object")
+      return `{${Object.entries(v)
+        .filter(([, x]) => x !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, x]) => `${JSON.stringify(k)}:${canon(x)}`)
+        .join(",")}}`;
+    return JSON.stringify(v) ?? "null";
+  };
+  const { today: _today, previous: _previous, log, slots, ...rest } = inputs;
+  const text = canon({
+    ...rest,
+    // a slot as the plan reads it: not its room nor the reasons behind its status
+    slots: slots.map((x) => [x.key, x.status, x.weekLabel, x.doubleWith]),
+    skips: log
+      .filter((e) => e.outcome === "skipped")
+      .map((e) => [e.groupId, e.lessonId, e.slotKey]),
+  });
+  return fnv1a(text) + fnv1a(text, 0x01000193);
+}
+
+/**
+ * The report match of her planned assessments (Task 4.2b fix round): for each
+ * planned one not linked to a report and each group, the report whose period
+ * holds its date in `matching` (its own date when no group has it there), or
+ * none. While nothing real changed (`inputs` is the head's key) the head's
+ * match is kept as it is. Otherwise an entry of `previous` is reused while her
+ * assessment, the report periods and its slot in `matching` are unchanged, and
+ * matched afresh when not. `extras` is the basis `matching` was made on.
+ */
+export function matchReports(args: {
+  items: readonly SowItem[];
+  matching: PlanSnapshot;
+  groupIds: readonly GroupId[];
+  periods: readonly ReportPeriod[];
+  extras: ReadonlyMap<string, number>;
+  previous: ReportMatch | undefined;
+  /** `realInputsKey` of this run's inputs: the head's entries stay as they are while it is the head's. */
+  inputs: string;
+}): ReportMatch {
+  const { matching, groupIds, periods, previous } = args;
+  if (previous !== undefined && previous.inputs === args.inputs)
+    return { ...previous, entries: previous.entries.map((e) => ({ ...e })) };
+  const periodsText = JSON.stringify(periods);
+  const before = new Map(
+    (previous?.periods === periodsText ? previous.entries : []).map((e) => [
+      `${e.groupId}\u0000${e.itemId}`,
+      e,
+    ]),
+  );
+  const periodOf = (date: IsoDate | null): ReportKey | null =>
+    date === null
+      ? null
+      : (periods.find(
+          (p) => (p.after === null || date > p.after) && date <= p.to,
+        )?.reportKey ?? null);
+  const entries: ReportMatchEntry[] = [];
+  for (const item of args.items) {
+    const spec = item.assessment;
+    if (item.kind !== "assessment" || spec === null || spec.status === "sat")
+      continue;
+    if (spec.date === null && spec.forReport !== undefined) continue;
+    const specText = JSON.stringify([
+      spec.date,
+      spec.slotUse,
+      spec.forReport ?? null,
+      spec.status,
+    ]);
+    const rows = matching.assessments.filter(
+      (a) => a.itemId === item.id && groupIds.includes(a.groupId),
+    );
+    for (const g of groupIds) {
+      const slotKey = rows.find((a) => a.groupId === g)?.slotKey ?? null;
+      const was = before.get(`${g}\u0000${item.id}`);
+      const reportKey =
+        was !== undefined && was.spec === specText && was.slotKey === slotKey
+          ? was.reportKey
+          : periodOf(
+              slotKey !== null
+                ? slotDate(slotKey)
+                : rows.length === 0
+                  ? spec.date
+                  : null,
+            );
+      entries.push({
+        itemId: item.id,
+        groupId: g,
+        spec: specText,
+        slotKey,
+        reportKey,
+      });
+    }
+  }
+  return {
+    extras: Object.fromEntries([...args.extras].sort(([a], [b]) => cmp(a, b))),
+    periods: periodsText,
+    inputs: args.inputs,
+    entries,
+  };
+}
 const MONTHS = [
   "Jan",
   "Feb",
@@ -199,6 +330,11 @@ export function draftAssessments(
   firstPass: PlanSnapshot,
   carried: CarriedDrafts,
   matching: PlanSnapshot = firstPass,
+  basis: {
+    extras: ReadonlyMap<string, number>;
+    previous: ReportMatch | undefined;
+    inputs: string;
+  } = { extras: new Map(), previous: undefined, inputs: "" },
 ): DraftResult {
   const drafting = inputs.drafting;
   if (drafting === null || !drafting.rule.enabled) return NOTHING;
@@ -221,11 +357,26 @@ export function draftAssessments(
   const periods = reportPeriods(reports);
   const afterOf = new Map(periods.map((p) => [p.reportKey, p.after]));
   const rows = reportRows(drafting, groups, firstExam);
+  const reportMatch = matchReports({
+    items: inputs.items,
+    matching,
+    groupIds: G,
+    periods,
+    extras: basis.extras,
+    previous: basis.previous,
+    inputs: basis.inputs,
+  });
   const counted = countsFor({
     items: inputs.items,
     firstPass: matching,
     groupIds: G,
     periods,
+    matched: new Map(
+      reportMatch.entries.map((e) => [
+        `${e.groupId}\u0000${e.itemId}`,
+        e.reportKey,
+      ]),
+    ),
   });
   const linkedItems = inputs.items
     .filter((i) => i.courseId === inputs.courseId && isLinked(i))
@@ -433,7 +584,7 @@ export function draftAssessments(
           reportKey: key,
         });
   }
-  return { anchors, reports: outcomes, conflicts };
+  return { anchors, reports: outcomes, conflicts, reportMatch };
 }
 
 /** States of a past draft that mean it was sat (an answer of "Sat as planned", or no answer yet). */

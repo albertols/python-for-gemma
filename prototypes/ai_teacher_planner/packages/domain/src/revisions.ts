@@ -688,8 +688,16 @@ export function undo(
   return { ok: true, chain: { ...chain, headId: head.parentId } };
 }
 
-/** JSON text with object keys sorted: the same text for deep-equal snapshots, a different one otherwise. */
-export function snapshotKey(s: PlanSnapshot): string {
+/**
+ * JSON text with object keys sorted: the same text for deep-equal snapshots, a
+ * different one otherwise. The report match (Task 4.2b) is left out: it is
+ * bookkeeping that keys the inputs, and two equal plans from inputs that
+ * differ (a log entry a change writes, say) are the same plan.
+ */
+export function snapshotKey({
+  reportMatch: _match,
+  ...s
+}: PlanSnapshot): string {
   // a snapshot stored before M2b has no drafts list: it equals one with none;
   // one stored before M2c has no spread: it equals one with spread null
   const canon = (v: unknown): unknown =>
@@ -719,7 +727,9 @@ export function snapshotKey(s: PlanSnapshot): string {
  * number of extras) and what it holds back. Its budget falls as spare lessons
  * pass, and an item that starts becomes `kept`: neither is a change by itself,
  * nor is the reason's wording or the buffer warning. A plan with no summary is
- * not one with a summary, even an empty one.
+ * not one with a summary, even an empty one. The report match (Task 4.2b) is
+ * bookkeeping and is not compared (`snapshotKey` leaves it out): a plan stored
+ * before it was carried equals one with it.
  *
  * A window spare lesson (`flex:${groupId}:${checkpointId}#n`) is compared by
  * its slot, its window and its purpose, never by its running number: the
