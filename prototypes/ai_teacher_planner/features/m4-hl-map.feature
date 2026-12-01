@@ -19,10 +19,23 @@ Feature: HL prerequisite map
     And every suggestion is reviewed
     When I lock the map
     Then the map is read-only and says when it was locked
-    When I unlock the map, I am asked to confirm first
+    When I ask to unlock the map
+    Then I am asked to confirm first, and nothing changes until I do
+    And the unlock dialog has no serious accessibility violations
+    When I confirm the unlock
     Then the map can be changed again
 
-  Scenario: The screen is accessible
+  Scenario: The screen is accessible in both themes
     Given the IB scheme has no prerequisite map yet and I open the map from Setup
     When I ask for a prerequisite map
     Then the page has no serious accessibility violations
+    And the page has no serious accessibility violations in the light theme
+
+  Scenario: The locked map and its unlock dialog are accessible in the light theme
+    Given the IB scheme has no prerequisite map yet and I open the map from Setup
+    And every suggestion is reviewed
+    When I lock the map
+    Then the page has no serious accessibility violations
+    And the page has no serious accessibility violations in the light theme
+    When I ask to unlock the map
+    Then the unlock dialog has no serious accessibility violations

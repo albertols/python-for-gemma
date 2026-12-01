@@ -75,7 +75,10 @@ export interface HlMapView {
   topics: HlMapTopic[];
   /** What a prerequisite may name: the core topics, in her order. */
   coreItems: MapTopic[];
-  /** Topics whose newest suggestion still waits for her review. */
+  /**
+   * Map suggestions of the course still waiting for her review: every one, including one for a
+   * topic no longer on the map (she reviews that one in the AI activity). The lock needs 0.
+   */
   waiting: number;
 }
 
@@ -113,11 +116,11 @@ function newestSuggestions(
   return newest;
 }
 
-function waitingCount(repos: Repos, courseId: CourseId): number {
-  const newest = newestSuggestions(repos, courseId);
-  return hlTopicsOf(repos.scheme.items(courseId)).filter(
-    (t) => newest.get(t.id)?.review === "suggested",
-  ).length;
+/** The course's map suggestions still waiting for her, whatever topic they are for. */
+function pendingOf(repos: Repos, courseId: CourseId): AiItem[] {
+  return repos.ai
+    .listItems({ review: "suggested" })
+    .filter((i) => i.kind === HL_MAP_KIND && i.courseId === courseId);
 }
 
 const isData = (d: unknown): d is Partial<HlMapItemData> =>
@@ -162,7 +165,7 @@ export function hlMapView(
     lockedAt: repos.scheme.hlMapLockedAt(courseId),
     topics,
     coreItems: coreTopicsOf(items).map(topicOf(code)),
-    waiting: topics.filter((t) => t.suggestion?.review === "suggested").length,
+    waiting: pendingOf(repos, courseId).length,
   };
 }
 
@@ -176,7 +179,7 @@ function refuseWhileLocked(repos: Repos, courseId: CourseId): void {
 /** Locks the map. Refused (409) while a suggestion waits for her review. Locking twice keeps the first time. */
 export function lockHlMap(repos: Repos, courseId: CourseId, now: Date): void {
   courseOrThrow(repos, courseId);
-  const waiting = waitingCount(repos, courseId);
+  const waiting = pendingOf(repos, courseId).length;
   if (waiting > 0)
     throw new ApiError(
       409,
@@ -406,6 +409,28 @@ export const hlMapHandler: ItemHandler = {
       courseId: courseId as CourseId,
       data,
     }));
+  },
+  /**
+   * A new map replaces the course's older suggestions still waiting: they are set aside as
+   * rejected, in the transaction that stores the new ones, and the new run's note counts them.
+   */
+  onStored(repos, run, made) {
+    const courses = new Set(
+      made.flatMap((m) => (m.courseId === null ? [] : [m.courseId])),
+    );
+    let setAside = 0;
+    for (const courseId of courses)
+      for (const old of pendingOf(repos, courseId))
+        if (
+          old.runId !== run.id &&
+          repos.ai.claimReview(old.id, "rejected", run.at, undefined)
+        )
+          setAside++;
+    return counted(
+      setAside,
+      "1 older suggestion was set aside: this map replaced it.",
+      "{n} older suggestions were set aside: this map replaced them.",
+    );
   },
   report(output, input) {
     const { left, missing } = sift(output, input);

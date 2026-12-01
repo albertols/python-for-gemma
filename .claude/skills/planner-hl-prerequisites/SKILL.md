@@ -42,7 +42,7 @@ Name a core topic only when the HL topic **cannot be taught without** it: a less
 Exactly **one sentence**, no more. Put a full stop at the end and nowhere else; do not add a second sentence or a list after a colon.
 
 - With prerequisites: say what the HL topic uses from each one, naming it by its title. For example: "Debt and equity financing ratios are worked from the figures in the final accounts."
-- With none: say why it can be taught without any core topic. For example: "Acquisitions can be taught on their own, since the reasons for external growth are part of the topic."
+- With none: say that it can be taught without any core topic, in the words of its title. For example: "Critical path analysis can be taught on its own, without any core topic first."
 
 Use the **syllabus's own terms**: the words of the codes and titles you were given. Do not bring in content, models or terms that are not in the titles (no lists of sub-points, no technical words of your own). If a title is all you have, the reason uses the title. Never write a student's name; you will not be given one.
 

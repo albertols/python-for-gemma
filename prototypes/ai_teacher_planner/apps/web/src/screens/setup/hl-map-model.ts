@@ -37,3 +37,11 @@ export function lockBlockText(waiting: number): string {
     waiting === 1 ? "1 suggestion is" : `${waiting} suggestions are`
   } waiting.`;
 }
+
+/** Waiting suggestions the map cannot show (their topic left the HL track): where to review them. */
+export function elsewhereText(n: number): string | null {
+  if (n <= 0) return null;
+  return n === 1
+    ? "1 of them is for a topic no longer on the map: review it in AI activity."
+    : `${n} of them are for topics no longer on the map: review them in AI activity.`;
+}

@@ -33,6 +33,7 @@ import {
 } from "../../components/ui/states.tsx";
 import { lockedOnText } from "../scheme/extra-time-model.ts";
 import {
+  elsewhereText,
   lockBlockText,
   needsText,
   reviewedText,
@@ -389,6 +390,9 @@ function MapBody({
   }, [job.ended, qc, courseId]);
   const failure = job.run?.failure ?? null;
   const locked = map.lockedAt !== null;
+  const shownWaiting = map.topics.filter(
+    (t) => t.suggestion?.review === "suggested",
+  ).length;
   const titles = new Map(
     [...map.coreItems, ...map.topics].map((t) => [t.id, t.title]),
   );
@@ -470,7 +474,8 @@ function MapBody({
           ) : null}
           {map.waiting > 0 ? (
             <p className="text-muted-foreground">
-              {lockBlockText(map.waiting)}
+              {lockBlockText(map.waiting)}{" "}
+              {elsewhereText(map.waiting - shownWaiting)}
             </p>
           ) : null}
           <div role="status">{status}</div>

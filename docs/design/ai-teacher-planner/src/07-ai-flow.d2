@@ -45,7 +45,7 @@ flow: "" {
   }
 
   store: "3. Store" {
-    api -> api: "run and items saved as 'suggested'\n(a failure is one sentence, no items;\nleft-out rows counted in the run's note)"
+    api -> api: "run and items saved as 'suggested'\n(a failure is one sentence, no items;\nleft-out rows counted in the run's note;\na new HL map sets the older waiting\nmap suggestions aside, counted too)"
     api -> web: "result"
     web -> teacher: "sparkle badge, sources;\na suggested timetable sits beside hers,\nchanged cells marked; an event suggestion\nsits on its event, still unconfirmed"
   }

@@ -34,6 +34,16 @@ export interface ItemHandler {
   ): { target: string; courseId: CourseId | null; data: unknown }[];
   /** A sentence about what toItems left out (counts only, never the model's words), kept in the finished run's `note`. */
   report?(output: unknown, input: unknown): string | null;
+  /**
+   * Runs in the transaction that stores a finished run's items, after they are stored: it may set
+   * older items aside (a newer run replaces them). Returns a counts-only sentence for the run's
+   * `note`, or null.
+   */
+  onStored?(
+    repos: Repos,
+    run: { id: string; at: string },
+    made: readonly { courseId: CourseId | null }[],
+  ): string | null;
   /** `original` is the item as the run stored it, before any edit of hers: use it for facts the request must not change. */
   apply(item: AiItem, ctx: JobContext, original: AiItem): Promise<void>;
 }
@@ -274,13 +284,18 @@ async function execute(
           reviewedAt: null,
           sources: result.meta.sources,
         });
+      const notes = [
+        handler.report?.(result.data, request.input) ?? null,
+        handler.onStored?.(repos, { id, at: ctx.now().toISOString() }, made) ??
+          null,
+      ].filter((n) => n !== null);
       repos.ai.updateRun(id, {
         status: "done",
         durationMs: result.meta.durationMs,
         provider: result.meta.provider,
         model: result.meta.model,
         failure: null,
-        note: handler.report?.(result.data, request.input) ?? null,
+        note: notes.length === 0 ? null : notes.join(" "),
       });
     });
   } catch (e) {

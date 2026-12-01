@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { expectNoSeriousViolations } from "../support/axe.ts";
 import { Given, Then, When } from "../support/fixtures.ts";
 import { openSetup } from "../support/setup.ts";
 
@@ -166,12 +167,39 @@ Then("the map is read-only and says when it was locked", async ({ page }) => {
   );
 });
 
-When("I unlock the map, I am asked to confirm first", async ({ page }) => {
+When("I ask to unlock the map", async ({ page }) => {
   await page.getByRole("button", { name: "Unlock the map" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Unlock the map?" }),
+  ).toBeVisible();
+});
+
+Then(
+  "I am asked to confirm first, and nothing changes until I do",
+  async ({ page }) => {
+    const dialog = page.getByRole("dialog", { name: "Unlock the map?" });
+    await expect(dialog).toContainText(
+      "The plan keeps using the prerequisites",
+    );
+    await expect(
+      dialog.getByRole("button", { name: "Keep it locked" }),
+    ).toBeVisible();
+    await expect(page.getByText(/^Locked on /)).toBeVisible();
+  },
+);
+
+Then(
+  "the unlock dialog has no serious accessibility violations",
+  async ({ page }) => {
+    await expect(
+      page.getByRole("dialog", { name: "Unlock the map?" }),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page);
+  },
+);
+
+When("I confirm the unlock", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Unlock the map?" });
-  await expect(dialog).toBeVisible();
-  // nothing changes until she confirms
-  await expect(page.getByText(/^Locked on /)).toBeVisible();
   await dialog.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(dialog).toBeHidden();
 });

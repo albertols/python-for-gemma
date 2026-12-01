@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  elsewhereText,
   lockBlockText,
   needsText,
   reviewedText,
@@ -43,5 +44,15 @@ test("what she did with a suggestion, and why the map cannot be locked yet", () 
   );
   expect(lockBlockText(3)).toBe(
     "Review every suggestion before you lock the map: 3 suggestions are waiting.",
+  );
+});
+
+test("suggestions for topics no longer on the map are pointed to the AI activity", () => {
+  expect(elsewhereText(0)).toBeNull();
+  expect(elsewhereText(1)).toBe(
+    "1 of them is for a topic no longer on the map: review it in AI activity.",
+  );
+  expect(elsewhereText(2)).toBe(
+    "2 of them are for topics no longer on the map: review them in AI activity.",
   );
 });

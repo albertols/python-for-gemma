@@ -319,3 +319,61 @@ test("the model is sent codes and titles only", async () => {
   expect(call?.text).toBeNull();
   expect(call?.attachments).toEqual([]);
 });
+
+test("asking again sets the older waiting suggestions aside, so the map cannot lock while one still waits", async () => {
+  // the review's sequence: ask twice, reject the newest suggestions, then lock
+  const w = await world();
+  await proposed(w);
+  const first = mapItems(w);
+  const second = await proposed(w);
+  // the first run's suggestions were replaced by the second's, and the note says so
+  for (const old of first)
+    expect(w.repos.ai.getItem(old.id)?.review, old.target).toBe("rejected");
+  expect(second?.note).toBe(
+    "3 older suggestions were set aside: this map replaced them.",
+  );
+  const pending = w.repos.ai
+    .listItems({ review: "suggested" })
+    .filter((i) => i.kind === HL_MAP_KIND);
+  expect(pending.map((i) => i.runId)).toEqual([
+    second?.id,
+    second?.id,
+    second?.id,
+  ]);
+  for (const target of ["h1", "h2", "p3"])
+    await reviewItem(w.ctx, TEACHER, itemFor(w, target).id, {
+      state: "rejected",
+    });
+  // nothing waits anywhere, so the lock is allowed
+  expect(hlMapView(w.repos, w.packs, IB_COURSE).waiting).toBe(0);
+  lockHlMap(w.repos, IB_COURSE, NOW);
+  expect(hlMapView(w.repos, w.packs, IB_COURSE).lockedAt).not.toBeNull();
+});
+
+test("the lock counts every waiting map suggestion of the course, even one whose topic left the map", async () => {
+  const w = await world();
+  await proposed(w);
+  for (const target of ["h1", "p3"])
+    await reviewItem(w.ctx, TEACHER, itemFor(w, target).id, {
+      state: "accepted",
+    });
+  // h2 moved to the core track: it is no longer on the map, but its suggestion still waits
+  saveScheme(
+    w.repos,
+    w.packs,
+    IB_COURSE,
+    w.repos.scheme
+      .items(IB_COURSE)
+      .map((i) => (i.id === "h2" ? { ...i, track: "core" as const } : i)),
+    [],
+  );
+  const view = hlMapView(w.repos, w.packs, IB_COURSE);
+  expect(view.topics.map((t) => t.id)).toEqual(["h1", "p3"]);
+  expect(view.waiting).toBe(1);
+  const e = await refusal(() => lockHlMap(w.repos, IB_COURSE, NOW));
+  expect([e.status, e.code, e.message]).toEqual([
+    409,
+    "unreviewed",
+    "Review every suggestion before you lock the map: 1 is waiting.",
+  ]);
+});
