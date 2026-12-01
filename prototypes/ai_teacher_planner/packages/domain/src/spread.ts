@@ -242,22 +242,36 @@ const titleOf = (i: SowItem | undefined, id: string) =>
 
 /**
  * Whether the item a held-back entry names is still there: an `assessment`
- * guard needs an assessment of her scheme with that title, a `report` guard
- * one still linked to a report. Other guards (block ends, the revision block,
- * an exam, her buffer lesson) always stand.
+ * guard needs the assessment of her scheme with its item id, a `report` guard
+ * needs that one still linked to a report. The id decides, never the title: a
+ * renamed assessment still stands (Task 4.2b). Other guards (block ends, the
+ * revision block, an exam, her buffer lesson) always stand. An assessment or
+ * report guard stored before the id was kept names no item, so it goes.
  */
 export function guardStands(
   guard: LateGuard,
   items: readonly SowItem[],
 ): boolean {
   if (guard.kind !== "assessment" && guard.kind !== "report") return true;
+  if (guard.itemId == null) return false;
   return items.some(
     (i) =>
+      i.id === guard.itemId &&
       i.kind === "assessment" &&
       i.assessment !== null &&
-      titleOf(i, i.id) === guard.label &&
       (guard.kind === "assessment" || isLinked(i)),
   );
+}
+
+/** The guard as the plan shows it now: named by its item's current title, while that item is hers. */
+function namedNow(
+  guard: LateGuard,
+  items: ReadonlyMap<string, SowItem>,
+): LateGuard {
+  const item = guard.itemId == null ? undefined : items.get(guard.itemId);
+  return item === undefined
+    ? { ...guard }
+    : { ...guard, label: titleOf(item, item.id) };
 }
 
 interface Broken {
@@ -340,7 +354,12 @@ export function newlyLate(args: {
           at: k,
           rule: 0,
           order: 0,
-          guard: { kind: cp.kind, label: cp.label, date: cp.date },
+          guard: {
+            kind: cp.kind,
+            label: cp.label,
+            date: cp.date,
+            itemId: cp.itemId,
+          },
         },
         o.groupId,
       );
@@ -365,7 +384,12 @@ export function newlyLate(args: {
         at: k,
         rule: 1,
         order: item?.order ?? Number.POSITIVE_INFINITY,
-        guard: { kind: "buffer", label: titleOf(item, itemId), date: cp.date },
+        guard: {
+          kind: "buffer",
+          label: titleOf(item, itemId),
+          date: cp.date,
+          itemId,
+        },
       },
       a.groupId,
     );
@@ -436,7 +460,12 @@ export function newlyLate(args: {
           at: k,
           rule: 2,
           order: item.order,
-          guard: { kind: "report", label: titleOf(item, a.itemId), date },
+          guard: {
+            kind: "report",
+            label: titleOf(item, a.itemId),
+            date,
+            itemId: a.itemId,
+          },
         },
         a.groupId,
       );
@@ -462,9 +491,10 @@ export interface HeldTry {
  * The spread's summary for the snapshot. `given`: each item of `extras` with
  * at least one, in scheme order, `kept` when it is in `kept`, with its row's
  * reason, else the head's reason, else "extra time". `heldBack`: the walk's held
- * tries grouped by item and guard, and `keptHeld` (the head's held-back entries
- * the plan keeps), in scheme order (then the order found), with the union of
- * the groups. `belowBuffer`: the groups with fewer spare lessons than her
+ * tries grouped by item and guard (the guard's item id, else its label), and
+ * `keptHeld` (the head's held-back entries the plan keeps, each named by its
+ * guard item's current title), in scheme order (then the order found), with
+ * the union of the groups. `belowBuffer`: the groups with fewer spare lessons than her
  * buffer in `last` that would meet it without their extras in `pushing`
  * (default `kept`; Task 4.2b: every extra kept from the head) still to teach,
  * so only groups those extras pushed below it (Contract correction 4); empty
@@ -518,7 +548,14 @@ export function spreadSummary(args: {
 
   const groups = new Map<string, ExtraHeldBack>();
   const keyOf = (h: HeldTry) =>
-    [h.itemId, h.guard.kind, h.guard.label, h.guard.date].join("\u0000");
+    [
+      h.itemId,
+      h.guard.kind,
+      h.guard.itemId == null
+        ? `label:${h.guard.label}`
+        : `id:${h.guard.itemId}`,
+      h.guard.date,
+    ].join("\u0000");
   for (const h of args.held) {
     const k = keyOf(h);
     const was = groups.get(k);
@@ -538,7 +575,7 @@ export function spreadSummary(args: {
   const found = [
     ...(args.keptHeld ?? []).map((h) => ({
       ...h,
-      guard: { ...h.guard },
+      guard: namedNow(h.guard, items),
       groupIds: [...h.groupIds],
     })),
     ...groups.values(),

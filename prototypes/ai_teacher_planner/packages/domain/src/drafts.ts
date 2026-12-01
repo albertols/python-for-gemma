@@ -107,12 +107,17 @@ function fnv1a(text: string, seed = 0x811c9dc5): string {
  * holds, spare edits by slot and purpose); her skips; the exams' dates and
  * groups; the revision weeks; her rule, board, skips and the report windows'
  * keys and deadlines; the spread's rows (item, priority, cap) and buffer, or
- * none. Never a title, note, reference, type, marks, provenance, AI review,
- * reason, room or colour: an edit to those changes no plan. Arrays are read
- * in any order. Two 32-bit hashes of the canonical text.
+ * none; the exams' codes too (one checkpoint per code). Never a title, note,
+ * reference, type, marks, provenance, AI review, reason, room or colour: an
+ * edit to those changes no plan (a held-back note follows her assessment by
+ * its id, `guardStands`). Lists are read in any order, and every record is
+ * read field by field, by name: a list here never holds values whose place
+ * carries meaning, or (priority 1, cap 2) would read as (priority 2, cap 1).
+ * Two 32-bit hashes of the canonical text.
  */
 export function realInputsKey(inputs: PlanInputs): string {
-  // canonical text: object keys sorted, arrays sorted (the engine is order-free)
+  // canonical text: object keys sorted, arrays sorted (the engine is order-free);
+  // so an array is only ever a list of like things, never a record
   const canon = (v: unknown): string => {
     if (Array.isArray(v)) return `[${v.map(canon).sort().join(",")}]`;
     if (v !== null && typeof v === "object")
@@ -126,20 +131,20 @@ export function realInputsKey(inputs: PlanInputs): string {
   const d = inputs.drafting;
   const text = canon({
     courseId: inputs.courseId,
-    groups: inputs.groups.map((g) => [
-      g.id,
-      g.yearGroup,
-      g.programme,
-      g.courseId,
-      g.track,
-    ]),
+    groups: inputs.groups.map((g) => ({
+      id: g.id,
+      yearGroup: g.yearGroup,
+      programme: g.programme,
+      courseId: g.courseId,
+      track: g.track,
+    })),
     blocks: inputs.blocks,
-    slots: inputs.slots.map((x) => [
-      x.key,
-      x.status,
-      x.weekLabel,
-      x.doubleWith,
-    ]),
+    slots: inputs.slots.map((x) => ({
+      key: x.key,
+      status: x.status,
+      weekLabel: x.weekLabel,
+      doubleWith: x.doubleWith,
+    })),
     items: inputs.items.map((i) => ({
       id: i.id,
       courseId: i.courseId,
@@ -164,21 +169,39 @@ export function realInputsKey(inputs: PlanInputs): string {
     coverChoices: inputs.coverChoices,
     homework: inputs.homework,
     holds: inputs.holds,
-    flexEdits: inputs.flexEdits.map((e) => [e.slotKey, e.purpose]),
+    flexEdits: inputs.flexEdits.map((e) => ({
+      slotKey: e.slotKey,
+      purpose: e.purpose,
+    })),
     skips: inputs.log
       .filter((e) => e.outcome === "skipped")
-      .map((e) => [e.groupId, e.lessonId, e.slotKey]),
-    exams: inputs.exams.map((e) => [e.date, e.groupIds]),
+      .map((e) => ({
+        groupId: e.groupId,
+        lessonId: e.lessonId,
+        slotKey: e.slotKey,
+      })),
+    exams: inputs.exams.map((e) => ({
+      code: e.code,
+      date: e.date,
+      groupIds: e.groupIds,
+    })),
     revisionWeeks: inputs.revisionWeeks,
     drafting: d && {
       rule: d.rule,
       board: d.board,
       skips: d.skips,
-      reports: d.reports.map((w) => [reportKey(w), w.dataDeadline]),
+      reports: d.reports.map((w) => ({
+        reportKey: reportKey(w),
+        dataDeadline: w.dataDeadline,
+      })),
     },
     spread: inputs.spread && {
       buffer: inputs.spread.buffer,
-      rows: inputs.spread.rows.map((r) => [r.itemId, r.priority, r.cap]),
+      rows: inputs.spread.rows.map((r) => ({
+        itemId: r.itemId,
+        priority: r.priority,
+        cap: r.cap,
+      })),
     },
   });
   return fnv1a(text) + fnv1a(text, 0x01000193);

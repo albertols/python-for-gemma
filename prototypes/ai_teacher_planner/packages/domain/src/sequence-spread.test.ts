@@ -16,6 +16,7 @@ import type { SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
 import {
   belowBufferSentence,
+  guardStands,
   heldBackSentence,
   newlyLate,
   spareCounts,
@@ -177,6 +178,7 @@ describe("held back before an earlier deadline", () => {
       kind: "assessment",
       label: "Assessment 30",
       date: "2027-03-01",
+      itemId: "a30",
     };
     expect(spreadOf(h)?.heldBack).toEqual([
       { itemId: "c27", count: 1, guard, groupIds: all },
@@ -210,7 +212,12 @@ describe("held back before an earlier deadline", () => {
     expect(x.overflow).toEqual([]);
     // c28's first extra fits; every other extra before Assessment 30 would drop "Buffer"
     expect(given(x)).toEqual({ c28: 1, c31: 1, c32: 1, c33: 1, c34: 1 });
-    const guard = { kind: "buffer", label: "Buffer", date: "2027-03-01" };
+    const guard = {
+      kind: "buffer",
+      label: "Buffer",
+      date: "2027-03-01",
+      itemId: "b1",
+    };
     const all = ["13 1", "13 3", "13 5"];
     expect(spreadOf(x)?.heldBack).toEqual([
       { itemId: "c27", count: 1, guard, groupIds: all },
@@ -498,7 +505,12 @@ describe("fix round 1", () => {
       {
         itemId: "c29",
         count: 1,
-        guard: { kind: "report", label: "Linked test", date: "2027-02-12" },
+        guard: {
+          kind: "report",
+          label: "Linked test",
+          date: "2027-02-12",
+          itemId: "a4",
+        },
         groupIds: GROUPS,
       },
     ]);
@@ -570,6 +582,7 @@ describe("newlyLate", () => {
       kind: "assessment",
       label: "Assessment 30",
       date: cpA30?.date,
+      itemId: "a30",
       groupIds: ["13 1", "13 5"],
     });
   });
@@ -621,6 +634,7 @@ describe("newlyLate", () => {
       kind: "buffer",
       label: "Buffer",
       date: cpA30?.date,
+      itemId: "b1",
       groupIds: ["13 3"],
     });
   });
@@ -679,8 +693,59 @@ describe("newlyLate", () => {
       kind: "report",
       label: "Linked test",
       date: "2027-03-01",
+      itemId: "a4",
       groupIds: ["13 1"],
     });
+  });
+});
+
+describe("guardStands (Task 4.2b): a held-back note follows her assessment by its id", () => {
+  const a30 = w.items.find((i) => i.id === "a30") as SowItem;
+  const guard = {
+    kind: "assessment" as const,
+    label: "Assessment 30",
+    date: "2027-03-01",
+    itemId: "a30",
+  };
+
+  test("it stands while the item is hers, whatever its title", () => {
+    expect(a30.title).toBe("Assessment 30");
+    expect(guardStands(guard, w.items)).toBe(true);
+    const renamed = w.items.map((i) =>
+      i === a30 ? { ...i, title: "Mock paper" } : i,
+    );
+    expect(guardStands(guard, renamed)).toBe(true);
+  });
+
+  test("another assessment with the same title does not stand in for it", () => {
+    const other = w.items.map((i) => (i === a30 ? { ...i, id: "a31" } : i));
+    expect(guardStands(guard, other)).toBe(false);
+    expect(
+      guardStands(
+        guard,
+        w.items.filter((i) => i !== a30),
+      ),
+    ).toBe(false);
+  });
+
+  test("a report guard needs the item still linked to a report (undated, with a report)", () => {
+    const report = { ...guard, kind: "report" as const };
+    expect(guardStands(report, w.items)).toBe(false);
+    const linked = w.items.map((i) =>
+      i === a30 && i.assessment
+        ? { ...i, assessment: { ...i.assessment, date: null, forReport: "r" } }
+        : i,
+    );
+    expect(guardStands(report, linked as SowItem[])).toBe(true);
+  });
+
+  test("a block end, the revision block, an exam and her buffer lesson always stand; a guard stored without an id goes", () => {
+    for (const kind of ["block-end", "revision", "exam", "buffer"] as const)
+      expect(guardStands({ kind, label: "x", date: "2027-03-01" }, [])).toBe(
+        true,
+      );
+    const { itemId: _id, ...old } = guard;
+    expect(guardStands(old, w.items)).toBe(false);
   });
 });
 

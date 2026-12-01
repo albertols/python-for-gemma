@@ -56,11 +56,18 @@ export interface SpreadInputs {
  * slot's date) or her scheme's buffer lesson (`buffer`: the item's title, and
  * the date of the checkpoint it would be dropped for). The date is for the
  * block-end sentence (pre-flight finding 12).
+ *
+ * `itemId` is the scheme item behind it: her assessment (an `assessment`
+ * checkpoint or a `report` guard) or her buffer lesson; null for a block end,
+ * the revision block and an exam. A kept held-back note follows that item by
+ * its id (Task 4.2b): `label` is its title when the plan was made, for
+ * display only. A plan stored before the id was kept has none.
  */
 export interface LateGuard {
   kind: Checkpoint["kind"] | "report" | "buffer";
   label: string;
   date: IsoDate;
+  itemId?: string | null;
 }
 
 /** Extra lessons of one item held back because they would make a group newly late. */

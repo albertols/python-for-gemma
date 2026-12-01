@@ -28,6 +28,21 @@ const isDeepStrictEqual = (a: unknown, b: unknown): boolean => {
   }
 };
 const run = { numRuns: 25 };
+/**
+ * By hand: `PLANNER_STRESS=<name>:<runs>:<seed>` runs the property of that
+ * name with that many runs from that seed (the default otherwise).
+ */
+const stress = (
+  name: string,
+  usual: { numRuns: number },
+): { numRuns: number; seed?: number } => {
+  const [which, runs, seed] = (process.env.PLANNER_STRESS ?? "").split(":");
+  return which === name && runs
+    ? { numRuns: Number(runs), ...(seed ? { seed: Number(seed) } : {}) }
+    : usual;
+};
+/** A property's time limit: a minute, or an hour for a run by hand. */
+const limit = process.env.PLANNER_STRESS ? 3_600_000 : 60_000;
 /** ruleWorld's Report 4 (due 12 Mar 2027), for a quiz linked to it. */
 const REPORT_4 = Object.keys(ruleWorld().drafting?.rule.choices ?? {}).find(
   (k) => k.endsWith("Report 4: Long"),
@@ -439,9 +454,9 @@ describe("revision properties", () => {
               upToDate: upToDateOn(nextEdited, head, today),
             }).toEqual({ at, today, upToDate: true });
         }),
-        run,
+        stress("time", run),
       ),
-    60_000,
+    limit,
   );
 
   /** A case of the property, checked on every later day (and after its change). */
@@ -689,4 +704,283 @@ describe("revision properties", () => {
       laterDays(world).filter((d) => !upToDateOn(edited, head, d)),
     ).toEqual([]);
   });
+
+  // Task 4.2b re-review 2: the key sees every real edit of a "Needs more
+  // time" row, and a held-back note follows her assessment, not its name.
+  const CE2: TimeCase = {
+    base: "spread",
+    homework: null,
+    buffer: 0,
+    more: 13,
+    counts: [1, 3, 6, 2, 1, 4],
+    quiz: { after: 5, slotUse: "whole", link: false },
+    noop: "none",
+    change: null,
+    cut: [6532],
+    revisionWeeks: 0,
+    exam: null,
+    start: "2027-01-11",
+    days: [4756, 0],
+  };
+  const CE3: TimeCase = {
+    base: "spread",
+    homework: null,
+    buffer: 0,
+    more: 7,
+    counts: [1, 2, 1, 6, 1, 1],
+    quiz: { after: 5, slotUse: "whole", link: true },
+    noop: "none",
+    change: null,
+    cut: [2035],
+    revisionWeeks: 3,
+    exam: null,
+    start: "2027-01-11",
+    days: [0],
+  };
+  const S7117: TimeCase = {
+    base: "spread",
+    homework: { group: 1, item: 7 },
+    buffer: 3,
+    more: 3,
+    counts: [6, 1, 4, 5, 5, 5],
+    quiz: { after: 5, slotUse: "in-lesson", link: false },
+    noop: "none",
+    change: null,
+    cut: [],
+    revisionWeeks: 1,
+    exam: null,
+    start: "2026-12-07",
+    days: [0],
+  };
+  /** The head as if its inputs had really changed: a re-plan on it carries nothing over by the key. */
+  const forcedKey = (head: PlanSnapshot): PlanSnapshot =>
+    head.reportMatch
+      ? copy({
+          ...head,
+          reportMatch: { ...head.reportMatch, inputs: "another key" },
+        })
+      : head;
+  const givenOf = (s: PlanSnapshot) =>
+    (s.spread?.given ?? []).map((g) => `${g.itemId} x${g.extras}`).join(", ");
+
+  test.each([
+    ["CE1", CE1, "c28 x1, c29 x2, c30 x1, c31 x1, c33 x1, c34 x1"],
+    ["CE2", CE2, "c28 x1, c29 x2, c30 x1"],
+    ["seed 7117", S7117, "c28 x1, c29 x2, c30 x1, c31 x1, c33 x1, c34 x1"],
+  ] as const)(
+    "%s: a row's priority 1 and cap 2 set to priority 2 and cap 1 is a real change, and the freed lesson goes to the next row",
+    (_name, c, expected) => {
+      const { world } = timeWorld(c);
+      const head = sequence(world);
+      const sp = world.spread as NonNullable<PlanInputs["spread"]>;
+      const row = sp.rows.find((r) => r.priority === 1 && r.cap === 2);
+      expect(row?.itemId).toBe("c28");
+      const edited: PlanInputs = {
+        ...world,
+        today: laterDays(world)[1] as string,
+        spread: {
+          ...sp,
+          rows: sp.rows.map((r) =>
+            r === row ? { ...r, priority: 2 as const, cap: 1 as const } : r,
+          ),
+        },
+      };
+      expect(realInputsKey(edited)).not.toBe(realInputsKey(world));
+      const fresh = freshOnHead(edited, head);
+      expect(givenOf(fresh)).toBe(expected);
+      expect(fresh).toEqual(freshOnHead(edited, forcedKey(head)));
+    },
+  );
+
+  test("the key reads each field of a row, a slot and an exam by its name", () => {
+    const { world } = timeWorld(CE1);
+    const sp = world.spread as NonNullable<PlanInputs["spread"]>;
+    const row = sp.rows[0] as (typeof sp.rows)[number];
+    const rows = (priority: 1 | 2 | 3, cap: 1 | 2): PlanInputs => ({
+      ...world,
+      spread: {
+        ...sp,
+        rows: [{ ...row, priority, cap }, ...sp.rows.slice(1)],
+      },
+    });
+    expect(realInputsKey(rows(1, 2))).not.toBe(realInputsKey(rows(2, 1)));
+    // the order of the rows, and of any other list, is not read
+    expect(
+      realInputsKey({
+        ...world,
+        spread: { ...sp, rows: [...sp.rows].reverse() },
+      }),
+    ).toBe(realInputsKey(world));
+    // a double's second lesson is not its first
+    const [a, b] = world.slots;
+    if (a === undefined || b === undefined) throw new Error("no slots");
+    const doubled = (first: typeof a, second: typeof a): PlanInputs => ({
+      ...world,
+      slots: world.slots.map((s) =>
+        s === first
+          ? { ...s, doubleWith: second.key }
+          : s === second
+            ? { ...s, doubleWith: null }
+            : s,
+      ),
+    });
+    expect(realInputsKey(doubled(a, b))).not.toBe(realInputsKey(doubled(b, a)));
+    // the sequencer keeps one checkpoint per exam code
+    const exam = world.exams[0];
+    if (exam === undefined) throw new Error("no exam");
+    expect(
+      realInputsKey({
+        ...world,
+        exams: [{ ...exam, code: `${exam.code}X` }, ...world.exams.slice(1)],
+      }),
+    ).not.toBe(realInputsKey(world));
+    // its title is display only
+    expect(
+      realInputsKey({
+        ...world,
+        exams: [{ ...exam, title: `${exam.title}X` }, ...world.exams.slice(1)],
+      }),
+    ).toBe(realInputsKey(world));
+  });
+
+  test("CE3: renaming her assessment keeps the held-back notes, under its new name", () => {
+    const { world } = timeWorld(CE3);
+    const head = sequence(world);
+    const held = (s: PlanSnapshot) =>
+      (s.spread?.heldBack ?? []).map((h) => [
+        h.itemId,
+        h.guard.kind,
+        h.guard.itemId,
+        h.guard.label,
+      ]);
+    expect(held(head)).toEqual([
+      ["c27", "report", "q1", "q1"],
+      ["c30", "report", "q1", "q1"],
+    ]);
+    const renamed: PlanInputs = {
+      ...world,
+      today: laterDays(world)[1] as string,
+      items: world.items.map((i) =>
+        i.kind === "assessment" ? { ...i, title: `${i.title} (renamed)` } : i,
+      ),
+    };
+    expect(realInputsKey(renamed)).toBe(realInputsKey(world));
+    const fresh = freshOnHead(renamed, head);
+    expect(held(fresh)).toEqual([
+      ["c27", "report", "q1", "q1 (renamed)"],
+      ["c30", "report", "q1", "q1 (renamed)"],
+    ]);
+    expect(givenOf(fresh)).toBe(givenOf(head));
+    // a re-walk (after a real change) keeps and names them the same way
+    expect(held(freshOnHead(renamed, forcedKey(head)))).toEqual(held(fresh));
+    // the new name is the only difference from the head; the plan stores the
+    // name it shows, so it reads out of date until she accepts it, and then
+    // stays up to date
+    expect(
+      copy(fresh.spread?.heldBack ?? []).map((h) => ({
+        ...h,
+        guard: { ...h.guard, label: "q1" },
+      })),
+    ).toEqual(head.spread?.heldBack);
+    expect(upToDateOn(renamed, head, renamed.today)).toBe(false);
+    const accepted = copy(fresh);
+    expect(
+      laterDays(renamed).filter((d) => !upToDateOn(renamed, accepted, d)),
+    ).toEqual([]);
+  });
+
+  /** A real edit of her locked list: a row's priority, its cap, both swapped, a row removed, or the list unlocked. */
+  const rowEdits = fc.record({
+    kind: fc.constantFrom(
+      "priority" as const,
+      "cap" as const,
+      "swap" as const,
+      "remove" as const,
+      "unlock" as const,
+      "lock" as const,
+    ),
+    pick: fc.nat(10_000),
+    day: fc.nat(10_000),
+  });
+  type RowEdit = typeof rowEdits extends fc.Arbitrary<infer T> ? T : never;
+  function rowEdit(w: PlanInputs, e: RowEdit): PlanInputs {
+    const sp = w.spread;
+    if (sp === null || sp.rows.length === 0) return w;
+    if (e.kind === "unlock" || e.kind === "lock") return { ...w, spread: null };
+    const at = e.pick % sp.rows.length;
+    const next = (p: 1 | 2 | 3) => (p === 3 ? 1 : ((p + 1) as 2 | 3));
+    return {
+      ...w,
+      spread: {
+        ...sp,
+        rows: sp.rows.flatMap((r, i) =>
+          i !== at
+            ? [r]
+            : e.kind === "remove"
+              ? []
+              : e.kind === "priority"
+                ? [{ ...r, priority: next(r.priority) }]
+                : e.kind === "cap"
+                  ? [{ ...r, cap: r.cap === 1 ? (2 as const) : (1 as const) }]
+                  : // priority and cap exchanged (1, 2) ↔ (2, 1); a row with equal ones moves both
+                    r.priority === r.cap
+                    ? [
+                        {
+                          ...r,
+                          priority: next(r.priority),
+                          cap: r.cap === 1 ? (2 as const) : (1 as const),
+                        },
+                      ]
+                    : r.priority <= 2
+                      ? [
+                          {
+                            ...r,
+                            priority: r.cap,
+                            cap: r.priority as 1 | 2,
+                          },
+                        ]
+                      : [{ ...r, priority: 1 as const }],
+        ),
+      },
+    };
+  }
+  /**
+   * After a real edit of the list on a later day (also after a re-accepted
+   * change), the re-plan on the head is the plan a head with another key
+   * gives: the key missed nothing, so nothing was carried that should not be.
+   */
+  const rowEditProp = (c: TimeCase, e: RowEdit) => {
+    const { world } = timeWorld(c);
+    const days = laterDays(world);
+    const check = (w: PlanInputs, head: PlanSnapshot, from: string) => {
+      const after = days.filter((d) => d > from);
+      const today = after[e.day % Math.max(after.length, 1)];
+      if (today === undefined) return;
+      // "lock": the head was made with the list unlocked, and she locks it
+      const edited = { ...(e.kind === "lock" ? w : rowEdit(w, e)), today };
+      const fresh = freshOnHead(edited, head);
+      expect(realInputsKey(edited)).not.toBe(head.reportMatch?.inputs);
+      expect(fresh).toEqual(freshOnHead(edited, forcedKey(head)));
+    };
+    const before = e.kind === "lock" ? rowEdit(world, e) : world;
+    const first = sequence(before);
+    check(world, first, world.today);
+    if (!c.change) return;
+    const at = days[c.change.at % days.length];
+    if (at === undefined) return;
+    const next = changed(world, c.change, at);
+    const nextBefore = e.kind === "lock" ? rowEdit(next, e) : next;
+    check(next, copy(freshOnHead(nextBefore, first)), at);
+  };
+  const spreadCases = timeCases.map((c) => ({ ...c, base: "spread" as const }));
+
+  test(
+    "a real edit of a locked row (priority, cap, both, removed, unlocked or locked): the re-plan carries nothing the edit should change",
+    () =>
+      fc.assert(
+        fc.property(spreadCases, rowEdits, rowEditProp),
+        stress("rows", run),
+      ),
+    limit,
+  );
 });
