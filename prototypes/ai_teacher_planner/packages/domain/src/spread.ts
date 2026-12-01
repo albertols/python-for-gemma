@@ -442,9 +442,11 @@ export interface HeldTry {
  * The spread's summary for the snapshot. `given`: each item of `extras` with
  * at least one, in scheme order, `kept` when it is in `kept`, with its row's
  * reason, else the head's reason, else "extra time". `heldBack`: the walk's held
- * tries grouped by item and guard, in scheme order (then the order found), with
- * the union of the groups. `belowBuffer`: the groups with fewer spare lessons
- * than her buffer in `last` that would meet it without their kept extras still
+ * tries grouped by item and guard, and `keptHeld` (the head's held-back entries
+ * of started items, which keep the head's decision as they keep its count), in
+ * scheme order (then the order found), with the union of the groups.
+ * `belowBuffer`: the groups with fewer spare lessons than her buffer in
+ * `last` that would meet it without their kept extras still
  * to teach, so only groups the kept extras pushed below it (Contract correction
  * 4); empty when nothing is kept, since then the buffer holds by the budget.
  */
@@ -456,6 +458,7 @@ export function spreadSummary(args: {
   extras: ReadonlyMap<string, number>;
   kept: ReadonlyMap<string, number>;
   held: readonly HeldTry[];
+  keptHeld?: readonly ExtraHeldBack[];
 }): SpreadSummary {
   const { inputs, last, kept } = args;
   const buffer = inputs.spread?.buffer ?? 0;
@@ -509,7 +512,14 @@ export function spreadSummary(args: {
       was.groupIds = [...new Set([...was.groupIds, ...groupIds])].sort(cmp);
     }
   }
-  const found = [...groups.values()];
+  const found = [
+    ...(args.keptHeld ?? []).map((h) => ({
+      ...h,
+      guard: { ...h.guard },
+      groupIds: [...h.groupIds],
+    })),
+    ...groups.values(),
+  ];
   const heldBack = found
     .map((h, i) => ({ h, i }))
     .sort((a, b) => schemeOrder(a.h.itemId, b.h.itemId) || a.i - b.i)

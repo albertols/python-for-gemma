@@ -37,6 +37,7 @@ import {
   type Placement,
   type PlanInputs,
   type PlanSnapshot,
+  spreadOf,
 } from "./plan.ts";
 import type { SowItem } from "./scheme.ts";
 import { bySlotOrder, type Slot, type SlotKey } from "./slots.ts";
@@ -258,7 +259,8 @@ function prepareGroup(
     return slot ? { ...f, viaCover: slot.status === "cover" } : f;
   };
   // Her assessments behind her are history and stay in every plan, unless she
-  // has since dated the item today or later (it is planned again there).
+  // has since dated the item today or later (it is planned again there) or
+  // taken it out of the scheme.
   const redated = new Set(
     inputs.items
       .filter(
@@ -269,7 +271,10 @@ function prepareGroup(
       )
       .map((i) => i.id),
   );
-  const behind = carried.pastAssessments.filter((a) => !redated.has(a.itemId));
+  const inScheme = new Set(inputs.items.map((i) => i.id));
+  const behind = carried.pastAssessments.filter(
+    (a) => inScheme.has(a.itemId) && !redated.has(a.itemId),
+  );
   out.assessments.push(...behind);
   const behindIds = new Set(behind.map((a) => a.itemId));
   if (declared === null) {
@@ -1361,10 +1366,10 @@ const NO_EXTRAS: ReadonlyMap<string, number> = new Map();
  * the M2b passes. `p0` is the plan without extras of its own: taught and frozen
  * extras are carried in it like any history. A listed item that has started for
  * any group (declared, history, or frozen from the head) keeps the head's count
- * of extras; the others are tried one extra lesson at a time in `fillOrder`,
- * each a sequencer pass, and each kept only if no group becomes newly late
- * compared with the plan with only the kept extras (`ref`). A held-back extra
- * spends no budget. The walk stops when the budget is spent.
+ * of extras and its held-back entries; the others are tried one extra lesson
+ * at a time in `fillOrder`, each a sequencer pass, and each kept only if no
+ * group becomes newly late compared with the plan with only the kept extras
+ * (`ref`). A held-back extra spends no budget. The walk stops when the budget is spent.
  *
  * Off (no spread, or no locked rows): `p0` as it is, so future extras go and
  * taught and frozen ones stay; its summary names those (kept, with the count
@@ -1444,6 +1449,10 @@ function spreadExtras(
     spent += 1;
     last = p;
   }
+  // a started item keeps the head's held-back entries, as it keeps its count
+  const keptHeld = (
+    inputs.previous ? (spreadOf(inputs.previous)?.heldBack ?? []) : []
+  ).filter((h) => started.has(h.itemId) && inScheme.has(h.itemId));
   return {
     ...last,
     spread: spreadSummary({
@@ -1454,6 +1463,7 @@ function spreadExtras(
       extras: given,
       kept,
       held,
+      keptHeld,
     }),
   };
 }

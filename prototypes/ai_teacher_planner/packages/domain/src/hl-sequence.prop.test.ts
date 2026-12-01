@@ -295,9 +295,11 @@ describe("HL fill properties", () => {
   // Fix round 1 of Task 4.2: a topic in progress before the replan stays in
   // progress, so an accepted plan's HL lessons do not move just because days
   // pass. Spare lessons are compared as spare lessons: their numbers restart
-  // once earlier spares are behind her, on both tracks and in IAL plans too
-  // (measured on paceWorld: only spare numbers differ), so `isUpToDate` is not
-  // asserted here; the unit test of the review's case asserts it.
+  // once earlier spares are behind her. Since Task 4.2a `isUpToDate` compares
+  // them by slot, window and purpose (its property covers ibWorld). It is not
+  // asserted here: her pins in these cases may sit on a slot that is behind her
+  // on the later day, and such a pin's conflict changes kind as days pass
+  // (pin-slot-unavailable, then pin-frozen), reported in task 4.2a.
   test("replanning on a later day on top of the accepted head, with nothing else changed, keeps the future HL lessons", () =>
     fc.assert(
       fc.property(cases, fc.constantFrom(...LATER), (c, today) => {

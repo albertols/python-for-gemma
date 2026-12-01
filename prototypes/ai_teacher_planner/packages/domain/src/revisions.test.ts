@@ -1381,4 +1381,92 @@ describe("a plan stays up to date as days pass", () => {
       laterDays(changed).filter((d) => !upToDate(changed, head, d)),
     ).toEqual([]);
   });
+
+  test("homework counts as done for a draft behind her: covers stay as one group's draft passes, also once accepted", () => {
+    // 13 3 does c4#2 as homework; its draft (4 Mar) passes a day before the others
+    const w = {
+      ...ruleWorld(),
+      homework: [{ groupId: "13 3", lessonId: "c4#2" }],
+    };
+    const head = sequence(w);
+    const covers = (s: PlanSnapshot) =>
+      draftsOf(s).map((d) => [d.groupId, d.covers]);
+    const all = [
+      ["13 1", ["c3", "c4"]],
+      ["13 3", ["c3", "c4"]],
+      ["13 5", ["c3", "c4"]],
+    ];
+    expect(covers(head)).toEqual(all);
+    const fresh = freshOnHead(on(w, "2027-03-05"), head);
+    expect(covers(fresh)).toEqual(all);
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+    // accepted on 5 Mar, the drafts keep c3 and c4 for good
+    const again = accept(fresh);
+    expect(covers(freshOnHead(on(w, "2027-03-15"), again))).toEqual(all);
+  });
+
+  test("with a needs-more-time list and her item linked to a report, the plan is up to date on every later day", () => {
+    const base = spreadWorld({ a30: null });
+    const report4 = Object.keys(base.drafting?.rule.choices ?? {}).find((k) =>
+      k.endsWith("Report 4: Long"),
+    ) as NonNullable<NonNullable<SowItem["assessment"]>["forReport"]>;
+    const c27 = base.items.find((i) => i.id === "c27") as SowItem;
+    const linked: SowItem = {
+      ...c27,
+      id: "aL",
+      kind: "assessment",
+      lessons: 0,
+      title: "aL",
+      order: 99,
+      assessment: {
+        date: null,
+        type: "Test",
+        marks: 20,
+        durationMinutes: 30,
+        slotUse: "whole",
+        status: "planned",
+        covers: ["c27"],
+        forReport: report4,
+      },
+    };
+    const w = { ...base, items: [...base.items, linked] };
+    const head = sequence(w);
+    const held = (s: PlanSnapshot) =>
+      (spreadOf(s)?.heldBack ?? []).map((h) => h.itemId);
+    // every extra is held back by her linked item
+    expect(held(head)).toEqual([
+      "c27",
+      "c28",
+      "c29",
+      "c30",
+      "c31",
+      "c32",
+      "c33",
+      "c34",
+    ]);
+    // c27 starts on 30 Nov: it keeps the head's held-back entry, as it keeps its count
+    expect(held(freshOnHead(on(w, "2026-12-01"), head))).toEqual(held(head));
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  test("an assessment behind her that she takes out of the scheme leaves the plan", () => {
+    const w = herLikeWorld();
+    const head = sequence(w);
+    const later = {
+      ...on(w, "2026-12-02"),
+      items: w.items.filter((i) => i.id !== "q1"),
+    };
+    const fresh = freshOnHead(later, head);
+    expect(fresh.assessments.filter((a) => a.itemId === "q1")).toEqual([]);
+    // a real change, then settled once accepted
+    expect(isUpToDate({ head, fresh, slots: later.slots, flexEdits: [] })).toBe(
+      false,
+    );
+    const again = accept(fresh);
+    expect(
+      laterDays(later)
+        .filter((d) => d > "2026-12-02")
+        .filter((d) => !upToDate(later, again, d)),
+    ).toEqual([]);
+  });
 });

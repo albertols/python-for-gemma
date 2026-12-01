@@ -515,10 +515,11 @@ function before(a: SlotKey, b: SlotKey, orSame: boolean): boolean {
  * with a planned draft of the report has each lesson declared, delivered in
  * history, or placed before its draft's slot (the same slot counts for an
  * in-lesson draft). A group whose draft of the report is sat and behind her
- * still counts, by the lessons placed before its slot (declared ones too), so
- * the covers do not change as the groups' drafts pass one by one. An item
- * with no lesson for a group asks nothing of that group; an item with no
- * lesson for any of them is not covered. Left out:
+ * still counts, by the lessons placed before its slot and its delivered
+ * history with no slot (declared, homework), so the covers do not change as
+ * the groups' drafts pass one by one. An item with no lesson for a group asks
+ * nothing of that group; an item with no lesson for any of them is not
+ * covered. Left out:
  * items covered by her assessments dated before a group's draft (dated as
  * `countsFor` dates them: a sat one by its date, a planned one by the first
  * pass, her linked item by its place in this plan, either of them behind her
@@ -598,11 +599,12 @@ export function draftCovers(args: {
             (p.state === "planned" &&
               p.slotKey !== null &&
               before(p.slotKey, d.slotKey, d.slotUse === "in-lesson"))
-          : // a sat draft: what came before its own slot, as it was then
-            p.state !== "skipped" &&
-            (p.slotKey === null
-              ? p.state === "declared"
-              : before(p.slotKey, d.slotKey, d.slotUse === "in-lesson")),
+          : // a sat draft: what came before its own slot, as it was then,
+            // and delivered history with no slot (declared, homework, …)
+            p.slotKey === null
+            ? DONE_STATES.has(p.state)
+            : p.state !== "skipped" &&
+              before(p.slotKey, d.slotKey, d.slotUse === "in-lesson"),
       );
     const covered = new Set<string>();
     for (const d of mine) {

@@ -1,4 +1,4 @@
-import { ibWorld, paceWorld, ruleWorld } from "@planner/fixtures";
+import { ibWorld, paceWorld, ruleWorld, spreadWorld } from "@planner/fixtures";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { PlanInputs, PlanSnapshot } from "./plan.ts";
@@ -160,19 +160,31 @@ describe("revision properties", () => {
     ));
 
   /**
-   * Cases for the passing of time: paceWorld, ibWorld or ruleWorld (drafting
-   * on, four reports), with no planned dated assessment (one past its date is a
+   * Cases for the passing of time: paceWorld, ibWorld, ruleWorld (drafting
+   * on, four reports) or spreadWorld (ruleWorld with a locked "Needs more
+   * time" list, M2c), with no planned dated assessment (one past its date is a
    * conflict until she says it was sat), other lesson counts, maybe one more
    * item (c5) so content runs into the spring reports, an undated assessment
    * after one item, some slots cancelled before the plan is made, other
    * revision weeks, an official exam (paceWorld; ruleWorld has its own), the
-   * plan accepted on one of a few days, and some later days. In ruleWorld the
-   * quiz may be linked to Report 4 (`link`). `change` re-accepts the plan on
+   * plan accepted on one of a few days, some later days, and maybe one lesson
+   * of one group set as homework. In ruleWorld the quiz may be linked to
+   * Report 4 (`link`). spreadWorld runs with buffer 0 and its quiz always
+   * linked: two known M2b/M2c interplays are open there (task-4.2a report,
+   * fix round 2). With a buffer, the spread's budget falls as the head's buffer
+   * spares pass and later extras are cut. An unlinked quiz is dated by the
+   * drafting first pass, which moves as extras become history. `change` re-accepts the plan on
    * one of the later days (`at`), after a real change or none: a slot of ours
    * cancelled ahead, or one more lesson of an item.
    */
   const timeCases = fc.record({
-    base: fc.constantFrom("pace" as const, "ib" as const, "rule" as const),
+    base: fc.constantFrom(
+      "pace" as const,
+      "ib" as const,
+      "rule" as const,
+      "spread" as const,
+    ),
+    homework: fc.option(fc.record({ group: fc.nat(5), item: fc.nat(10) })),
     more: fc.nat(20),
     counts: fc.array(fc.integer({ min: 1, max: 6 }), {
       minLength: 6,
@@ -216,7 +228,10 @@ describe("revision properties", () => {
         ? ibWorld()
         : c.base === "rule"
           ? ruleWorld()
-          : paceWorld();
+          : c.base === "spread"
+            ? spreadWorld({ a30: null, buffer: 0 })
+            : paceWorld();
+    const drafting = c.base === "rule" || c.base === "spread";
     const teaching = w.items
       .filter((i) => i.kind !== "assessment")
       .map((i, n) => ({ ...i, lessons: c.counts[n % c.counts.length] ?? 1 }));
@@ -250,7 +265,10 @@ describe("revision properties", () => {
           slotUse: c.quiz.slotUse,
           status: "planned",
           covers: [after.id],
-          ...(c.quiz.link && c.base === "rule" ? { forReport: REPORT_4 } : {}),
+          // in spreadWorld her quiz is always linked (see the note above)
+          ...((c.quiz.link && drafting) || c.base === "spread"
+            ? { forReport: REPORT_4 }
+            : {}),
         },
       });
     const ours = new Set(w.groups.map((g) => g.id));
@@ -265,23 +283,30 @@ describe("revision properties", () => {
         cut.has(s.key) ? { ...s, status: "cancelled" as const } : s,
       ),
       revisionWeeks: c.revisionWeeks,
-      exams:
-        c.base === "rule"
-          ? w.exams
-          : c.exam && c.base === "pace"
-            ? [
-                {
-                  id: "x1",
-                  code: "WBS14 01",
-                  title: "Unit 4",
-                  date: c.exam,
-                  session: "morning",
-                  durationMinutes: 120,
-                  groupIds: [...ours],
-                  source: null,
-                },
-              ]
-            : [],
+      homework: c.homework
+        ? [
+            {
+              groupId: w.groups[c.homework.group % w.groups.length]?.id ?? "",
+              lessonId: `${teaching[c.homework.item % teaching.length]?.id}#1`,
+            },
+          ]
+        : [],
+      exams: drafting
+        ? w.exams
+        : c.exam && c.base === "pace"
+          ? [
+              {
+                id: "x1",
+                code: "WBS14 01",
+                title: "Unit 4",
+                date: c.exam,
+                session: "morning",
+                durationMinutes: 120,
+                groupIds: [...ours],
+                source: null,
+              },
+            ]
+          : [],
     };
     const later = [...new Set(world.slots.map((s) => s.date))]
       .filter((d) => d > world.today)
