@@ -292,6 +292,26 @@ describe("homework and holds", () => {
     });
   });
 
+  test("homework on a frozen lesson whose slot she swaps is set: the swap released it", () => {
+    // fast-check seed -1630553031, shrunk: today 18 Nov, c2#2 is frozen on
+    // 19 Nov P3 in the head; her swap of that cover slot hits it (spec 10.8)
+    const s = sequence({
+      ...choose(withAbsence(paceWorld()), swap("13 3|2026-11-19|3", "c3#1")),
+      today: "2026-11-18",
+      previous: first,
+      homework: [{ groupId: "13 3", lessonId: "c2#2" }],
+    });
+    expect(placementOf(s, "13 3", "c2#2")).toMatchObject({
+      slotKey: null,
+      state: "homework",
+    });
+    expect(at(s, "13 3|2026-11-19|3")).toMatchObject({
+      lessonId: "c3#1",
+      viaCover: true,
+    });
+    expect(s.conflicts).toEqual([]);
+  });
+
   test("homework on a lesson not in the scheme is reported; on a lesson already behind her it is moot", () => {
     const w = paceWorld();
     w.positions = w.positions.map((p) =>

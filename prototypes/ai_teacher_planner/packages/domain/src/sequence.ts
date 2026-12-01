@@ -308,46 +308,18 @@ function prepareGroup(
       .map((l) => l.id),
   );
   const frozenLessons = new Set(carried.frozen.map((f) => f.lessonId));
-
-  // Her homework (M3): a lesson still to teach is set as homework and takes no
-  // slot. It counts as delivered. A lesson frozen in the horizon stays where it
-  // is, and one not in the scheme is reported; one already behind her is moot.
   const homework = [
     ...new Set(
       inputs.homework.filter((h) => h.groupId === g.id).map((h) => h.lessonId),
     ),
   ].sort(cmp);
-  for (const lessonId of homework) {
-    const reason = !known.has(lessonId)
-      ? "unknown"
-      : undeclared.has(lessonId) && frozenLessons.has(lessonId)
-        ? "frozen"
-        : null;
-    if (reason !== null)
-      out.conflicts.push({
-        kind: "homework-unavailable",
-        groupId: g.id,
-        lessonId,
-        reason,
-      });
-    if (!undeclared.has(lessonId) || frozenLessons.has(lessonId)) continue;
-    undeclared.delete(lessonId);
-    out.placements.push({
-      groupId: g.id,
-      lessonId,
-      slotKey: null,
-      state: "homework",
-      pinned: false,
-      mergedInto: null,
-      viaCover: false,
-    });
-  }
 
   // Her swaps (M3): another lesson is taught under cover in a cover slot. The
-  // swap lesson must still be to teach and not frozen in another slot, and the
-  // slot must not hold a frozen whole-slot assessment; otherwise the slot falls
-  // back to keep and the swap is reported. A valid swap releases the lesson
-  // frozen on its slot (spec 10.8: the lesson's own slot was hit).
+  // swap lesson must still be to teach, not set as homework and not frozen in
+  // another slot, and the slot must not hold a frozen whole-slot assessment;
+  // otherwise the slot falls back to keep and the swap is reported. A valid swap
+  // releases the lesson frozen on its slot (spec 10.8: the lesson's own slot was
+  // hit). Swaps come before homework so that a released lesson is no longer frozen.
   const choices = coverChoicesOf(inputs);
   const swaps: { slot: Slot; lessonId: LessonId }[] = [];
   const swapLessons = new Set<LessonId>();
@@ -362,6 +334,7 @@ function prepareGroup(
     const ok =
       known.has(lessonId) &&
       undeclared.has(lessonId) &&
+      !homework.includes(lessonId) &&
       !frozenLessons.has(lessonId) &&
       !swapLessons.has(lessonId) &&
       !carried.frozenAssessments.some(
@@ -380,6 +353,41 @@ function prepareGroup(
     swapLessons.add(lessonId);
   }
   const released = new Set(swaps.map((s) => s.slot.key));
+  const stillFrozen = new Set(
+    carried.frozen
+      .filter((f) => f.slotKey === null || !released.has(f.slotKey))
+      .map((f) => f.lessonId),
+  );
+
+  // Her homework (M3): a lesson still to teach is set as homework and takes no
+  // slot. It counts as delivered. A lesson frozen in the horizon stays where it
+  // is (one whose slot a swap released is not frozen any more), and one not in
+  // the scheme is reported; one already behind her is moot.
+  for (const lessonId of homework) {
+    const reason = !known.has(lessonId)
+      ? "unknown"
+      : undeclared.has(lessonId) && stillFrozen.has(lessonId)
+        ? "frozen"
+        : null;
+    if (reason !== null)
+      out.conflicts.push({
+        kind: "homework-unavailable",
+        groupId: g.id,
+        lessonId,
+        reason,
+      });
+    if (!undeclared.has(lessonId) || stillFrozen.has(lessonId)) continue;
+    undeclared.delete(lessonId);
+    out.placements.push({
+      groupId: g.id,
+      lessonId,
+      slotKey: null,
+      state: "homework",
+      pinned: false,
+      mergedInto: null,
+      viaCover: false,
+    });
+  }
 
   // Today and the next teaching day are frozen: copied as they are, their slots
   // taken. One on a slot that is now a cover slot is taught under cover.
