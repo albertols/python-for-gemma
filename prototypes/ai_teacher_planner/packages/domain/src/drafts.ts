@@ -4,6 +4,7 @@ import {
   type ReportKey,
   type ReportPeriod,
   type ReportRow,
+  reportKey,
   reportPeriods,
   reportRows,
   reportsFor,
@@ -97,11 +98,18 @@ function fnv1a(text: string, seed = 0x811c9dc5): string {
 }
 
 /**
- * A key of every input that can really change a plan (Task 4.2b fix round):
- * everything but `today`, the head (`previous`), her answers about past
- * lessons except a skip (a skipped lesson is taught again), and a slot's room
- * and the reasons behind its status. Arrays are read in any order. Two 32-bit
- * hashes of the canonical text.
+ * A key of the inputs the sequencer reads (Task 4.2b fix round), so a re-plan
+ * can tell a real change from days passing. It holds: each item's counts,
+ * kind, order, track, prerequisites, "available from", and the assessment
+ * fields that place it or count it (date, slot use, status, covers, link);
+ * the groups, teaching blocks, slots (key, status, week label, double) and
+ * her decisions (overrides, positions, pins, merges, cover choices, homework,
+ * holds, spare edits by slot and purpose); her skips; the exams' dates and
+ * groups; the revision weeks; her rule, board, skips and the report windows'
+ * keys and deadlines; the spread's rows (item, priority, cap) and buffer, or
+ * none. Never a title, note, reference, type, marks, provenance, AI review,
+ * reason, room or colour: an edit to those changes no plan. Arrays are read
+ * in any order. Two 32-bit hashes of the canonical text.
  */
 export function realInputsKey(inputs: PlanInputs): string {
   // canonical text: object keys sorted, arrays sorted (the engine is order-free)
@@ -115,14 +123,63 @@ export function realInputsKey(inputs: PlanInputs): string {
         .join(",")}}`;
     return JSON.stringify(v) ?? "null";
   };
-  const { today: _today, previous: _previous, log, slots, ...rest } = inputs;
+  const d = inputs.drafting;
   const text = canon({
-    ...rest,
-    // a slot as the plan reads it: not its room nor the reasons behind its status
-    slots: slots.map((x) => [x.key, x.status, x.weekLabel, x.doubleWith]),
-    skips: log
+    courseId: inputs.courseId,
+    groups: inputs.groups.map((g) => [
+      g.id,
+      g.yearGroup,
+      g.programme,
+      g.courseId,
+      g.track,
+    ]),
+    blocks: inputs.blocks,
+    slots: inputs.slots.map((x) => [
+      x.key,
+      x.status,
+      x.weekLabel,
+      x.doubleWith,
+    ]),
+    items: inputs.items.map((i) => ({
+      id: i.id,
+      courseId: i.courseId,
+      order: i.order,
+      kind: i.kind,
+      lessons: i.lessons,
+      track: i.track,
+      prerequisites: i.prerequisites,
+      availableFrom: i.availableFrom,
+      assessment: i.assessment && {
+        date: i.assessment.date,
+        slotUse: i.assessment.slotUse,
+        status: i.assessment.status,
+        covers: i.assessment.covers,
+        forReport: i.assessment.forReport ?? null,
+      },
+    })),
+    overrides: inputs.overrides,
+    positions: inputs.positions,
+    pins: inputs.pins,
+    merges: inputs.merges,
+    coverChoices: inputs.coverChoices,
+    homework: inputs.homework,
+    holds: inputs.holds,
+    flexEdits: inputs.flexEdits.map((e) => [e.slotKey, e.purpose]),
+    skips: inputs.log
       .filter((e) => e.outcome === "skipped")
       .map((e) => [e.groupId, e.lessonId, e.slotKey]),
+    exams: inputs.exams.map((e) => [e.date, e.groupIds]),
+    revisionWeeks: inputs.revisionWeeks,
+    drafting: d && {
+      rule: d.rule,
+      board: d.board,
+      skips: d.skips,
+      reports: d.reports.map((w) => [reportKey(w), w.dataDeadline]),
+    },
+    spread: inputs.spread && {
+      buffer: inputs.spread.buffer,
+      rows: inputs.spread.rows.map((r) => [r.itemId, r.priority, r.cap]),
+    },
   });
   return fnv1a(text) + fnv1a(text, 0x01000193);
 }
@@ -133,8 +190,11 @@ export function realInputsKey(inputs: PlanInputs): string {
  * holds its date in `matching` (its own date when no group has it there), or
  * none. While nothing real changed (`inputs` is the head's key) the head's
  * match is kept as it is. Otherwise an entry of `previous` is reused while her
- * assessment, the report periods and its slot in `matching` are unchanged, and
- * matched afresh when not. `extras` is the basis `matching` was made on.
+ * assessment (its spec) and the report periods are unchanged and it is not in
+ * `afresh` (its lesson moved: the plan no longer places it where the head
+ * did); the others are matched afresh. `extras` is the basis `matching` was
+ * made on. `slotKey` is where `matching` places it; the caller stores where
+ * the plan does.
  */
 export function matchReports(args: {
   items: readonly SowItem[];
@@ -145,6 +205,8 @@ export function matchReports(args: {
   previous: ReportMatch | undefined;
   /** `realInputsKey` of this run's inputs: the head's entries stay as they are while it is the head's. */
   inputs: string;
+  /** Entries to match afresh (`${groupId}\u0000${itemId}`): their lesson moved. */
+  afresh?: ReadonlySet<string>;
 }): ReportMatch {
   const { matching, groupIds, periods, previous } = args;
   if (previous !== undefined && previous.inputs === args.inputs)
@@ -181,7 +243,9 @@ export function matchReports(args: {
       const slotKey = rows.find((a) => a.groupId === g)?.slotKey ?? null;
       const was = before.get(`${g}\u0000${item.id}`);
       const reportKey =
-        was !== undefined && was.spec === specText && was.slotKey === slotKey
+        was !== undefined &&
+        was.spec === specText &&
+        !args.afresh?.has(`${g}\u0000${item.id}`)
           ? was.reportKey
           : periodOf(
               slotKey !== null
@@ -334,6 +398,7 @@ export function draftAssessments(
     extras: ReadonlyMap<string, number>;
     previous: ReportMatch | undefined;
     inputs: string;
+    afresh?: ReadonlySet<string>;
   } = { extras: new Map(), previous: undefined, inputs: "" },
 ): DraftResult {
   const drafting = inputs.drafting;
@@ -365,6 +430,7 @@ export function draftAssessments(
     extras: basis.extras,
     previous: basis.previous,
     inputs: basis.inputs,
+    ...(basis.afresh ? { afresh: basis.afresh } : {}),
   });
   const counted = countsFor({
     items: inputs.items,

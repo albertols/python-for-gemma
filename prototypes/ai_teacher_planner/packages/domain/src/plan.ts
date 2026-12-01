@@ -318,15 +318,16 @@ export interface PlanSnapshot {
   spread?: SpreadSummary | null;
   /**
    * Which report each of her planned assessments counts for (Task 4.2b fix
-   * round), and what it was matched on. Absent before then, and when drafting
-   * is off; a re-plan then matches afresh once.
+   * round), and what it was matched on. Absent before then, and with drafting
+   * and the spread both off (with only the spread on it holds just the input
+   * key); a re-plan without one matches afresh once.
    */
   reportMatch?: ReportMatch;
 }
 /**
  * The report match a plan carries, so a re-plan keeps it until something real
  * changes. `extras` is the matching basis: the extra lessons of the pass
- * without drafts that dated her assessments (item id to count); a re-plan
+ * without drafts that this match was made on (item id to count); a re-plan
  * starts from it. `periods` is the report periods it used, as text.
  */
 export interface ReportMatch {
@@ -341,9 +342,10 @@ export interface ReportMatch {
 }
 /**
  * One of her planned assessments for one group: `spec` is the assessment as
- * matched (date, slot use, link, status) as text, `slotKey` where the
- * matching pass placed it (null: dated by its own date, or not placed), and
- * `reportKey` the report it counts for, or null for none.
+ * matched (date, slot use, link, status) as text, `slotKey` where the plan
+ * places it (null: not placed), and `reportKey` the report it counts for, or
+ * null for none. A re-plan after a real change keeps the entry while the spec
+ * is the same and the plan still places it on `slotKey`.
  */
 export interface ReportMatchEntry {
   itemId: string;

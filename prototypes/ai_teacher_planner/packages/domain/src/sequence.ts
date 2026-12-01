@@ -1701,23 +1701,28 @@ export function explainDrafts(given: PlanInputs): {
   const firstPass = sequencePass(inputs, [], NO_EXTRAS);
   // Report matching (and which slots her assessments hold for the drafts)
   // reads a pass without drafts but with extra lessons: the matching basis
-  // (Task 4.2b). The plan carries its report match and its basis; a re-plan
-  // starts from the head's basis and keeps the head's entries until something
-  // real changes (`matchReports`). With no head, or a head stored before the
-  // match was carried, the basis starts empty (the first pass). The basis must
-  // agree with the extras the plan holds, or the pass moves as days pass (an
-  // extra in the basis but not in the plan is never carried as history): when
-  // the plan's extras place her undated assessments elsewhere than the basis
-  // did, the run is made again on the plan's extras, at most four runs in all.
+  // (Task 4.2b). The plan carries its report match and the basis it was made
+  // on. While nothing real changed the head's match stands (`matchReports`).
+  // After a real change, each of her assessments keeps its match unless its
+  // spec changed or its lesson moved (the plan no longer places it where the
+  // head did): those are matched afresh, in one more run on the head's basis.
+  // With no head, or a head stored before the match was carried, the basis
+  // starts empty (the first pass); when the plan's extras place her undated
+  // assessments elsewhere, the run is made again on them, at most four runs.
+  // The basis stored is always the one the stored match was made on.
   const inSchemeIds = new Set(inputs.items.map((i) => i.id));
   const headMatch = inputs.previous?.reportMatch;
-  const run = (basis: ReadonlyMap<string, number>) => {
+  const run = (
+    basis: ReadonlyMap<string, number>,
+    afresh: ReadonlySet<string> = new Set(),
+  ) => {
     const matching =
       basis.size === 0 ? firstPass : sequencePass(inputs, [], basis);
     const result = draftAssessments(inputs, firstPass, carried, matching, {
       extras: basis,
       previous: headMatch,
       inputs: inputsKey,
+      afresh,
     });
     const plan = spreadExtras(
       inputs,
@@ -1729,31 +1734,62 @@ export function explainDrafts(given: PlanInputs): {
   };
   const extrasOf = (s: PlanSnapshot) =>
     new Map((spreadOf(s)?.given ?? []).map((g) => [g.itemId, g.extras]));
+  const placedAt = (s: PlanSnapshot) =>
+    new Map(
+      s.assessments.map((a) => [`${a.groupId}\u0000${a.itemId}`, a.slotKey]),
+    );
   let basis: ReadonlyMap<string, number> = new Map(
     Object.entries(headMatch?.extras ?? {}).filter(([id]) =>
       inSchemeIds.has(id),
     ),
   );
   let { matching, result, plan } = run(basis);
-  // nothing real changed: the head's match and basis stand as they are
-  for (let runs = 1; !unchanged; runs++) {
-    const planExtras = extrasOf(plan);
-    if (sameCounts(planExtras, basis)) break;
-    const next =
-      planExtras.size === 0 ? firstPass : sequencePass(inputs, [], planExtras);
-    const same = sameCounts(
-      undatedPlacements(inputs, next),
-      undatedPlacements(inputs, matching),
+  if (headMatch !== undefined && !unchanged) {
+    // a real change: match afresh only the assessments whose lesson moved
+    const now = placedAt(plan);
+    const moved = new Set(
+      headMatch.entries
+        .filter(
+          (e) =>
+            (now.get(`${e.groupId}\u0000${e.itemId}`) ?? null) !== e.slotKey,
+        )
+        .map((e) => `${e.groupId}\u0000${e.itemId}`),
     );
-    basis = planExtras;
-    // the plan's extras date her assessments as the basis did: it is the basis
-    if (same || runs >= 4) break;
-    ({ matching, result, plan } = run(basis));
+    if (moved.size > 0) ({ matching, result, plan } = run(basis, moved));
+  } else if (headMatch === undefined) {
+    for (let runs = 1; runs < 4; runs++) {
+      const planExtras = extrasOf(plan);
+      if (sameCounts(planExtras, basis)) break;
+      const next =
+        planExtras.size === 0
+          ? firstPass
+          : sequencePass(inputs, [], planExtras);
+      // the plan's extras date her undated assessments as the basis did
+      if (
+        sameCounts(
+          undatedPlacements(inputs, next),
+          undatedPlacements(inputs, matching),
+        )
+      )
+        break;
+      basis = planExtras;
+      ({ matching, result, plan } = run(basis));
+    }
   }
-  if (result.reportMatch)
-    result.reportMatch.extras = Object.fromEntries(
-      [...basis].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-    );
+  if (result.reportMatch) {
+    const at = placedAt(plan);
+    result.reportMatch = {
+      ...result.reportMatch,
+      // the basis this match was made on, and where the plan places each one
+      extras: Object.fromEntries(
+        [...basis].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      ),
+      entries: result.reportMatch.entries.map((e) => ({
+        ...e,
+        slotKey: at.get(`${e.groupId}\u0000${e.itemId}`) ?? null,
+      })),
+    };
+  }
   const drafts = draftCovers({
     inputs,
     firstPass,

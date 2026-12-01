@@ -1,6 +1,7 @@
 import { ibWorld, paceWorld, ruleWorld, spreadWorld } from "@planner/fixtures";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
+import { realInputsKey } from "./drafts.ts";
 import { draftsOf, type PlanInputs, type PlanSnapshot } from "./plan.ts";
 import {
   acceptProposal,
@@ -169,7 +170,9 @@ describe("revision properties", () => {
    * revision weeks, an official exam (paceWorld; ruleWorld has its own), the
    * plan accepted on one of a few days, some later days, and maybe one lesson
    * of one group set as homework. In ruleWorld and spreadWorld the quiz may be
-   * linked to Report 4 (`link`); spreadWorld runs with a buffer of 0 to 3. `change` re-accepts the plan on
+   * linked to Report 4 (`link`); spreadWorld runs with a buffer of 0 to 3.
+   * `noop` is an edit that changes no plan (a note, a title, an AI review
+   * state), made on the later days. `change` re-accepts the plan on
    * one of the later days (`at`), after a real change or none: a slot of ours
    * cancelled ahead, or one more lesson of an item.
    */
@@ -193,6 +196,14 @@ describe("revision properties", () => {
         slotUse: fc.constantFrom("whole" as const, "in-lesson" as const),
         link: fc.boolean(),
       }),
+    ),
+    /** An edit that changes no plan, made after the plan is accepted (Task 4.2b). */
+    noop: fc.constantFrom(
+      "none" as const,
+      "rowNote" as const,
+      "review" as const,
+      "itemTitle" as const,
+      "itemNote" as const,
     ),
     change: fc.option(
       fc.record({
@@ -344,6 +355,47 @@ describe("revision properties", () => {
     return w;
   }
 
+  /** Her edit that changes no plan: a note, a title, or an AI review state. */
+  function noopEdit(w: PlanInputs, kind: TimeCase["noop"]): PlanInputs {
+    const row = w.spread?.rows[0];
+    if ((kind === "rowNote" || kind === "review") && w.spread && row) {
+      const edited =
+        kind === "rowNote"
+          ? { ...row, note: `${row.note ?? ""} (edited)` }
+          : {
+              ...row,
+              provenance: row.provenance.ai
+                ? {
+                    ...row.provenance,
+                    ai: {
+                      ...row.provenance.ai,
+                      review:
+                        row.provenance.ai.review === "edited"
+                          ? ("accepted" as const)
+                          : ("edited" as const),
+                    },
+                  }
+                : { ...row.provenance, origin: "import" as const },
+            };
+      return {
+        ...w,
+        spread: { ...w.spread, rows: [edited, ...w.spread.rows.slice(1)] },
+      };
+    }
+    if (kind === "none") return w;
+    const first = w.items.find((i) => i.kind === "teaching");
+    return {
+      ...w,
+      items: w.items.map((i) =>
+        i !== first
+          ? i
+          : kind === "itemTitle"
+            ? { ...i, title: `${i.title} (renamed)` }
+            : { ...i, note: `${i.note ?? ""} (edited)` },
+      ),
+    };
+  }
+
   const upToDateOn = (world: PlanInputs, head: PlanSnapshot, today: string) => {
     const w = { ...world, today };
     return isUpToDate({
@@ -361,10 +413,11 @@ describe("revision properties", () => {
         fc.property(timeCases, (c) => {
           const { world, later } = timeWorld(c);
           const first = sequence(world);
+          const edited = noopEdit(world, c.noop);
           for (const today of later)
             expect({
               today,
-              upToDate: upToDateOn(world, first, today),
+              upToDate: upToDateOn(edited, first, today),
             }).toEqual({
               today,
               upToDate: true,
@@ -378,11 +431,12 @@ describe("revision properties", () => {
           if (at === undefined) return;
           const next = changed(world, c.change, at);
           const head = copy(freshOnHead(next, first));
+          const nextEdited = noopEdit(next, c.noop);
           for (const today of later.filter((d) => d > at))
             expect({
               at,
               today,
-              upToDate: upToDateOn(next, head, today),
+              upToDate: upToDateOn(nextEdited, head, today),
             }).toEqual({ at, today, upToDate: true });
         }),
         run,
@@ -410,6 +464,7 @@ describe("revision properties", () => {
       more: 0,
       counts: [1, 6, 5, 4, 3, 6],
       quiz: { after: 5, slotUse: "whole", link: false },
+      noop: "none",
       change: null,
       cut: [],
       revisionWeeks: 2,
@@ -435,6 +490,7 @@ describe("revision properties", () => {
       more: 13,
       counts: [1, 3, 6, 2, 1, 4],
       quiz: { after: 5, slotUse: "whole", link: false },
+      noop: "none",
       change: null,
       cut: [6532],
       revisionWeeks: 0,
@@ -466,6 +522,7 @@ describe("revision properties", () => {
       more: 7,
       counts: [1, 2, 1, 6, 1, 1],
       quiz: { after: 5, slotUse: "whole", link: true },
+      noop: "none",
       change: null,
       cut: [2035],
       revisionWeeks: 3,
@@ -486,6 +543,7 @@ describe("revision properties", () => {
       more: 17,
       counts: [3, 5, 6, 2, 1, 1],
       quiz: { after: 4, slotUse: "whole", link: false },
+      noop: "none",
       change: { at: 0, kind: "count", pick: 0 },
       cut: [9397, 6837],
       revisionWeeks: 3,
@@ -526,5 +584,109 @@ describe("revision properties", () => {
     expect(isUpToDate({ head, fresh, slots: back.slots, flexEdits: [] })).toBe(
       false,
     );
+  });
+
+  // Task 4.2b re-review 1: the carried match holds after edits that change no
+  // plan and after real changes that do not move her assessment.
+  const CE1: TimeCase = {
+    base: "spread",
+    homework: { group: 0, item: 7 },
+    buffer: 2,
+    more: 0,
+    counts: [1, 6, 5, 4, 3, 6],
+    quiz: { after: 5, slotUse: "whole", link: false },
+    noop: "none",
+    change: null,
+    cut: [],
+    revisionWeeks: 2,
+    exam: null,
+    start: "2026-12-07",
+    days: [0],
+  };
+  const laterDays = (w: PlanInputs) =>
+    [...new Set(w.slots.map((s) => s.date))].filter((d) => d > w.today).sort();
+  const q1Match = (s: PlanSnapshot) =>
+    (s.reportMatch?.entries ?? [])
+      .filter((e) => e.itemId === "q1")
+      .map((e) => [e.groupId, e.reportKey]);
+  const report4Drafts = (s: PlanSnapshot) =>
+    draftsOf(s)
+      .filter((d) => d.reportKey.endsWith("Report 4: Long"))
+      .map((d) => [d.groupId, d.slotKey]);
+
+  test("CE1: the head stores the basis its match was made on, so a re-match with nothing moved keeps it", () => {
+    const { world } = timeWorld(CE1);
+    const head = sequence(world);
+    expect(report4Drafts(head)).toHaveLength(3);
+    // as if the key had changed: every assessment whose lesson did not move keeps its match
+    const keyed = head.reportMatch as NonNullable<PlanSnapshot["reportMatch"]>;
+    const changedKey = copy({
+      ...head,
+      reportMatch: { ...keyed, inputs: "another key" },
+    });
+    const fresh = freshOnHead({ ...world, today: "2026-12-09" }, changedKey);
+    expect(q1Match(fresh)).toEqual(q1Match(head));
+    expect(report4Drafts(fresh)).toEqual(report4Drafts(head));
+  });
+
+  test("CE1: an unrelated cancellation (13 3, 29 Apr) keeps her quiz's match and the Report 4 drafts", () => {
+    const { world } = timeWorld(CE1);
+    const head = sequence(world);
+    const slot = world.slots.find(
+      (x) =>
+        x.groupId === "13 3" && x.date === "2027-04-29" && x.status === "open",
+    );
+    expect(slot).toBeDefined();
+    const cut: PlanInputs = {
+      ...world,
+      today: "2026-12-09",
+      slots: world.slots.map((x) =>
+        x.key === slot?.key ? { ...x, status: "cancelled" as const } : x,
+      ),
+    };
+    const fresh = freshOnHead(cut, head);
+    expect(q1Match(fresh)).toEqual(q1Match(head));
+    expect(report4Drafts(fresh)).toEqual(report4Drafts(head));
+  });
+
+  test("CE1: a note edited on a locked row, or a title, changes no key and no plan", () => {
+    const { world } = timeWorld(CE1);
+    const head = sequence(world);
+    for (const kind of [
+      "rowNote",
+      "review",
+      "itemTitle",
+      "itemNote",
+    ] as const) {
+      const edited = noopEdit(world, kind);
+      expect(realInputsKey(edited)).toBe(realInputsKey(world));
+      expect(
+        laterDays(world).filter((d) => !upToDateOn(edited, head, d)),
+      ).toEqual([]);
+    }
+  });
+
+  test("seed 7117 (run 849): a note edit after the plan is accepted keeps it up to date", () => {
+    const c: TimeCase = {
+      base: "spread",
+      homework: { group: 1, item: 7 },
+      buffer: 3,
+      more: 3,
+      counts: [6, 1, 4, 5, 5, 5],
+      quiz: { after: 5, slotUse: "in-lesson", link: false },
+      noop: "rowNote",
+      change: null,
+      cut: [],
+      revisionWeeks: 1,
+      exam: null,
+      start: "2026-12-07",
+      days: [0],
+    };
+    const { world } = timeWorld(c);
+    const head = sequence(world);
+    const edited = noopEdit(world, c.noop);
+    expect(
+      laterDays(world).filter((d) => !upToDateOn(edited, head, d)),
+    ).toEqual([]);
   });
 });
