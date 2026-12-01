@@ -5,6 +5,7 @@ import { coreFinish, eligibleAt } from "./hl.ts";
 import { expandLessons, parseLessonId } from "./lessons.ts";
 import { finalContentIndex } from "./pace.ts";
 import type { Pin, PlanInputs, PlanSnapshot } from "./plan.ts";
+import { freshOnHead } from "./revisions.ts";
 import type { SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
 import { bySlotOrder, type Disruption, type Slot } from "./slots.ts";
@@ -31,6 +32,20 @@ const HL_SLOTS = base.slots
   )
   .sort(bySlotOrder)
   .map((s) => s.key);
+
+/** Every school day with a lesson for either IB group, after today and up to February. */
+const LATER = [
+  ...new Set(
+    base.slots
+      .filter(
+        (s) =>
+          (s.groupId === "IB S" || s.groupId === "IB H") &&
+          s.date > base.today &&
+          s.date <= UNTIL,
+      )
+      .map((s) => s.date),
+  ),
+].sort();
 
 const cancel = (key: string): Disruption => {
   const [groupId = "", date = "", period = "0"] = key.split("|");
@@ -231,13 +246,20 @@ describe("HL fill properties", () => {
       fc.property(cases, (c) => {
         const w = worldOf(c);
         const s = sequence(w);
-        const { mine, neverPlaced } = read(w, s);
+        const { mine } = read(w, s);
         const total = expandLessons(w.items, [], "IB H", "hl").length;
         const placed = mine.filter(
           (p) => !p.lessonId.startsWith("flex:") && p.state !== "declared",
         ).length;
         const declared = mine.filter((p) => p.state === "declared").length;
-        expect(placed + declared + new Set(neverPlaced).size).toBe(total);
+        const overflow = s.overflow
+          .filter((o) => o.groupId === "IB H")
+          .flatMap((o) => o.lessonIds);
+        // an HL lesson is placed or overflow, never both, and listed once
+        const has = new Set(mine.map((p) => p.lessonId));
+        expect(overflow.filter((id) => has.has(id))).toEqual([]);
+        expect(new Set(overflow).size).toBe(overflow.length);
+        expect(placed + declared + overflow.length).toBe(total);
         expect(s.absorbed.filter((a) => a.groupId === "IB H")).toEqual([]);
       }),
       run,
@@ -266,6 +288,53 @@ describe("HL fill properties", () => {
             true,
           );
         }
+      }),
+      run,
+    ));
+
+  // Fix round 1 of Task 4.2: a topic in progress before the replan stays in
+  // progress, so an accepted plan's HL lessons do not move just because days
+  // pass. Spare lessons are compared as spare lessons: their numbers restart
+  // once earlier spares are behind her, on both tracks and in IAL plans too
+  // (measured on paceWorld: only spare numbers differ), so `isUpToDate` is not
+  // asserted here; the unit test of the review's case asserts it.
+  test("replanning on a later day on top of the accepted head, with nothing else changed, keeps the future HL lessons", () =>
+    fc.assert(
+      fc.property(cases, fc.constantFrom(...LATER), (c, today) => {
+        const w = worldOf(c);
+        const head = sequence(w);
+        const fresh = freshOnHead({ ...w, today }, head);
+        const future = (x: PlanSnapshot) =>
+          x.placements
+            .filter(
+              (p) =>
+                p.groupId === "IB H" &&
+                p.state === "planned" &&
+                p.slotKey !== null &&
+                p.slotKey.split("|")[1] !== undefined &&
+                (p.slotKey.split("|")[1] ?? "") >= today,
+            )
+            .map((p) => [
+              p.slotKey,
+              p.lessonId.startsWith("flex:")
+                ? `spare ${p.purpose ?? ""}`
+                : p.lessonId,
+              p.pinned,
+              p.mergedInto,
+            ])
+            .sort((a, b) =>
+              String(a[0]) < String(b[0])
+                ? -1
+                : String(a[0]) > String(b[0])
+                  ? 1
+                  : String(a[1]) < String(b[1])
+                    ? -1
+                    : 1,
+            );
+        expect(future(fresh)).toEqual(future(head));
+        expect(fresh.overflow.filter((o) => o.groupId === "IB H")).toEqual(
+          head.overflow.filter((o) => o.groupId === "IB H"),
+        );
       }),
       run,
     ));

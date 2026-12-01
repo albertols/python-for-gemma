@@ -300,6 +300,112 @@ describe("sequencing the HL track", () => {
     ).toBe(true);
     expect(diffSnapshots(head, fresh, w.slots).entries).toEqual([]);
   });
+
+  test("a topic in progress before the replan is finished first: the accepted plan stays up to date on later days", () => {
+    // p3 at 6 lessons: the head (23 Nov) has p3 on 30 Nov, 7 Dec and 14 Dec, h1 on 21 Dec.
+    // Replanned on 7 Dec (7 Dec frozen) or 8 Dec (7 Dec assumed), p3 is in
+    // progress from its history and frozen rows, so h1 does not cut in on 14 Dec.
+    const w = withItem(ibWorld(), "p3", { lessons: 6 });
+    const head = sequence(w);
+    expect(lessonAt(head, "IB H|2026-12-14|1")).toBe("p3#5");
+    expect(lessonAt(head, "IB H|2026-12-21|1")).toBe("h1#1");
+    for (const today of ["2026-12-07", "2026-12-08"]) {
+      const later = { ...w, today };
+      const fresh = freshOnHead(later, head);
+      expect(lessonAt(fresh, "IB H|2026-12-14|1")).toBe("p3#5");
+      expect(lessonAt(fresh, "IB H|2026-12-14|2")).toBe("p3#6");
+      expect(lessonAt(fresh, "IB H|2026-12-21|1")).toBe("h1#1");
+      expect(
+        isUpToDate({
+          head,
+          fresh,
+          slots: later.slots,
+          flexEdits: later.flexEdits,
+        }),
+      ).toBe(true);
+    }
+  });
+
+  test("a pin is never the topic in progress", () => {
+    // h2 also needs k2, and her pin puts h2#1 on 7 Dec P2. The head: p3#5 on
+    // 7 Dec P1, p3#6 and h1#1 on 14 Dec, h1#2 and h2#2 on 21 Dec. Replanned on
+    // 7 Dec, the latest HL lesson before the fill is the frozen pin h2#1; it
+    // does not count, so p3 (frozen p3#5) is in progress and 14 Dec P1 stays p3#6.
+    const w = withPin(
+      withItem(withItem(ibWorld(), "p3", { lessons: 6 }), "h2", {
+        prerequisites: ["k2"],
+      }),
+      { lessonId: "h2#1", slotKey: "IB H|2026-12-07|2" },
+    );
+    const head = sequence(w);
+    expect(lessonAt(head, "IB H|2026-12-07|1")).toBe("p3#5");
+    expect(lessonAt(head, "IB H|2026-12-14|1")).toBe("p3#6");
+    expect(lessonAt(head, "IB H|2026-12-14|2")).toBe("h1#1");
+    expect(lessonAt(head, "IB H|2026-12-21|2")).toBe("h2#2");
+    const later = { ...w, today: "2026-12-07" };
+    const fresh = freshOnHead(later, head);
+    expect(lessonAt(fresh, "IB H|2026-12-14|1")).toBe("p3#6");
+    expect(
+      isUpToDate({
+        head,
+        fresh,
+        slots: later.slots,
+        flexEdits: later.flexEdits,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("her decisions on IB H lessons", () => {
+  test("homework on an IB H lesson frees its slot for the next eligible topic", () => {
+    const w: PlanInputs = {
+      ...ibWorld(),
+      homework: [{ groupId: "IB H", lessonId: "h2#1" }],
+    };
+    const s = sequence(w);
+    expect(
+      s.placements.find((p) => p.groupId === "IB H" && p.lessonId === "h2#1"),
+    ).toMatchObject({ state: "homework", slotKey: null });
+    expect(hlPlan(w, s)).toEqual([
+      ["h2#2", "IB H|2026-11-23|1"],
+      ["p3#1", "IB H|2026-11-23|2"],
+      ["p3#2", "IB H|2026-11-30|1"],
+      ["p3#3", "IB H|2026-11-30|2"],
+      ["p3#4", "IB H|2026-12-07|1"],
+      ["h1#1", "IB H|2026-12-14|1"],
+      ["h1#2", "IB H|2026-12-14|2"],
+    ]);
+    expect(lessonAt(s, "IB H|2026-12-07|2")).toMatch(/^flex:IB H:/);
+  });
+
+  test("a cover swap of an IB H lesson places it once, under cover, and the fill flows on", () => {
+    const slot = "IB H|2026-11-30|1";
+    const base = ibWorld();
+    const w: PlanInputs = {
+      ...base,
+      slots: base.slots.map((s) =>
+        s.key === slot ? { ...s, status: "cover" as const } : s,
+      ),
+      coverChoices: [{ slotKey: slot, choice: "swap", swapLessonId: "p3#4" }],
+    };
+    const s = sequence(w);
+    const p34 = s.placements.filter(
+      (p) => p.groupId === "IB H" && p.lessonId === "p3#4",
+    );
+    expect(p34).toEqual([
+      expect.objectContaining({ slotKey: slot, viaCover: true, pinned: false }),
+    ]);
+    expect(hlPlan(w, s)).toEqual([
+      ["h2#1", "IB H|2026-11-23|1"],
+      ["h2#2", "IB H|2026-11-23|2"],
+      ["p3#4", slot],
+      ["p3#1", "IB H|2026-11-30|2"],
+      ["p3#2", "IB H|2026-12-07|1"],
+      ["p3#3", "IB H|2026-12-07|2"],
+      ["h1#1", "IB H|2026-12-14|1"],
+      ["h1#2", "IB H|2026-12-14|2"],
+    ]);
+  });
 });
 
 describe("what the HL fill does around its rules", () => {
