@@ -360,7 +360,7 @@ export function TodayScreen() {
             Import it once and Today, the board and the slot audit fill in.
           </EmptyState>
           <Link
-            to="/setup"
+            to="/setup/calendar"
             className="mt-4 inline-flex rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
           >
             Import the school calendar

@@ -9,6 +9,7 @@ import {
   SEED_HEAD,
   YEAR_13,
 } from "../support/plan.ts";
+import { openSetup } from "../support/setup.ts";
 
 const positionsCard = (page: Page) =>
   page.getByRole("region", { name: "Where each group is" });
@@ -16,7 +17,7 @@ const cell = (page: Page, name: string) =>
   page.getByRole("cell", { name, exact: true });
 
 async function askForPlanInSetup(page: Page) {
-  await page.goto("/setup");
+  await openSetup(page, "groups");
   await positionsCard(page)
     .getByRole("button", { name: "Ask for a plan" })
     .click();
@@ -37,7 +38,7 @@ Given("the course has an accepted plan", async ({ request }) => {
 When(
   "I set each Year 13 group's next lesson and ask for a plan",
   async ({ page }) => {
-    await page.goto("/setup");
+    await openSetup(page, "groups");
     const card = positionsCard(page);
     await expect(card).toContainText("Tell the planner where each group is");
     // no plan can be asked for before the positions are saved

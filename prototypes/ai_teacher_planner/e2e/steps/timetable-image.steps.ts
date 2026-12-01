@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { Then, When } from "../support/fixtures.ts";
+import { openSetup } from "../support/setup.ts";
 
 /** A made-up picture: the PNG signature and a few invented bytes. The fake AI never looks at it. */
 const SYNTHETIC_PNG = Buffer.concat([
@@ -11,7 +12,7 @@ const suggestion = (page: import("@playwright/test").Page) =>
   page.getByRole("region", { name: "Suggested timetable" });
 
 When("I upload a picture of my timetable", async ({ page }) => {
-  await page.goto("/setup");
+  await openSetup(page, "timetable");
   await page
     .getByLabel("Suggest a grid from a picture of your timetable")
     .setInputFiles({
@@ -23,7 +24,7 @@ When("I upload a picture of my timetable", async ({ page }) => {
 });
 
 When("I upload a file that is not a picture", async ({ page }) => {
-  await page.goto("/setup");
+  await openSetup(page, "timetable");
   await page
     .getByLabel("Suggest a grid from a picture of your timetable")
     .setInputFiles({

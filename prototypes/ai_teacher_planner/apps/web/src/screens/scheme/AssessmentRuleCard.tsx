@@ -198,8 +198,8 @@ function RuleForm({
           No plan can be made yet, so nothing is drafted. Say where{" "}
           {groupsText(view.missingPositions)}{" "}
           {view.missingPositions.length === 1 ? "is" : "are"} in the scheme (see{" "}
-          <Link to="/setup" className="text-link underline">
-            Setup
+          <Link to="/setup/groups" className="text-link underline">
+            Setup: Groups and courses
           </Link>
           ).
         </p>

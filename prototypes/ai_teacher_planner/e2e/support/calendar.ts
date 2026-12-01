@@ -7,6 +7,7 @@ import {
   type CalendarVersion,
   RESOURCES_DIR,
 } from "./paths.ts";
+import { openSetup } from "./setup.ts";
 
 /** Puts one calendar version where the import button finds it, as the school sending a new file would. */
 export function putCalendar(version: CalendarVersion): void {
@@ -22,7 +23,7 @@ export const reimportPanel = (page: Page) =>
 
 /** Opens Setup and presses "Import the school calendar"; the seed has a calendar, so the re-import panel opens. */
 export async function openReimport(page: Page) {
-  await page.goto("/setup");
+  await openSetup(page, "calendar");
   const previewed = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/calendar/import/preview") &&

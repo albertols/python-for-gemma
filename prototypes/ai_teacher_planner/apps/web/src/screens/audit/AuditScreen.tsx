@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import {
   type AuditData,
   type Exam,
@@ -68,7 +69,11 @@ export function AuditView({
       {rows.length === 0 ? (
         <div className="mt-6">
           <EmptyState title="Nothing to audit yet">
-            Import the school calendar on the Setup screen first.
+            Import the school calendar in{" "}
+            <Link to="/setup/calendar" className="text-link underline">
+              Setup: Calendar
+            </Link>{" "}
+            first.
           </EmptyState>
         </div>
       ) : (

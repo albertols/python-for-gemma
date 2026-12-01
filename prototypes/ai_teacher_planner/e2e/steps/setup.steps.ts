@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { importFromSetup } from "../support/calendar.ts";
 import { Then, When } from "../support/fixtures.ts";
+import { openSetup } from "../support/setup.ts";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const cell = (week: 1 | 2, day: number, period: number) =>
@@ -71,7 +72,7 @@ Then(
 
 When("I clear 11D from Week 1 Monday period 3", async ({ page, request }) => {
   auditBefore = await auditTotal(request, "11D");
-  await page.goto("/setup");
+  await openSetup(page, "timetable");
   await page.getByLabel(cell(1, 1, 3), { exact: true }).selectOption("");
 });
 
@@ -101,7 +102,7 @@ Then("the slot audit shows 11D with fewer lessons", async ({ request }) => {
 When(
   "I put the duty 400 in the period where 13 5 already is and save",
   async ({ page }) => {
-    await page.goto("/setup");
+    await openSetup(page, "timetable");
     // Week 1 Tuesday period 1 holds 13 5; a duty label in the same cell is a clash.
     await expect(page.getByLabel(cell(1, 2, 1), { exact: true })).toHaveValue(
       "13 5",
@@ -131,7 +132,7 @@ Then("the timetable is unchanged after a reload", async ({ page }) => {
 });
 
 Then("I can reach every timetable cell with the keyboard", async ({ page }) => {
-  await page.goto("/setup");
+  await openSetup(page, "timetable");
   const first = page.getByLabel(cell(1, 1, 1), { exact: true });
   await expect(first).toBeVisible();
   await first.focus();
@@ -149,7 +150,7 @@ Then("I can reach every timetable cell with the keyboard", async ({ page }) => {
 });
 
 When("I save the terms without changing them", async ({ page }) => {
-  await page.goto("/setup");
+  await openSetup(page, "calendar");
   await expect(page.getByLabel("T1 first pupil day")).not.toHaveValue("");
   await page.getByRole("button", { name: "Save the terms" }).click();
 });
@@ -191,5 +192,5 @@ Then("focus is on the report dates heading", async ({ page }) => {
 });
 
 When("I open the setup screen", async ({ page }) => {
-  await page.goto("/setup");
+  await openSetup(page, "timetable");
 });

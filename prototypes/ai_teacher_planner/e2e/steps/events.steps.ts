@@ -3,6 +3,7 @@ import { expectNoSeriousViolations } from "../support/axe.ts";
 import { openReimport, reimportPanel } from "../support/calendar.ts";
 import { Given, Then, When } from "../support/fixtures.ts";
 import { COURSE, planStatus, resetTo, YEAR_13 } from "../support/plan.ts";
+import { openSetup } from "../support/setup.ts";
 
 const MOCK_FIRST = "2027-01-11";
 const MOCK_LAST = "2027-01-15";
@@ -15,7 +16,7 @@ const rowOf = (page: Page, text: string, year?: number) =>
     .first();
 
 async function openEvents(page: Page) {
-  await page.goto("/setup");
+  await openSetup(page, "lessons-off");
   await expect(
     page.getByRole("heading", {
       name: "Calendar events that may affect your lessons",
@@ -509,6 +510,8 @@ Then(
     ).toHaveText("Calendar imported. The plan is updated.");
     expect((await planStatus(request)).head?.id).not.toBe(headsBefore);
     expect(await slotsCount(request, "2026-12-10")).toBe(0);
+    // the import is in Calendar; the events are in their own section
+    await openSetup(page, "lessons-off");
     await expect(rowOf(page, "Mock exams", 13)).toContainText(
       "Cancels Year 13",
     );

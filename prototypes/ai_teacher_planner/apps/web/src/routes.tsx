@@ -7,7 +7,11 @@ import { SchemeCourses, SchemeScreen } from "./screens/scheme/SchemeScreen.tsx";
 import { NotFoundScreen } from "./screens/screens.tsx";
 import { PackReview } from "./screens/setup/PackReview.tsx";
 import { PacksScreen } from "./screens/setup/PacksCard.tsx";
-import { SetupScreen } from "./screens/setup/SetupScreen.tsx";
+import {
+  SetupScreen,
+  SetupSectionScreen,
+} from "./screens/setup/SetupScreen.tsx";
+import { SETUP_SECTIONS } from "./screens/setup/SetupSections.tsx";
 import { TodayScreen } from "./screens/today/TodayScreen.tsx";
 
 export function AppRoutes() {
@@ -22,6 +26,13 @@ export function AppRoutes() {
         <Route path="parity" element={<ParityCourses />} />
         <Route path="parity/:courseId" element={<ParityScreen />} />
         <Route path="setup" element={<SetupScreen />} />
+        {SETUP_SECTIONS.map((s) => (
+          <Route
+            key={s.slug}
+            path={`setup/${s.slug}`}
+            element={<SetupSectionScreen section={s.slug} />}
+          />
+        ))}
         <Route path="setup/courses" element={<PacksScreen />} />
         <Route path="setup/courses/:courseId/pack" element={<PackReview />} />
         <Route path="*" element={<NotFoundScreen />} />

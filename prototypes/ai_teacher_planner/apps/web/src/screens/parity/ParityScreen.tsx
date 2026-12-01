@@ -115,7 +115,11 @@ function Reports({
     return (
       <EmptyState title="There is no plan yet">
         Parity compares the groups of an accepted plan. Tell the planner where
-        each group is in Setup and accept a plan first.
+        each group is in{" "}
+        <Link to="/setup/groups" className="text-link underline">
+          Setup: Groups and courses
+        </Link>{" "}
+        and accept a plan first.
       </EmptyState>
     );
   if (data.reports.length === 0)

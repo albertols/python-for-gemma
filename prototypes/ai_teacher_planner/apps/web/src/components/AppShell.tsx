@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { PlannerNotRunning } from "../api/client.ts";
 import { useConfig } from "../api/queries.ts";
 import { cn } from "../lib/utils.ts";
+import { SETUP_SECTIONS, setupPath } from "../screens/setup/SetupSections.tsx";
 import { currentTheme, setTheme } from "../theme/theme.ts";
 import { ActivityDrawer } from "./ActivityDrawer.tsx";
 import { JobChip } from "./JobChip.tsx";
@@ -19,6 +20,19 @@ const NAV = [
   { to: "/setup", label: "Setup", end: true },
   { to: "/setup/courses", label: "Curriculum", end: false },
 ];
+
+/** Setup stays current on its sections, but not on the curriculum pages beneath it. */
+const SETUP_PAGES = new Set([
+  setupPath(),
+  ...SETUP_SECTIONS.map((s) => setupPath(s.slug)),
+]);
+const linkClass = (isActive: boolean) =>
+  cn(
+    "rounded-md px-3 py-2 text-sm font-medium",
+    isActive
+      ? "bg-muted text-foreground"
+      : "text-muted-foreground hover:bg-muted",
+  );
 
 function ThemeToggle() {
   const [theme, setLocal] = useState(currentTheme);
@@ -39,6 +53,7 @@ function ThemeToggle() {
 /** The frame of every screen: skip link, one nav, one main. */
 export function AppShell() {
   const config = useConfig();
+  const { pathname } = useLocation();
   return (
     <div className="min-h-screen">
       <a
@@ -50,23 +65,31 @@ export function AppShell() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-3">
         <p className="text-lg font-semibold">AI Teacher Planner</p>
         <nav aria-label="Main" className="flex flex-wrap gap-1">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  "rounded-md px-3 py-2 text-sm font-medium",
-                  isActive
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-muted",
-                )
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {NAV.map((item) => {
+            if (item.to === setupPath()) {
+              const here = SETUP_PAGES.has(pathname.replace(/\/+$/, "") || "/");
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={here ? "page" : undefined}
+                  className={linkClass(here)}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => linkClass(isActive)}
+              >
+                {item.label}
+              </NavLink>
+            );
+          })}
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <JobChip />

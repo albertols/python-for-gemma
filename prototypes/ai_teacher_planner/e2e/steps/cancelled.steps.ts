@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "../support/fixtures.ts";
+import { openSetup } from "../support/setup.ts";
 
 const MONTHS = [
   "January",
@@ -90,14 +91,14 @@ Then(
 When("I open the cancel dialog", async ({ page }) => openDialog(page));
 
 When("I open Setup", async ({ page }) => {
-  await page.goto("/setup");
+  await openSetup(page, "lessons-off");
   await expect(
     page.getByRole("heading", { name: "Lessons you cancelled" }),
   ).toBeVisible();
 });
 
 When("I remove {string} in Setup", async ({ page }, reason: string) => {
-  await page.goto("/setup");
+  await openSetup(page, "lessons-off");
   const item = page.getByRole("listitem").filter({ hasText: reason });
   await expect(item).toContainText("1 lesson");
   await item.getByRole("button", { name: "Remove" }).click();

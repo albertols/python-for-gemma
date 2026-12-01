@@ -916,15 +916,21 @@ export function useRecordCheckIn() {
   });
 }
 
+const positionsQuery = (courseId: string) => ({
+  queryKey: ["positions", courseId],
+  queryFn: () =>
+    call<Position[]>(() =>
+      api.api.positions[":courseId"].$get({ param: { courseId } }),
+    ),
+});
+
 export function usePositions(courseId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["positions", courseId],
-    enabled,
-    queryFn: () =>
-      call<Position[]>(() =>
-        api.api.positions[":courseId"].$get({ param: { courseId } }),
-      ),
-  });
+  return useQuery({ ...positionsQuery(courseId), enabled });
+}
+
+/** The stored positions of several courses at once: the Setup overview says which groups still need one. */
+export function useCoursePositions(courseIds: readonly string[]) {
+  return useQueries({ queries: courseIds.map((id) => positionsQuery(id)) });
 }
 
 /** A plan change: the board, Today, the scheme's totals and the course list all follow it. */

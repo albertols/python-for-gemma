@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "../support/fixtures.ts";
+import { openSetup } from "../support/setup.ts";
 
 const MOCK_WEEK = ["11", "12", "13", "14", "15"].map((d) => `2027-01-${d}`);
 
@@ -104,9 +105,10 @@ Then(
 );
 
 async function openExams(page: Page) {
-  await page.goto("/setup");
+  await openSetup(page, "exams");
   await expect(
-    page.getByRole("heading", { name: "Official exams" }),
+    // exact: the page's own heading is "Setup: Official exams"
+    page.getByRole("heading", { name: "Official exams", exact: true }),
   ).toBeVisible();
   await expect(page.locator("li[data-exam]").first()).toBeVisible();
 }
@@ -158,7 +160,9 @@ When("I remove the exam {string}", async ({ page }, code: string) => {
   await openExams(page);
   await page.getByRole("button", { name: `Remove ${code}` }).click();
   await expect(
-    page.getByRole("region", { name: "Official exams" }).locator("[aria-live]"),
+    page
+      .getByRole("region", { name: "Official exams", exact: true })
+      .locator("[aria-live]"),
   ).toContainText(`Removed ${code}`);
   await expect(page.locator(`li[data-exam="${code}"]`)).toHaveCount(0);
 });

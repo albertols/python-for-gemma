@@ -1,6 +1,6 @@
 import { addDays, type Fortnight, isIsoDate, mondayOf } from "@planner/domain";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   useBoardDays,
   useBoardPlacements,
@@ -162,7 +162,11 @@ export function BoardScreen() {
         </h1>
         <div className="mt-6">
           <EmptyState title="No fortnights yet">
-            Import the school calendar on the Setup screen first.
+            Import the school calendar in{" "}
+            <Link to="/setup/calendar" className="text-link underline">
+              Setup: Calendar
+            </Link>{" "}
+            first.
           </EmptyState>
         </div>
       </section>
