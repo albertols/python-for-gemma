@@ -1,10 +1,12 @@
-import { paceWorld } from "@planner/fixtures";
+import { ibWorld, paceWorld } from "@planner/fixtures";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { PlanInputs, PlanSnapshot } from "./plan.ts";
 import {
   acceptProposal,
+  freshOnHead,
   headSnapshot,
+  isUpToDate,
   type PlanChain,
   propose,
   snapshotKey,
@@ -150,5 +152,121 @@ describe("revision properties", () => {
         expect(snapshotKey(a)).toBe(snapshotKey(copy(a)));
       }),
       { numRuns: 100 },
+    ));
+
+  /**
+   * Cases for the passing of time: paceWorld (with no dated assessment: one
+   * past its date is a conflict until she says it was sat) or ibWorld, with
+   * other lesson counts, an undated assessment after one item, some slots
+   * cancelled before the plan is made, other revision weeks, an official exam
+   * (paceWorld), the plan accepted on one of a few days, and some later days.
+   */
+  const timeCases = fc.record({
+    ib: fc.boolean(),
+    counts: fc.array(fc.integer({ min: 1, max: 6 }), {
+      minLength: 6,
+      maxLength: 6,
+    }),
+    quiz: fc.option(
+      fc.record({
+        after: fc.nat(5),
+        slotUse: fc.constantFrom("whole" as const, "in-lesson" as const),
+      }),
+    ),
+    cut: fc.array(fc.nat(10_000), { maxLength: 8 }),
+    revisionWeeks: fc.nat(3),
+    exam: fc.option(fc.constantFrom("2027-05-12", "2027-06-08")),
+    start: fc.constantFrom(
+      "2026-11-09",
+      "2026-11-23",
+      "2026-12-07",
+      "2027-01-11",
+    ),
+    days: fc.array(fc.nat(10_000), { minLength: 1, maxLength: 6 }),
+  });
+  type TimeCase = typeof timeCases extends fc.Arbitrary<infer T> ? T : never;
+
+  /** The world of a case, and the later days it is checked on. */
+  function timeWorld(c: TimeCase): { world: PlanInputs; later: string[] } {
+    const w = c.ib ? ibWorld() : paceWorld();
+    const teaching = w.items
+      .filter((i) => i.kind !== "assessment")
+      .map((i, n) => ({ ...i, lessons: c.counts[n % c.counts.length] ?? 1 }));
+    const items = [...teaching];
+    const after = c.quiz && teaching[c.quiz.after % teaching.length];
+    if (c.quiz && after)
+      items.splice(items.indexOf(after) + 1, 0, {
+        ...after,
+        id: "q1",
+        kind: "assessment",
+        lessons: 0,
+        title: "q1",
+        assessment: {
+          date: null,
+          type: "Quiz",
+          marks: 10,
+          durationMinutes: 15,
+          slotUse: c.quiz.slotUse,
+          status: "planned",
+          covers: [after.id],
+        },
+      });
+    const ours = new Set(w.groups.map((g) => g.id));
+    const mine = w.slots.filter((s) => ours.has(s.groupId));
+    const cut = new Set(c.cut.map((i) => mine[i % mine.length]?.key));
+    const world: PlanInputs = {
+      ...w,
+      // the later of the two dates (ibWorld starts on 23 Nov)
+      today: [w.today, c.start].sort().at(-1) ?? w.today,
+      items: items.map((i, n) => ({ ...i, order: n + 1 })),
+      slots: w.slots.map((s) =>
+        cut.has(s.key) ? { ...s, status: "cancelled" as const } : s,
+      ),
+      revisionWeeks: c.revisionWeeks,
+      exams:
+        c.exam && !c.ib
+          ? [
+              {
+                id: "x1",
+                code: "WBS14 01",
+                title: "Unit 4",
+                date: c.exam,
+                session: "morning",
+                durationMinutes: 120,
+                groupIds: [...ours],
+                source: null,
+              },
+            ]
+          : [],
+    };
+    const later = [...new Set(world.slots.map((s) => s.date))]
+      .filter((d) => d > world.today)
+      .sort();
+    return {
+      world,
+      later: [...new Set(c.days.map((i) => later[i % later.length] ?? ""))],
+    };
+  }
+
+  test("nothing changed: the accepted plan is up to date on every later day", () =>
+    fc.assert(
+      fc.property(timeCases, (c) => {
+        const { world, later } = timeWorld(c);
+        const head = sequence(world);
+        for (const today of later) {
+          const w = { ...world, today };
+          const fresh = freshOnHead(w, head);
+          expect({
+            today,
+            upToDate: isUpToDate({
+              head,
+              fresh,
+              slots: w.slots,
+              flexEdits: w.flexEdits,
+            }),
+          }).toEqual({ today, upToDate: true });
+        }
+      }),
+      run,
     ));
 });

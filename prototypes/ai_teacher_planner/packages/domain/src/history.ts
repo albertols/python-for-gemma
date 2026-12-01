@@ -117,6 +117,12 @@ export interface Carried {
   /** Assessments from today to the horizon on slots that are still usable: copied as they are. */
   frozenAssessments: AssessmentPlacement[];
   /**
+   * Assessments behind her: the item ids the previous plan put on a slot before
+   * today, except an in-lesson one whose lesson there she logged as skipped (the
+   * lesson is taught again, and the assessment goes with it).
+   */
+  pastAssessmentIds: Set<string>;
+  /**
    * Buffer lessons used up: absorbed in the previous plan at a checkpoint that is
    * now before today (or that the previous plan had already carried as used).
    * They stay absorbed and are never planned again. By lesson id.
@@ -137,6 +143,8 @@ export interface Carried {
  * - A past spare lesson that was still only planned is dropped, unless she
  *   edited its slot (`editedSlots`: her spare-lesson edits are keyed by slot).
  * - Placements from today to the horizon are frozen, if their slot is still usable.
+ * - An assessment the previous plan put on a slot before today is behind her
+ *   (`pastAssessmentIds`), unless it sat in a lesson she skipped.
  * - A buffer lesson absorbed at a checkpoint that is now past is used up (`consumed`).
  * - Declared lessons (from her position) win over any placement.
  */
@@ -157,6 +165,7 @@ export function carryHistory(args: {
     deliveredIds: new Set(),
     declaredKept: [],
     frozenAssessments: [],
+    pastAssessmentIds: new Set(),
     consumed: [],
   };
   if (previous === null) return out;
@@ -242,6 +251,16 @@ export function carryHistory(args: {
   out.history = [...past, ...added];
   for (const p of out.history)
     if (DELIVERED.has(p.state)) out.deliveredIds.add(p.lessonId);
+  const skippedSlots = new Set(
+    out.history.filter((p) => p.state === "skipped").map((p) => p.slotKey),
+  );
+  for (const a of previous.assessments)
+    if (
+      a.groupId === groupId &&
+      slotDate(a.slotKey) < today &&
+      !(a.slotUse === "in-lesson" && skippedSlots.has(a.slotKey))
+    )
+      out.pastAssessmentIds.add(a.itemId);
 
   // A checkpoint missing from the previous plan was already past when it was made.
   const checkpointDate = new Map(

@@ -1,4 +1,4 @@
-import { paceWorld, spreadWorld } from "@planner/fixtures";
+import { ibWorld, paceWorld, spreadWorld } from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
 import { slotDate } from "./history.ts";
 import { parseLessonId } from "./lessons.ts";
@@ -12,6 +12,7 @@ import {
 import {
   acceptProposal,
   diffSnapshots,
+  freshOnHead,
   headSnapshot,
   isUpToDate,
   neverPlaced,
@@ -940,5 +941,200 @@ describe("extra lessons (M2c)", () => {
       "13 5": 7,
     });
     for (const g of GROUPS) expect(m[g]?.placed).toBe(43);
+  });
+});
+
+describe("a plan stays up to date as days pass", () => {
+  /** Every school day after the world's today that has a slot. */
+  const laterDays = (w: PlanInputs) =>
+    [...new Set(w.slots.map((s) => s.date))].filter((d) => d > w.today).sort();
+  /** The world on `today`, with nothing changed. */
+  const on = (w: PlanInputs, today: string): PlanInputs => ({ ...w, today });
+  const upToDate = (w: PlanInputs, head: PlanSnapshot, today: string) => {
+    const later = on(w, today);
+    return isUpToDate({
+      head,
+      fresh: freshOnHead(later, head),
+      slots: later.slots,
+      flexEdits: later.flexEdits,
+    });
+  };
+  /** paceWorld with no dated assessment: a dated one past its date is a conflict until she says it was sat. */
+  const undatedOnly = (w: PlanInputs): PlanInputs => ({
+    ...w,
+    items: w.items.filter((i) => i.assessment?.date == null),
+  });
+  /**
+   * Like her IAL plan: spare lessons in the T1b and T2a windows, the Year 13
+   * mocks (18 to 29 Jan 2027) cancelled, and an undated in-lesson assessment
+   * after c3 (in 13 1's lesson of 30 Nov).
+   */
+  const herLikeWorld = (): PlanInputs => {
+    const w = undatedOnly(paceWorld());
+    const groupIds = new Set(w.groups.map((g) => g.id));
+    const c = w.items.find((i) => i.id === "c4") as SowItem;
+    const quiz: SowItem = {
+      ...c,
+      id: "q1",
+      kind: "assessment",
+      lessons: 0,
+      title: "q1",
+      assessment: {
+        date: null,
+        type: "Quiz",
+        marks: 10,
+        durationMinutes: 15,
+        slotUse: "in-lesson",
+        status: "planned",
+        covers: ["c3"],
+      },
+    };
+    const items = [
+      ...w.items.filter((i) => i.id !== "c4"),
+      quiz,
+      c,
+      { ...c, id: "c5", title: "c5", lessons: 3 },
+    ].map((i, n) => ({ ...i, order: n + 1 }));
+    const slots = w.slots.map((s) =>
+      groupIds.has(s.groupId) &&
+      s.date >= "2027-01-18" &&
+      s.date <= "2027-01-29"
+        ? { ...s, status: "cancelled" as const }
+        : s,
+    );
+    return { ...w, items, slots };
+  };
+
+  test("paceWorld: the accepted plan is up to date on every later day, though spare lessons renumber as earlier ones pass", () => {
+    const w = undatedOnly(paceWorld());
+    const head = sequence(w);
+    const stale = laterDays(w).filter((d) => !upToDate(w, head, d));
+    expect(stale).toEqual([]);
+    // the spare numbers do restart in a new plan once earlier spares are behind her
+    const fresh = freshOnHead(on(w, "2027-01-12"), head);
+    const spareAt = (s: PlanSnapshot, key: string) =>
+      s.placements.find((p) => p.slotKey === key)?.lessonId;
+    expect(spareAt(head, "13 1|2027-01-15|6")).toBe("flex:13 1:cp:block:T2a#4");
+    expect(spareAt(fresh, "13 1|2027-01-15|6")).toBe(
+      "flex:13 1:cp:block:T2a#1",
+    );
+  });
+
+  test("ibWorld: the accepted plan is up to date on every later day", () => {
+    const w = ibWorld();
+    const head = sequence(w);
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  test("a plan like hers (spares in two windows, a cancelled block, an undated in-lesson assessment) is up to date on every later day", () => {
+    const w = herLikeWorld();
+    const head = sequence(w);
+    expect(head.assessments).toContainEqual({
+      groupId: "13 1",
+      itemId: "q1",
+      slotKey: "13 1|2026-11-30|5",
+      slotUse: "in-lesson",
+    });
+    const windows = new Set(
+      head.placements
+        .filter((p) => p.groupId === "13 1" && p.lessonId.startsWith("flex:"))
+        .map((p) => p.lessonId.split("#")[0]),
+    );
+    expect(windows).toContain("flex:13 1:cp:block:T1b");
+    expect(windows).toContain("flex:13 1:cp:block:T2a");
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  test("an undated assessment in a lesson behind her is not placed again; in a lesson she skipped it goes with the lesson", () => {
+    const w = herLikeWorld();
+    const head = sequence(w);
+    const quizSlot = "13 1|2026-11-30|5";
+    const lesson = head.placements.find(
+      (p) => p.slotKey === quizSlot && !p.lessonId.startsWith("flex:"),
+    );
+    expect(lesson?.lessonId).toBe("c3#4");
+    const today = "2026-12-01";
+    const fresh = freshOnHead(on(w, today), head);
+    expect(fresh.assessments.filter((a) => a.itemId === "q1")).toEqual(
+      head.assessments.filter(
+        (a) => a.itemId === "q1" && slotDate(a.slotKey) >= today,
+      ),
+    );
+    expect(fresh.conflicts).toEqual([]);
+    const log: LessonLogEntry[] = [
+      {
+        seq: 1,
+        groupId: "13 1",
+        lessonId: "c3#4",
+        slotKey: quizSlot,
+        outcome: "skipped",
+        recordedOn: today,
+        note: null,
+      },
+    ];
+    const skipped = freshOnHead({ ...on(w, today), log }, head);
+    const again = skipped.placements.find(
+      (p) =>
+        p.groupId === "13 1" && p.lessonId === "c3#4" && p.state === "planned",
+    );
+    expect(again?.slotKey).toBeTruthy();
+    expect(skipped.assessments).toContainEqual({
+      groupId: "13 1",
+      itemId: "q1",
+      slotKey: again?.slotKey,
+      slotUse: "in-lesson",
+    });
+  });
+
+  test("a real change still makes it out of date: a spare lesson's slot cancelled, or a lesson skipped", () => {
+    const w = undatedOnly(paceWorld());
+    const head = sequence(w);
+    const today = "2027-01-12";
+    const spare = head.placements.find(
+      (p) => p.slotKey === "13 1|2027-01-15|6",
+    );
+    expect(spare?.lessonId.startsWith("flex:")).toBe(true);
+    // the spare's slot cancelled: the spares after it shift, and a lesson after them
+    const cut = cancel(on(w, today), spare?.slotKey ?? "");
+    expect(
+      isUpToDate({
+        head,
+        fresh: freshOnHead(cut, head),
+        slots: cut.slots,
+        flexEdits: [],
+      }),
+    ).toBe(false);
+    // a spare that becomes a lesson: the last content lesson skipped
+    const last = head.placements
+      .filter(
+        (p) =>
+          p.groupId === "13 1" &&
+          !p.lessonId.startsWith("flex:") &&
+          slotDate(p.slotKey ?? "") < today,
+      )
+      .at(-1);
+    const log: LessonLogEntry[] = [
+      {
+        seq: 1,
+        groupId: "13 1",
+        lessonId: last?.lessonId ?? "",
+        slotKey: last?.slotKey ?? null,
+        outcome: "skipped",
+        recordedOn: today,
+        note: null,
+      },
+    ];
+    const skipped = { ...on(w, today), log };
+    const fresh = freshOnHead(skipped, head);
+    expect(fresh.placements).toContainEqual(
+      expect.objectContaining({
+        lessonId: last?.lessonId,
+        slotKey: "13 1|2027-01-15|6",
+        state: "planned",
+      }),
+    );
+    expect(
+      isUpToDate({ head, fresh, slots: skipped.slots, flexEdits: [] }),
+    ).toBe(false);
   });
 });

@@ -3,7 +3,11 @@ import type { IsoDate } from "./dates.ts";
 import { draftReason } from "./drafts.ts";
 import type { SpreadSummary } from "./extra-time.ts";
 import { isHistory, slotDate } from "./history.ts";
-import { type LessonId, parseLessonId } from "./lessons.ts";
+import {
+  type LessonId,
+  parseLessonId,
+  windowSpareCheckpoint,
+} from "./lessons.ts";
 import {
   type Conflict,
   type CoverChoice,
@@ -716,6 +720,11 @@ export function snapshotKey(s: PlanSnapshot): string {
  * pass, and an item that starts becomes `kept`: neither is a change by itself,
  * nor is the reason's wording or the buffer warning. A plan with no summary is
  * not one with a summary, even an empty one.
+ *
+ * A window spare lesson (`flex:${groupId}:${checkpointId}#n`) is compared by
+ * its slot, its window and its purpose, never by its running number: the
+ * numbers restart in a new plan once the window's earlier spares are behind
+ * her, so they change as days pass. Stored ids are left as they are.
  */
 export function sameExceptHistoryStates(
   a: PlanSnapshot,
@@ -723,15 +732,27 @@ export function sameExceptHistoryStates(
 ): boolean {
   const normal = (s: PlanSnapshot): PlanSnapshot => ({
     ...s,
-    placements: s.placements.map((p) =>
-      isHistory(p) && p.state !== "skipped" ? { ...p, state: "taught" } : p,
-    ),
+    placements: s.placements.map((p) => ({
+      ...p,
+      lessonId: unnumbered(p.lessonId, p.groupId),
+      state: isHistory(p) && p.state !== "skipped" ? "taught" : p.state,
+    })),
+    overflow: s.overflow.map((o) => ({
+      ...o,
+      lessonIds: o.lessonIds.map((id) => unnumbered(id, o.groupId)),
+    })),
     drafts: draftsOf(s).map((d) =>
       d.state === "assumed" ? { ...d, state: "taught" } : d,
     ),
     spread: comparedSpread(spreadOf(s)),
   });
   return snapshotKey(normal(a)) === snapshotKey(normal(b));
+}
+
+/** A window spare's id without its running number (`flex:${groupId}:${checkpointId}#`); any other id as it is. */
+function unnumbered(id: LessonId, groupId: GroupId): LessonId {
+  const checkpointId = windowSpareCheckpoint(id, groupId);
+  return checkpointId === null ? id : `flex:${groupId}:${checkpointId}#`;
 }
 
 /** The parts of a spread summary that are the plan, as a summary with the rest blanked. */
@@ -835,6 +856,11 @@ function headAsOf(
  * assessment of the head from today on still has a usable slot in `slots`.
  * The second rule covers lessons she cancelled after the plan was accepted:
  * the plan does not move until she accepts a new one.
+ *
+ * Once the head's revision block has begun (its "Before revision" checkpoint
+ * is before today), the head's checkpoint is gone, and a new plan's is only
+ * the first revision lesson from today on, a day later each day: it is not
+ * compared, nor is the overflow at it.
  */
 export function isUpToDate(args: {
   head: PlanSnapshot;
@@ -859,5 +885,28 @@ export function isUpToDate(args: {
   )
     return false;
   const edited = new Set(args.flexEdits.map((e) => e.slotKey));
-  return sameExceptHistoryStates(fresh, headAsOf(head, today, edited));
+  return sameExceptHistoryStates(
+    withoutBegunRevision(fresh, head),
+    headAsOf(head, today, edited),
+  );
+}
+
+/** `fresh` without the revision checkpoints (and their overflow) that the head has before `fresh.today`. */
+function withoutBegunRevision(
+  fresh: PlanSnapshot,
+  head: PlanSnapshot,
+): PlanSnapshot {
+  const begun = new Set(
+    head.checkpoints
+      .filter((c) => c.kind === "revision" && c.date < fresh.today)
+      .map((c) => c.id),
+  );
+  if (begun.size === 0) return fresh;
+  return {
+    ...fresh,
+    checkpoints: fresh.checkpoints.filter((c) => !begun.has(c.id)),
+    overflow: fresh.overflow.filter(
+      (o) => o.checkpointId === null || !begun.has(o.checkpointId),
+    ),
+  };
 }

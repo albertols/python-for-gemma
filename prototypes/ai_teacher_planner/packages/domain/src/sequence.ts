@@ -418,7 +418,12 @@ function prepareGroup(
   const markers = new Map<string, "whole" | "in-lesson">();
   const dated = assessmentItems.filter((i) => i.assessment?.date != null);
   for (const i of assessmentItems)
-    if (i.assessment && i.assessment.date === null)
+    if (
+      i.assessment &&
+      i.assessment.date === null &&
+      // behind her, like a lesson only planned there: it leaves the stream
+      !carried.pastAssessmentIds.has(i.id)
+    )
       markers.set(i.id, i.assessment.slotUse);
   const anchorOf = new Map<string, Slot>();
   // Assessments in the horizon are frozen like lessons: the row is copied, and a
