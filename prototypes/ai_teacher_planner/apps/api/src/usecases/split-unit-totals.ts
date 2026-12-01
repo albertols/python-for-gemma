@@ -6,8 +6,27 @@
  */
 
 /**
- * Why a split cannot be used, one sentence each; empty when it can. Each unit with a
- * total is checked on the topics `unitOf` puts in it: a topic with no suggestion or
+ * A unit has a total for its core topics, stored under the unit id, and may have one for its
+ * HL-only topics, stored under the unit id with this ending ("u1:hl"). Each track's topics
+ * are split against their own total.
+ */
+export const HL_TOTAL_SUFFIX = ":hl";
+
+/** The key a topic's lessons count under: its unit for a core topic, the unit's HL total for an HL one. */
+export function totalKey(unitId: string, track: "core" | "hl"): string {
+  return track === "hl" ? `${unitId}${HL_TOTAL_SUFFIX}` : unitId;
+}
+
+/** The pack unit a total's key belongs to. */
+export function unitOfTotalKey(key: string): string {
+  return key.endsWith(HL_TOTAL_SUFFIX)
+    ? key.slice(0, -HL_TOTAL_SUFFIX.length)
+    : key;
+}
+
+/**
+ * Why a split cannot be used, one sentence each; empty when it can. Each total (a unit's,
+ * or a unit's HL total: `unitOf` gives the key) is checked on the topics `unitOf` puts in it: a topic with no suggestion or
  * with 0 is refused, and so is a unit whose suggestions do not add up to its total.
  * Only the first suggestion for a topic counts; topics in no unit with a total, and
  * suggestions for items that do not exist, are no part of any total.

@@ -11,9 +11,9 @@ import {
   registerItemHandler,
   startJob,
 } from "./ai-jobs.ts";
-import { courseOrThrow, requireLockedPack } from "./plan-inputs.ts";
+import { courseOrThrow, groupsOf, requireLockedPack } from "./plan-inputs.ts";
 import { provenanceOf } from "./review-item.ts";
-import { splitIsValid } from "./split-unit-totals.ts";
+import { splitIsValid, totalKey } from "./split-unit-totals.ts";
 
 const SKILL = "planner-suggest-lesson-counts" as const;
 
@@ -28,10 +28,12 @@ export const MAX_LESSONS = 99;
  * the input for the items and the failure sentence; the skill's own input schema drops them
  * before the model sees anything.
  *
- * "differences" sends every teaching item, with each unit's total as the sum of her counts.
- * "split" sends the teaching items linked to a unit, with the totals she typed for those
- * units (a count of 0, "not set", is sent as null); it is refused (422) when one of those
- * units has no total.
+ * A topic's `unitId` is the key its lessons count under: its pack unit for a core topic, the
+ * unit's HL total ("u1:hl") for an HL topic, so each track keeps its own total.
+ * "differences" sends every teaching item, with each total as the sum of her counts.
+ * "split" sends the teaching items linked to a unit, with the totals she typed for them
+ * (a count of 0, "not set", is sent as null); it is refused (422) when one of those totals
+ * is missing.
  */
 export function suggestCounts(
   ctx: JobContext,
@@ -45,11 +47,21 @@ export function suggestCounts(
   const unitOfChapter = new Map(
     (pack?.chapters ?? []).map((c) => [c.id, c.unitId]),
   );
+  // each unit's HL-only topics have their own total, named after the HL groups
+  const hlGroups = groupsOf(ctx.repos, courseId)
+    .filter((g) => g.track === "hl")
+    .map((g) => g.id);
+  const hlName = hlGroups.length > 0 ? hlGroups.join(" and ") : "HL";
   const unitNames = Object.fromEntries(
-    (pack?.units ?? []).map((u) => [u.id, u.title]),
+    (pack?.units ?? []).flatMap((u) => [
+      [u.id, u.title],
+      [totalKey(u.id, "hl"), `${u.title}, ${hlName} only`],
+    ]),
   );
-  const unitOf = (i: SowItem) =>
-    i.packRefs.map((r) => unitOfChapter.get(r)).find(Boolean) ?? null;
+  const unitOf = (i: SowItem) => {
+    const unitId = i.packRefs.map((r) => unitOfChapter.get(r)).find(Boolean);
+    return unitId === undefined ? null : totalKey(unitId, i.track);
+  };
   const teaching = ctx.repos.scheme
     .items(courseId)
     .filter((i) => i.kind === "teaching");

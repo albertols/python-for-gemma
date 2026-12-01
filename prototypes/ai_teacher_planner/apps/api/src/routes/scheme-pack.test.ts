@@ -21,6 +21,7 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 async function planner(
   state = "m4-ib-pack",
   role: "teacher" | "student" = "teacher",
+  ai = new FakeAiProvider(FAKE_AI_OUTPUTS),
 ) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-pack-"));
   dirs.push(dataDir);
@@ -29,7 +30,7 @@ async function planner(
     undefined,
     undefined,
     { role },
-    new FakeAiProvider(FAKE_AI_OUTPUTS),
+    ai,
   );
   const reset = await app.request("/api/test/reset", {
     method: "POST",
@@ -203,28 +204,102 @@ test("unit totals need a locked pack, a known course and leave to edit the schem
   ).toBe(403);
 });
 
-test("split mode is refused while a unit has no total, then the fake's even split becomes one suggestion per topic", async () => {
-  const app = await planner();
+test("split mode splits each track against its own total: the core topics against the unit's, the HL topic against the unit's IB H total", async () => {
+  const fake = new FakeAiProvider(FAKE_AI_OUTPUTS);
+  const app = await planner("m4-ib-pack", "teacher", fake);
   await built(app);
   const url = `/api/scheme/${IB}/suggest-counts`;
-  const refused = await send(app, "POST", url, { mode: "split" });
-  expect(refused.status).toBe(422);
-  expect(refused.body.error.code).toBe("unit-totals-needed");
+  const none = await send(app, "POST", url, { mode: "split" });
+  expect(none.status).toBe(422);
+  expect(none.body.error).toMatchObject({
+    code: "unit-totals-needed",
+    message:
+      'Type the lessons for each unit before splitting them: "Markets", "Markets, IB H only".',
+  });
+  // the core total alone is not enough: the HL topic has no total of its own
   await send(app, "PUT", `/api/scheme/${IB}/unit-totals`, {
     unitTotals: { u1: 10 },
+  });
+  const hlMissing = await send(app, "POST", url, { mode: "split" });
+  expect(hlMissing.status).toBe(422);
+  expect(hlMissing.body.error.message).toBe(
+    'Type the lessons for each unit before splitting them: "Markets, IB H only".',
+  );
+  await send(app, "PUT", `/api/scheme/${IB}/unit-totals`, {
+    unitTotals: { u1: 10, "u1:hl": 3 },
   });
   const started = await send(app, "POST", url, { mode: "split" });
   expect(started.status).toBe(202);
   expect((await finished(app, started.body.id)).status).toBe("done");
+  const sent = fake.calls.at(-1)?.input as Json;
+  expect(sent.items.map((i: Json) => [i.id, i.unitId])).toEqual([
+    ["ch1", "u1"],
+    ["ch2", "u1"],
+    ["ch3", "u1"],
+    ["ch4", "u1"],
+    ["ch5", "u1"],
+    ["ch6", "u1:hl"],
+  ]);
+  expect(sent.unitTotals).toEqual([
+    { unitId: "u1", lessons: 10 },
+    { unitId: "u1:hl", lessons: 3 },
+  ]);
   const items = (await send(app, "GET", "/api/ai/items?review=suggested")).body;
   expect(items.map((i: Json) => [i.target, i.data.from, i.data.to])).toEqual([
     ["ch1", 0, 2],
     ["ch2", 0, 2],
     ["ch3", 0, 2],
     ["ch4", 0, 2],
-    ["ch5", 0, 1],
-    ["ch6", 0, 1],
+    ["ch5", 0, 2],
+    ["ch6", 0, 3],
   ]);
+});
+
+test("an HL split that does not add up to the unit's IB H total is refused, naming that total, and stores nothing", async () => {
+  // a fair core split, and the HL topic given one lesson more than its total of 3
+  const fake = new FakeAiProvider({
+    "planner-suggest-lesson-counts": {
+      suggestions: [
+        ...["ch1", "ch2", "ch3", "ch4", "ch5"].map((itemId) => ({
+          itemId,
+          lessons: 2,
+          reason: "r",
+          tricky: false,
+        })),
+        { itemId: "ch6", lessons: 4, reason: "r", tricky: false },
+      ],
+    },
+  });
+  const app = await planner("m4-ib-pack", "teacher", fake);
+  await built(app);
+  await send(app, "PUT", `/api/scheme/${IB}/unit-totals`, {
+    unitTotals: { u1: 10, "u1:hl": 3 },
+  });
+  const started = await send(app, "POST", `/api/scheme/${IB}/suggest-counts`, {
+    mode: "split",
+  });
+  const run = await finished(app, started.body.id);
+  expect(run.status).toBe("failed");
+  expect(run.failure).toBe(
+    'The lessons for unit "Markets, IB H only" add up to 4, not its total of 3. Nothing was saved.',
+  );
+  expect(
+    (await send(app, "GET", "/api/ai/items?review=suggested")).body,
+  ).toEqual([]);
+});
+
+test("an IB H total is stored under the unit id with :hl; one for a unit the pack lacks is refused", async () => {
+  const app = await planner();
+  const put = await send(app, "PUT", `/api/scheme/${IB}/unit-totals`, {
+    unitTotals: { u1: 10, "u1:hl": 4 },
+  });
+  expect(put.status).toBe(200);
+  expect((await scheme(app)).unitTotals).toEqual({ u1: 10, "u1:hl": 4 });
+  const unknown = await send(app, "PUT", `/api/scheme/${IB}/unit-totals`, {
+    unitTotals: { "u9:hl": 4 },
+  });
+  expect(unknown.status).toBe(422);
+  expect(unknown.body.error.message).toBe('The pack has no unit "u9".');
 });
 
 test("with no body, or mode differences, suggest-counts asks for differences", async () => {

@@ -86,9 +86,12 @@ Feature: Scheme of work
     When I build the scheme from the pack and use it
     Then every topic of the IB scheme says its lessons are not set
     And "Invented chapter 6" is taught in "IB H only (HL)" and the others in "IB S and IB H (core)"
-    When I give "Unit U1: Markets" 10 lessons and save them
+    When I give "Unit U1: Markets (IB S and IB H)" 10 lessons and "Unit U1: Markets (IB H only)" 2 lessons and save them
     And I ask to split the unit totals
-    And I accept all for the unit "Unit U1: Markets"
+    And I accept all for "Unit U1: Markets (IB S and IB H)", then for "Unit U1: Markets (IB H only)"
     Then every topic of the IB scheme has a number of lessons
-    And "Unit U1: Markets" shows "10 of 10 lessons" in lessons per unit
+    And "Unit U1: Markets (IB S and IB H)" shows "10 of 10 lessons" in lessons per unit
+    And "Unit U1: Markets (IB H only)" shows "2 of 2 lessons" in lessons per unit
+    And the totals read "IB S: 10 teaching" and "IB H (HL only): 2 teaching"
+    And IB S has no weeks for "Invented chapter 6", and IB H none for "Invented chapter 1"
     And the page has no serious accessibility violations

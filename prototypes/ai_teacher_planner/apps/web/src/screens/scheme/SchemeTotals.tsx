@@ -15,7 +15,8 @@ function sumOf(t: GroupTotals): string {
 }
 
 /**
- * What each group's scheme comes to, against the slots it has left. It follows her
+ * What each group's scheme comes to, against the slots it has left. An HL group's line counts
+ * its own lessons, the HL topics only: the core topics are counted with the core group. It follows her
  * edits as she types, and turns to a warning, in words, when a group cannot fit it.
  */
 export function SchemeTotals({
@@ -44,7 +45,11 @@ export function SchemeTotals({
             )}
           >
             <p>
-              <strong>{t.groupId}:</strong> {sumOf(t)}
+              <strong>
+                {t.groupId}
+                {t.track === "hl" ? " (HL only)" : ""}:
+              </strong>{" "}
+              {sumOf(t)}
             </p>
             <p className="text-muted-foreground">
               {lessons(t.lessonsLeft)} to place in {t.slotsLeft} slots left

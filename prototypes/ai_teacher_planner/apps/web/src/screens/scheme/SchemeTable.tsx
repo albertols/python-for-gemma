@@ -5,7 +5,7 @@ import type {
   ItemKind,
   SowItem,
 } from "@planner/domain";
-import { weeksFor } from "@planner/domain";
+import { lessonsFor, weeksFor } from "@planner/domain";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { AiBadge } from "../../components/AiBadge.tsx";
@@ -264,6 +264,7 @@ export function SchemeTable({
   pack,
   standing,
   tracks = null,
+  groupTracks = {},
   onItems,
   onOverrides,
   suggestionFor,
@@ -277,6 +278,8 @@ export function SchemeTable({
   standing: DeleteContext;
   /** For a course with an HL group: each item's track, HL date and prerequisites. */
   tracks?: TrackChoice | null;
+  /** Each group's track: a group has no weeks for an item of the other track. */
+  groupTracks?: Readonly<Record<string, "core" | "hl">>;
   onItems: (items: SowItem[]) => void;
   onOverrides: (overrides: GroupOverride[]) => void;
   /** What to show under an item's row: the AI's suggestion for it, if there is one. */
@@ -448,12 +451,17 @@ export function SchemeTable({
                       )}
                     </td>
                     {groupIds.map((g) => {
-                      const lessons = overrides.find(
-                        (o) => o.groupId === g && o.itemId === item.id,
-                      )?.lessons;
+                      const track = groupTracks[g];
                       return (
                         <td key={g} className="p-2">
-                          {item.kind === "assessment" ? (
+                          {track !== undefined && item.track !== track ? (
+                            <span className="text-muted-foreground">
+                              <span className="sr-only">
+                                {g}: not taught in {g}'s lessons
+                              </span>
+                              <span aria-hidden="true">-</span>
+                            </span>
+                          ) : item.kind === "assessment" ? (
                             <span className="text-muted-foreground">
                               <span className="sr-only">{g}: </span>-
                             </span>
@@ -462,7 +470,7 @@ export function SchemeTable({
                               <span className="sr-only">{g}: </span>
                               {weeksText(
                                 weeksFor(
-                                  lessons ?? item.lessons,
+                                  lessonsFor(item, overrides, g, track),
                                   perFortnight[g] ?? 0,
                                 ),
                               )}

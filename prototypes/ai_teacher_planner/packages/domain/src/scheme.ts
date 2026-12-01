@@ -113,11 +113,17 @@ export interface SchemeTotals {
   assessmentsInLesson: number;
 }
 
-/** What a group's scheme adds up to, with that group's overrides applied. Assessments are counted, never added to lessons. */
+/**
+ * What a group's scheme adds up to, with that group's overrides applied. Assessments are
+ * counted, never added to lessons. Given the group's track, only that track's items count,
+ * as the engine plans them (a core group teaches the core items, an HL group the HL ones);
+ * with no track, every item counts.
+ */
 export function schemeTotals(
   items: readonly SowItem[],
   overrides: readonly GroupOverride[],
   groupId: GroupId,
+  track?: "core" | "hl",
 ): SchemeTotals {
   const totals: SchemeTotals = {
     teaching: 0,
@@ -128,6 +134,7 @@ export function schemeTotals(
     assessmentsInLesson: 0,
   };
   for (const item of items) {
+    if (track !== undefined && item.track !== track) continue;
     if (item.kind === "assessment") {
       if (item.assessment?.slotUse === "in-lesson")
         totals.assessmentsInLesson++;
@@ -139,12 +146,17 @@ export function schemeTotals(
   return totals;
 }
 
-/** The item's lesson count for one group: its override if it has one. */
+/**
+ * The item's lesson count for one group: its override if it has one. Given the group's
+ * track, an item of the other track has none: the group does not teach it.
+ */
 export function lessonsFor(
   item: SowItem,
   overrides: readonly GroupOverride[],
   groupId: GroupId,
+  track?: "core" | "hl",
 ): number {
+  if (track !== undefined && item.track !== track) return 0;
   const o = overrides.find(
     (x) => x.groupId === groupId && x.itemId === item.id,
   );

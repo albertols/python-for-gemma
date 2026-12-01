@@ -63,6 +63,7 @@ import {
   lessonsPerFortnight,
   suggestionOf,
   totalsPerGroup,
+  trackGroupNames,
   trackLabels,
   withEdits,
 } from "./scheme-model.ts";
@@ -349,6 +350,14 @@ function SchemeEditor({
       ? { ...labels, mapHref: `/setup/courses/${course.id}/hl-map` }
       : null;
   }, [course.groups, course.id]);
+  const trackNames = useMemo(
+    () => trackGroupNames(course.groups),
+    [course.groups],
+  );
+  const groupTracks = useMemo(
+    () => Object.fromEntries(course.groups.map((g) => [g.id, g.track])),
+    [course.groups],
+  );
   // lessons per unit: the IB scheme is built from the pack and its unit totals split
   const unitTotals = scheme.unitTotals;
   const withUnits = course.board === "IB" || Object.keys(unitTotals).length > 0;
@@ -484,6 +493,7 @@ function SchemeEditor({
           items={scheme.items as SowItem[]}
           unitTotals={unitTotals}
           waiting={waiting}
+          trackNames={trackNames}
           locked={dirty}
           onReviewed={() => invalidateScheme(qc, course.id)}
         />
@@ -563,6 +573,7 @@ function SchemeEditor({
           positions: inputs.positions,
         }}
         tracks={tracks}
+        groupTracks={groupTracks}
         onItems={(next) => edit({ items: next })}
         onOverrides={(next) => edit({ overrides: next })}
         suggestionFor={suggestionFor}

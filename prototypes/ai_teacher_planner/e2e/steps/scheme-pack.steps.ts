@@ -85,13 +85,18 @@ Then(
 );
 
 When(
-  "I give {string} {int} lessons and save them",
-  async ({ page }, unit: string, lessons: number) => {
-    await unitRow(page, unit)
-      .getByRole("spinbutton", { name: `Lessons for ${unit}` })
-      .fill(String(lessons));
+  "I give {string} {int} lessons and {string} {int} lessons and save them",
+  async ({ page }, core: string, coreN: number, hl: string, hlN: number) => {
+    for (const [unit, n] of [
+      [core, coreN],
+      [hl, hlN],
+    ] as const)
+      await unitRow(page, unit)
+        .getByRole("spinbutton", { name: `Lessons for ${unit}` })
+        .fill(String(n));
     await page.getByRole("button", { name: "Save lessons per unit" }).click();
-    await expect(unitRow(page, unit)).toContainText(`0 of ${lessons} lessons`);
+    await expect(unitRow(page, core)).toContainText(`0 of ${coreN} lessons`);
+    await expect(unitRow(page, hl)).toContainText(`0 of ${hlN} lessons`);
   },
 );
 
@@ -102,14 +107,25 @@ When("I ask to split the unit totals", async ({ page }) => {
   ).toHaveCount(TOPICS.length);
 });
 
-When("I accept all for the unit {string}", async ({ page }, unit: string) => {
-  await unitRow(page, unit)
-    .getByRole("button", { name: `Accept all for this unit (${unit})` })
-    .click();
-  await expect(
-    table(page).getByRole("row", { name: /^Suggestion for / }),
-  ).toHaveCount(0);
-});
+When(
+  "I accept all for {string}, then for {string}",
+  async ({ page }, first: string, second: string) => {
+    const suggestions = table(page).getByRole("row", {
+      name: /^Suggestion for /,
+    });
+    // the core total's five topics, then the HL total's one
+    for (const [unit, left] of [
+      [first, 1],
+      [second, 0],
+    ] as const) {
+      await unitRow(page, unit)
+        .getByRole("button", { name: `Accept all for this unit (${unit})` })
+        .click();
+      await expect(suggestions).toHaveCount(left);
+      await expect(unitRow(page, unit)).toContainText("None");
+    }
+  },
+);
 
 Then(
   "every topic of the IB scheme has a number of lessons",
@@ -130,5 +146,27 @@ Then(
   "{string} shows {string} in lessons per unit",
   async ({ page }, unit: string, text: string) => {
     await expect(unitRow(page, unit)).toContainText(text);
+  },
+);
+
+Then(
+  "the totals read {string} and {string}",
+  async ({ page }, core: string, hl: string) => {
+    const totals = page.getByRole("region", { name: "Totals for each group" });
+    await expect(totals).toContainText(core);
+    await expect(totals).toContainText(hl);
+  },
+);
+
+Then(
+  "IB S has no weeks for {string}, and IB H none for {string}",
+  async ({ page }, hlTitle: string, coreTitle: string) => {
+    await expect(rowOf(page, hlTitle)).toContainText(
+      "IB S: not taught in IB S's lessons",
+    );
+    await expect(rowOf(page, hlTitle)).not.toContainText("IB H: not taught");
+    await expect(rowOf(page, coreTitle)).toContainText(
+      "IB H: not taught in IB H's lessons",
+    );
   },
 );

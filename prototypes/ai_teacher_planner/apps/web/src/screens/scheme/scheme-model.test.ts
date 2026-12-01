@@ -6,6 +6,7 @@ import {
   weeksFor,
 } from "@planner/domain";
 import {
+  ibWorld,
   paceWorld,
   SEED_TIMETABLE,
   syntheticPack,
@@ -23,6 +24,7 @@ import {
   setOverride,
   specRefsOf,
   suggestionOf,
+  totalKeyOf,
   totalsPerGroup,
   trackLabels,
   unitLessons,
@@ -343,4 +345,27 @@ test("the track and the available-from date are edits like any other", () => {
     availableFrom: "2027-02-01",
     provenance: { origin: "teacher" },
   });
+});
+
+test("for a course with an HL group, each group's totals count its own track: IB S the core topics, IB H the HL ones", () => {
+  const ib = ibWorld();
+  const totals = totalsPerGroup(ib, lessonsPerFortnight(SEED_TIMETABLE));
+  const of = (g: string) => totals.find((t) => t.groupId === g);
+  // k1 3 + k2 4 + k3 3; h1 2 + h2 2 teaching and p3's 4 revision lessons are IB H's
+  expect(of("IB S")).toMatchObject({
+    track: "core",
+    teaching: 10,
+    revision: 0,
+  });
+  expect(of("IB H")).toMatchObject({ track: "hl", teaching: 4, revision: 4 });
+});
+
+test("an HL topic's lessons count toward its unit's HL total, kept apart from the core total", () => {
+  const pack = syntheticPack();
+  const items = editItem(syntheticScheme("syn-econ"), "ch4", { track: "hl" });
+  // ch1 3 + ch2 4 + ch3 4 core; ch4's 2 under u1:hl
+  expect(unitLessons(items, pack)).toEqual({ u1: 11, "u1:hl": 2 });
+  expect(totalKeyOf(items.find((i) => i.id === "ch4") as SowItem, pack)).toBe(
+    "u1:hl",
+  );
 });

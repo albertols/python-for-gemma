@@ -37,6 +37,8 @@ export function lessonsPerFortnight(timetable: {
 
 export interface GroupTotals {
   groupId: string;
+  /** The group's track: a core group's totals are the core items, an HL group's the HL items. */
+  track: "core" | "hl";
   teaching: number;
   project: number;
   revision: number;
@@ -51,15 +53,18 @@ export interface GroupTotals {
   fits: boolean;
 }
 
-/** One line of totals for each group of the course. */
+/** One line of totals for each group of the course, each counting its own track's items. */
 export function totalsPerGroup(
   inputs: PlanInputs,
   perFortnight: Readonly<Record<string, number>>,
 ): GroupTotals[] {
   return fitFor(inputs).map((fit) => {
-    const t = schemeTotals(inputs.items, inputs.overrides, fit.groupId);
+    const track =
+      inputs.groups.find((g) => g.id === fit.groupId)?.track ?? "core";
+    const t = schemeTotals(inputs.items, inputs.overrides, fit.groupId, track);
     return {
       groupId: fit.groupId,
+      track,
       teaching: t.teaching,
       project: t.project,
       revision: t.revision,
@@ -264,7 +269,17 @@ export function unitOfItem(item: SowItem, pack: CurriculumPack): string | null {
   return null;
 }
 
-/** The lessons her topics give each unit (teaching items only), by unit id. */
+/**
+ * The total a topic's lessons count under, as the server keys her unit totals: its unit
+ * for a core topic, the unit's HL total ("u1:hl") for an HL topic; null when it links no unit.
+ */
+export function totalKeyOf(item: SowItem, pack: CurriculumPack): string | null {
+  const unitId = unitOfItem(item, pack);
+  if (unitId === null) return null;
+  return item.track === "hl" ? `${unitId}:hl` : unitId;
+}
+
+/** The lessons her topics give each total (teaching items only): a unit's core topics, and its HL topics apart. */
 export function unitLessons(
   items: readonly SowItem[],
   pack: CurriculumPack,
@@ -272,8 +287,8 @@ export function unitLessons(
   const out: Record<string, number> = {};
   for (const item of items) {
     if (item.kind !== "teaching") continue;
-    const unitId = unitOfItem(item, pack);
-    if (unitId !== null) out[unitId] = (out[unitId] ?? 0) + item.lessons;
+    const key = totalKeyOf(item, pack);
+    if (key !== null) out[key] = (out[key] ?? 0) + item.lessons;
   }
   return out;
 }
@@ -285,6 +300,19 @@ export function unitLessons(
 export function trackLabels(
   groups: readonly { id: string; track: "core" | "hl" }[],
 ): { core: string; hl: string } | null {
+  const names = trackGroupNames(groups);
+  return names
+    ? { core: `${names.core} (core)`, hl: `${names.hl} only (HL)` }
+    : null;
+}
+
+/**
+ * Who is taught each track, by group name: the core topics "IB S and IB H" (the core groups
+ * first), the HL topics "IB H". Null for a course with no HL group.
+ */
+export function trackGroupNames(
+  groups: readonly { id: string; track: "core" | "hl" }[],
+): { core: string; hl: string } | null {
   const byId = (a: { id: string }, b: { id: string }) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   const core = groups.filter((g) => g.track === "core").sort(byId);
@@ -292,10 +320,7 @@ export function trackLabels(
   if (hl.length === 0) return null;
   const names = (list: readonly { id: string }[]) =>
     list.map((g) => g.id).join(" and ");
-  return {
-    core: `${names([...core, ...hl])} (core)`,
-    hl: `${names(hl)} only (HL)`,
-  };
+  return { core: names([...core, ...hl]), hl: names(hl) };
 }
 
 /** What the line under the buttons says about the last lesson-count run, or null for nothing. */

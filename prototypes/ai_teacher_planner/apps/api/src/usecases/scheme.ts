@@ -11,6 +11,7 @@ import {
 import { ApiError } from "../errors.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { courseOrThrow, groupsOf, requireLockedPack } from "./plan-inputs.ts";
+import { unitOfTotalKey } from "./split-unit-totals.ts";
 
 /** Why the group counts cannot be stored; empty when they can. */
 function overrideIssues(
@@ -108,8 +109,9 @@ export function saveScheme(
 }
 
 /**
- * Replaces her lessons per unit for the course. Refused (409) until the pack is locked and
- * (422) for a unit the pack does not have; the request schema keeps each total a whole
+ * Replaces her lessons per unit for the course: each unit's core total under its id, and its
+ * HL total under the id with ":hl". Refused (409) until the pack is locked and (422) for a
+ * unit the pack does not have; the request schema keeps each total a whole
  * number from 1 to 999.
  */
 export function saveUnitTotals(
@@ -121,13 +123,15 @@ export function saveUnitTotals(
   courseOrThrow(repos, courseId);
   requireLockedPack(packs, courseId);
   const units = new Set((packs.locked(courseId)?.units ?? []).map((u) => u.id));
-  for (const unitId of Object.keys(totals))
+  for (const key of Object.keys(totals)) {
+    const unitId = unitOfTotalKey(key);
     if (!units.has(unitId))
       throw new ApiError(
         422,
         "unknown-unit",
         `The pack has no unit "${unitId}".`,
       );
+  }
   repos.scheme.saveUnitTotals(courseId, totals);
 }
 

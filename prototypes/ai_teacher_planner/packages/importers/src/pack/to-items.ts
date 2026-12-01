@@ -36,8 +36,9 @@ function unitsIn(
  * Building again over `stored` keeps her work: an item already there keeps everything she
  * set (count, track, order, prerequisites, available-from date, note), taking only the
  * chapter's title and link from the pack; a new chapter goes after the one before it in the
- * built order; a stored pack item the build no longer makes is dropped; her own items (no
- * pack link) stay where they are, after the pack items on a first build.
+ * built order; a stored item named after a pack chapter that the build no longer makes is
+ * dropped; every other item is hers (a project, an assessment, a sub-topic she typed, linked
+ * to a chapter or not) and stays where it is, after the pack items on a first build.
  */
 export function packToItems(
   pack: CurriculumPack,
@@ -79,8 +80,11 @@ export function packToItems(
   );
 
   const builtIds = new Set(built.map((i) => i.id));
+  // the build owns the items named after a pack chapter: one it no longer makes goes;
+  // every other item is hers and stays, whatever chapter she linked it to
+  const chapterIds = new Set(pack.chapters.map((c) => c.id));
   const items = stored.filter(
-    (i) => builtIds.has(i.id) || i.packRefs.length === 0,
+    (i) => builtIds.has(i.id) || !chapterIds.has(i.id),
   );
   built.forEach((fresh, at) => {
     const here = items.findIndex((i) => i.id === fresh.id);

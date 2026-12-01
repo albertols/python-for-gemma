@@ -7,6 +7,7 @@ import {
   deleteBlockers,
   extraTimeWarning,
   type GroupOverride,
+  lessonsFor,
   type SowItem,
   schemeTotals,
   validateScheme,
@@ -244,4 +245,33 @@ test("a pin on one of its lessons, a merge naming one, or a group standing at on
   expect(
     deleteBlockers([], c1, { ...none, pins: [{ ...pin, lessonId: "c10#1" }] }),
   ).toEqual([]);
+});
+
+test("given a group's track, the totals count only that track's items, as the engine plans them", () => {
+  const items = [
+    item("k1", { lessons: 3 }),
+    item("k2", { kind: "project", lessons: 2 }),
+    item("h1", { track: "hl", lessons: 4 }),
+    item("m1", {
+      kind: "assessment",
+      track: "hl",
+      lessons: 0,
+      assessment: spec(),
+    }),
+    item("a1", { kind: "assessment", lessons: 0, assessment: spec() }),
+  ];
+  const core = schemeTotals(items, [], "IB S", "core");
+  expect(core).toMatchObject({ teaching: 3, project: 2, assessmentSlots: 1 });
+  const hl = schemeTotals(items, [], "IB H", "hl");
+  expect(hl).toMatchObject({ teaching: 4, project: 0, assessmentSlots: 1 });
+  // with no track, every item counts, as for a course of one track
+  expect(schemeTotals(items, [], "IB S").teaching).toBe(7);
+});
+
+test("given a group's track, an item of the other track has no lessons for that group", () => {
+  const h1 = item("h1", { track: "hl", lessons: 4 });
+  const o: GroupOverride[] = [{ groupId: "IB H", itemId: "h1", lessons: 5 }];
+  expect(lessonsFor(h1, o, "IB S", "core")).toBe(0);
+  expect(lessonsFor(h1, o, "IB H", "hl")).toBe(5);
+  expect(lessonsFor(h1, o, "IB S")).toBe(4);
 });

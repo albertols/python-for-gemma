@@ -55,7 +55,7 @@ const get = createRoute({
           slotsLeft: z.record(z.string(), z.number().int()),
           unitTotals: unitTotals.openapi({
             description:
-              "Her lessons per unit, by pack unit id; a unit with no total is absent",
+              "Her lessons per unit: the core topics' total under the pack unit id, the HL-only topics' total under the id with :hl (u1:hl); a total not set is absent",
           }),
         }),
       ),
@@ -209,7 +209,7 @@ const unitTotalsRoute = createRoute({
   responses: {
     200: {
       description:
-        "Stored: her lessons per unit, replacing the course's totals",
+        "Stored: her lessons per unit (core under the unit id, HL-only under the id with :hl), replacing the course's totals",
       content: json(z.object({ ok: z.literal(true) })),
     },
     404: errorResponse("There is no such course"),

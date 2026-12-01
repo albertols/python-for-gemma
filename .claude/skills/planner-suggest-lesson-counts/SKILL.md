@@ -13,8 +13,8 @@ A JSON block with:
 
 - `courseTitle`: for your information.
 - `mode`: `"differences"` or `"split"`. See "The unit total" below.
-- `items`: her chapters: `id`, `title`, `lessons` (her number; null when she gave none), and `unitId` (the unit the chapter is in; null when it is in none).
-- `unitTotals`: `{ unitId, lessons }`. In `"differences"` mode, how many lessons each unit has now. In `"split"` mode, the number of lessons she has decided the unit gets.
+- `items`: her chapters: `id`, `title`, `lessons` (her number; null when she gave none), and `unitId` (the total the chapter counts under; null when it is in none). A `unitId` ending in `:hl` (for example `u1:hl`) is the higher-level-only part of a unit: those chapters are taught to the HL group only and have a total of their own, separate from the unit's core total (`u1`). Treat each `unitId` as a unit of its own.
+- `unitTotals`: `{ unitId, lessons }`, with the same `unitId` values. In `"differences"` mode, how many lessons each has now. In `"split"` mode, the number of lessons she has decided it gets.
 
 You see titles and numbers only. There are no dates, groups or notes, and none are needed.
 

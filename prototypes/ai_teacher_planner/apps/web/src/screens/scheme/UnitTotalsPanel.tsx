@@ -4,7 +4,7 @@ import { ApiError } from "../../api/client.ts";
 import { type AiItemView, useReviewItem } from "../../api/jobs.ts";
 import { useSaveUnitTotals } from "../../api/queries.ts";
 import { Button } from "../../components/ui/button.tsx";
-import { unitLessons, unitOfItem } from "./scheme-model.ts";
+import { totalKeyOf, unitLessons } from "./scheme-model.ts";
 
 const FIELD =
   "rounded-md border border-border bg-background px-2 py-1 text-foreground";
@@ -23,8 +23,11 @@ function totalOf(text: string): number | null | undefined {
 
 /**
  * "Lessons per unit": the total she gives each unit of the pack, what her topics add up to
- * now, and the split suggestions waiting for each unit, which she can accept all at once.
- * The totals are saved on their own; the split itself is asked for beside "Suggest lesson counts".
+ * now, and the split suggestions waiting for each total, which she can accept all at once.
+ * For a course with an HL group each unit has two totals, one row each: its core topics
+ * (taught to every group) and its HL-only topics (the HL group's own lessons), stored under
+ * the unit id and the unit id with ":hl". The totals are saved on their own; the split itself
+ * is asked for beside "Suggest lesson counts".
  */
 export function UnitTotalsPanel({
   courseId,
@@ -32,6 +35,7 @@ export function UnitTotalsPanel({
   items,
   unitTotals,
   waiting,
+  trackNames = null,
   locked,
   onReviewed,
 }: {
@@ -42,16 +46,28 @@ export function UnitTotalsPanel({
   unitTotals: Readonly<Record<string, number>>;
   /** Lesson-count suggestions of this course waiting for her review. */
   waiting: readonly AiItemView[];
+  /** For a course with an HL group, who is taught each track ("IB S and IB H", "IB H"). */
+  trackNames?: { core: string; hl: string } | null;
   /** Her unsaved scheme edits would be mixed up with the stored scheme a review changes. */
   locked: boolean;
   onReviewed: () => void;
 }) {
-  const units = pack.units.filter((u) => u.inScope);
+  const rows = pack.units
+    .filter((u) => u.inScope)
+    .flatMap((u) => {
+      const unit = `Unit ${u.code}: ${u.title}`;
+      return trackNames
+        ? [
+            { key: u.id, label: `${unit} (${trackNames.core})` },
+            { key: `${u.id}:hl`, label: `${unit} (${trackNames.hl} only)` },
+          ]
+        : [{ key: u.id, label: unit }];
+    });
   const [text, setText] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      units.map((u) => [
-        u.id,
-        unitTotals[u.id] === undefined ? "" : String(unitTotals[u.id]),
+      rows.map((r) => [
+        r.key,
+        unitTotals[r.key] === undefined ? "" : String(unitTotals[r.key]),
       ]),
     ),
   );
@@ -61,16 +77,16 @@ export function UnitTotalsPanel({
   const [failure, setFailure] = useState<string | null>(null);
 
   const have = unitLessons(items, pack);
-  const parsed = units.map((u) => ({ u, total: totalOf(text[u.id] ?? "") }));
+  const parsed = rows.map((r) => ({ r, total: totalOf(text[r.key] ?? "") }));
   const invalid = parsed.some((p) => p.total === undefined);
   const next = Object.fromEntries(
-    parsed.flatMap(({ u, total }) =>
-      typeof total === "number" ? [[u.id, total]] : [],
+    parsed.flatMap(({ r, total }) =>
+      typeof total === "number" ? [[r.key, total]] : [],
     ),
   );
   const changed = JSON.stringify(next) !== JSON.stringify({ ...unitTotals });
-  const unitOfTarget = new Map(
-    items.map((i) => [i.id, unitOfItem(i, pack)] as const),
+  const keyOfTarget = new Map(
+    items.map((i) => [i.id, totalKeyOf(i, pack)] as const),
   );
 
   const acceptAll = async (unitId: string, list: readonly AiItemView[]) => {
@@ -117,16 +133,15 @@ export function UnitTotalsPanel({
             </tr>
           </thead>
           <tbody>
-            {units.map((u) => {
-              const label = `Unit ${u.code}: ${u.title}`;
-              const total = unitTotals[u.id];
-              const sum = have[u.id] ?? 0;
+            {rows.map(({ key, label }) => {
+              const total = unitTotals[key];
+              const sum = have[key] ?? 0;
               const mine = waiting.filter(
-                (w) => unitOfTarget.get(w.target) === u.id,
+                (w) => keyOfTarget.get(w.target) === key,
               );
               return (
                 <tr
-                  key={u.id}
+                  key={key}
                   aria-label={label}
                   className="border-t border-border"
                 >
@@ -140,11 +155,11 @@ export function UnitTotalsPanel({
                       max={999}
                       step={1}
                       aria-label={`Lessons for ${label}`}
-                      value={text[u.id] ?? ""}
+                      value={text[key] ?? ""}
                       placeholder="not set"
                       className={`${FIELD} w-24`}
                       onChange={(e) =>
-                        setText((t) => ({ ...t, [u.id]: e.target.value }))
+                        setText((t) => ({ ...t, [key]: e.target.value }))
                       }
                     />
                   </td>
@@ -175,7 +190,7 @@ export function UnitTotalsPanel({
                           type="button"
                           className="px-2 py-1"
                           disabled={locked || accepting !== null}
-                          onClick={() => void acceptAll(u.id, mine)}
+                          onClick={() => void acceptAll(key, mine)}
                         >
                           Accept all for this unit
                           <span className="sr-only"> ({label})</span>

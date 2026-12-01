@@ -215,3 +215,40 @@ test("on a first build her own items in the scheme come after the pack items", (
     "project-1",
   ]);
 });
+
+test("building again keeps her own items that link a chapter: only a pack topic the build no longer makes is dropped", () => {
+  const stored = packToItems(pack(), COURSE, ["u1", "u2"]);
+  const linkedProject: SowItem = {
+    ...byId(stored, "ch1.1"),
+    id: "project-ia",
+    title: "IA preparation",
+    kind: "project",
+    lessons: 6,
+    packRefs: ["ch1.1"],
+    provenance: TEACHER,
+  };
+  const subTopic: SowItem = {
+    ...byId(stored, "ch2.3"),
+    id: "teaching-1",
+    title: "HL sub-topic she typed",
+    lessons: 2,
+    packRefs: ["ch2.3"],
+    provenance: TEACHER,
+  };
+  const mine = [...stored, linkedProject, subTopic].map((i, n) => ({
+    ...i,
+    order: n + 1,
+  }));
+  // u2 left out of both orders: its pack topics go, her items linked to its chapters stay
+  const again = packToItems(pack(), COURSE, ["u1"], ["u1"], mine);
+  expect(ids(again)).toEqual([
+    "ch1.1",
+    "ch1.2",
+    "ch1.4",
+    "ch1.3",
+    "project-ia",
+    "teaching-1",
+  ]);
+  expect(byId(again, "project-ia")).toEqual({ ...linkedProject, order: 5 });
+  expect(byId(again, "teaching-1")).toEqual({ ...subTopic, order: 6 });
+});
