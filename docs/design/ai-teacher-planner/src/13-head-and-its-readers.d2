@@ -14,7 +14,7 @@ vars: {
 
 title: |md
   # The head and its readers: after Gemma accepts a plan
-  Every screen reads the head revision, parity and the catch-up options read the fresh plan on top of it; the check-in alone writes, and only to the lesson log, never to the head.
+  Every screen reads the head revision, parity, the catch-up options and the HL helper read the fresh plan on top of it; the check-in alone writes, and only to the lesson log, never to the head.
 | {near: top-center}
 
 direction: right
@@ -27,6 +27,7 @@ head: "Head revision\nplacements, drafts, the spread;\nundo = parent" {
 parity: "Parity (M3)\nslack before each checkpoint, jitter,\ngap today, each group's next lesson,\nteacher-led lessons missed per unit" {class: concept}
 log: "Lesson log\nappend-only; the latest\nanswer for a lesson wins" {class: win}
 catchup: "Catch-up options (M3)\ncondense, homework, hold the others,\nuse a buffer, wait; each decision\nproposed on the head" {class: concept}
+hlhelper: "HL helper (M4)\nstatuses, teachable now, runway,\nnext fortnight with alternatives,\nPaper 3 mock, hl-prerequisite flags" {class: concept}
 fresh: "Fresh plan made today\nthe pipeline of diagram 06,\non top of the head" {class: concept}
 
 reads: "Read from the head revision" {
@@ -50,3 +51,5 @@ fresh -> reads.uptodate: "compared: history states\nand the spread's budget asid
 fresh -> parity: "counted on it: lessons\nnot yet re-planned included" {class: flow}
 fresh -> catchup: "for a group short\nbefore a checkpoint" {class: flow}
 catchup -> accept: "chosen: the change\napply route (diagram 14)" {class: flow}
+fresh -> hlhelper: "read on it" {class: flow}
+hlhelper -> accept: "a slot pin or Finish by:\nthe change apply route" {class: flow}

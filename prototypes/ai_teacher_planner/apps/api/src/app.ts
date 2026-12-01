@@ -23,6 +23,7 @@ import { eventRoutes } from "./routes/events.ts";
 import { examRoutes } from "./routes/exams.ts";
 import { exportRoutes } from "./routes/export.ts";
 import { extraTimeRoutes } from "./routes/extra-time.ts";
+import { hlRoutes } from "./routes/hl.ts";
 import { hlMapRoutes } from "./routes/hl-map.ts";
 import { lessonNoteRoutes } from "./routes/lesson-notes.ts";
 import { packRoutes } from "./routes/packs.ts";
@@ -185,6 +186,7 @@ export function createApp(deps: AppDeps) {
     .route("/", planRoutes({ config, repos, packs, now }))
     .route("/", changeRoutes({ config, repos, packs, now }))
     .route("/", parityRoutes({ config, repos, packs, now }))
+    .route("/", hlRoutes({ config, repos, packs, now }))
     .route("/", checkInRoutes({ config, repos, packs, now }))
     .route("/", exportRoutes({ config, repos, now }));
 

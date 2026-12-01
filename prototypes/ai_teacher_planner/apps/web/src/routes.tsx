@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell.tsx";
 import { AuditScreen } from "./screens/audit/AuditScreen.tsx";
 import { BoardScreen } from "./screens/board/BoardScreen.tsx";
+import { HlCourses, HlHelperScreen } from "./screens/hl/HlHelperScreen.tsx";
 import { ParityCourses, ParityScreen } from "./screens/parity/ParityScreen.tsx";
 import { SchemeCourses, SchemeScreen } from "./screens/scheme/SchemeScreen.tsx";
 import { NotFoundScreen } from "./screens/screens.tsx";
@@ -26,6 +27,8 @@ export function AppRoutes() {
         <Route path="scheme/:courseId" element={<SchemeScreen />} />
         <Route path="parity" element={<ParityCourses />} />
         <Route path="parity/:courseId" element={<ParityScreen />} />
+        <Route path="hl" element={<HlCourses />} />
+        <Route path="hl/:courseId" element={<HlHelperScreen />} />
         <Route path="setup" element={<SetupScreen />} />
         {SETUP_SECTIONS.map((s) => (
           <Route

@@ -226,7 +226,7 @@ export function coreFinish(
 }
 
 /** Whether the prerequisite is done, or finishes before the slot: an earlier date, or the same date and an earlier period. */
-function finishedBefore(
+export function finishedBefore(
   id: string,
   slot: Slot,
   finish: Readonly<Record<string, CoreFinish>>,

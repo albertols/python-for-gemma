@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest";
 import { type Fortnight, fortnights, toCalendarDays } from "./calendar.ts";
 import {
   nextFortnight,
+  notReadyAt,
   runway,
   slotsBeforeAssessment,
   teachableAt,
@@ -327,6 +328,51 @@ describe("what is teachable in an IB H lesson", () => {
     expect(teachableAt({ ...args, slotKey: "IB S|2026-12-02|5" })).toEqual([]);
     expect(teachableAt({ ...args, slotKey: "IB H|2026-11-24|1" })).toEqual([]);
   });
+});
+
+describe("what is not ready yet in an IB H lesson", () => {
+  test("on 30 November h1 is not ready: it needs k2, which IB S finishes on 9 December", () =>
+    expect(notReadyAt({ ...args, slotKey: "IB H|2026-11-30|1" })).toEqual([
+      {
+        itemId: "h1",
+        title: "h1",
+        lessonsLeft: 2,
+        why: ["Needs k2, which IB S finishes on 9 December"],
+      },
+    ]));
+
+  test("a topic with no lesson left at the slot is not listed, nor is one ready to teach", () => {
+    // h2 is placed on 23 November, before the slot; p3 is ready to teach
+    const ids = notReadyAt({ ...args, slotKey: "IB H|2026-11-30|1" }).map(
+      (t) => t.itemId,
+    );
+    expect(ids).not.toContain("h2");
+    expect(ids).not.toContain("p3");
+  });
+
+  test("once k2 has finished h1 is ready, so nothing is left that is not ready", () =>
+    expect(notReadyAt({ ...args, slotKey: "IB H|2026-12-14|1" })).toEqual([]));
+
+  test("a topic available from a later date says so", () => {
+    const w = withItem(ibWorld(), "p3", { availableFrom: "2026-12-07" });
+    expect(
+      notReadyAt({ ...argsOf(w), slotKey: "IB H|2026-11-30|1" }).find(
+        (t) => t.itemId === "p3",
+      )?.why,
+    ).toEqual(["Available from 7 December"]);
+  });
+
+  test("a prerequisite that is not in the plan is named as such", () => {
+    const w = withItem(ibWorld(), "k2", { lessons: 400 });
+    expect(
+      notReadyAt({ ...argsOf(w), slotKey: "IB H|2026-11-30|1" }).find(
+        (t) => t.itemId === "h1",
+      )?.why,
+    ).toEqual(["Needs k2, which is not in the plan"]);
+  });
+
+  test("a slot that is not one of the HL group's gives nothing", () =>
+    expect(notReadyAt({ ...args, slotKey: "IB S|2026-12-02|5" })).toEqual([]));
 });
 
 describe("the runway for a fortnight", () => {

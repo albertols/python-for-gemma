@@ -6,6 +6,7 @@ import {
   coreFinish,
   dayMonth,
   eligibleAt,
+  finishedBefore,
   itemIdOfLesson,
   itemInProgress,
 } from "./hl.ts";
@@ -231,6 +232,55 @@ export function teachableAt(
   const slot = args.slots.find((s) => s.key === args.slotKey);
   if (!slot || slot.groupId !== args.hlGroupId) return [];
   return teachableOn(slot, args);
+}
+
+/** An HL topic that cannot be taught yet in a slot, with why: one sentence per fact. */
+export interface NotReady {
+  itemId: string;
+  title: string;
+  lessonsLeft: number;
+  why: string[];
+}
+
+/**
+ * The HL topics with lessons left at one of the HL group's slots that are
+ * not eligible there (the helper's "Not ready yet", pre-flight finding 6), in
+ * her HL order. `why`: for each prerequisite not finished before the slot,
+ * "Needs <title>, which IB S finishes on 9 December" (or "which is not in the
+ * plan"), then "Available from 7 December" when the slot is before that date.
+ * Empty for a slot not in `slots` or not the HL group's.
+ */
+export function notReadyAt(
+  args: HelperArgs & { slotKey: SlotKey },
+): NotReady[] {
+  const slot = args.slots.find((s) => s.key === args.slotKey);
+  if (!slot || slot.groupId !== args.hlGroupId) return [];
+  const r = reader(args);
+  return r.topics.flatMap((item) => {
+    if (eligibleAt(item, slot, r.finish)) return [];
+    const { left } = r.lessonsLeft(item, slot);
+    if (left <= 0) return [];
+    const needs = item.prerequisites
+      .filter((id) => !finishedBefore(id, slot, r.finish))
+      .map((id) => {
+        const on = r.finish[id]?.date ?? null;
+        return on === null
+          ? `Needs ${r.name(id)}, which is not in the plan`
+          : `Needs ${r.name(id)}, which ${args.coreGroupId} finishes on ${dayMonth(on)}`;
+      });
+    const later =
+      item.availableFrom !== null && slot.date < item.availableFrom
+        ? [`Available from ${dayMonth(item.availableFrom)}`]
+        : [];
+    return [
+      {
+        itemId: item.id,
+        title: item.title,
+        lessonsLeft: left,
+        why: [...needs, ...later],
+      },
+    ];
+  });
 }
 
 /**

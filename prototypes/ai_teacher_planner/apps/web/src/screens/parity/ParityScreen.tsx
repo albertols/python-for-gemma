@@ -13,6 +13,7 @@ import {
   Loading,
 } from "../../components/ui/states.tsx";
 import { fullDay } from "../../lib/dates.ts";
+import { tracksSentence } from "../hl/hl-helper-model.ts";
 import { CatchUpOptions } from "./CatchUpOptions.tsx";
 import {
   gapSentence,
@@ -101,10 +102,13 @@ function Reports({
   courseId,
   courseTitle,
   data,
+  tracks,
 }: {
   courseId: string;
   courseTitle: string;
   data: ParityData;
+  /** Said when the course's groups follow different tracks (IB S and IB H); null otherwise. */
+  tracks: string | null;
 }) {
   const [open, setOpen] = useState<OpenCell | null>(null);
   const [done, setDone] = useState("");
@@ -122,6 +126,8 @@ function Reports({
         and accept a plan first.
       </EmptyState>
     );
+  if (data.reports.length === 0 && tracks !== null)
+    return <EmptyState title="Nothing to compare">{tracks}</EmptyState>;
   if (data.reports.length === 0)
     return (
       <EmptyState title="Only one group follows this plan">
@@ -206,7 +212,8 @@ export function ParityScreen() {
   const { courseId = "" } = useParams();
   const courses = useCourses();
   const parity = useParity(courseId);
-  const title = courses.data?.find((c) => c.id === courseId)?.title ?? courseId;
+  const course = courses.data?.find((c) => c.id === courseId);
+  const title = course?.title ?? courseId;
   return (
     <section aria-labelledby="parity-title" className="space-y-6">
       <h1 id="parity-title" className="text-2xl font-semibold">
@@ -223,7 +230,12 @@ export function ParityScreen() {
       ) : !parity.data ? (
         <Loading what="parity" />
       ) : (
-        <Reports courseId={courseId} courseTitle={title} data={parity.data} />
+        <Reports
+          courseId={courseId}
+          courseTitle={title}
+          data={parity.data}
+          tracks={course ? tracksSentence(course.groups) : null}
+        />
       )}
     </section>
   );

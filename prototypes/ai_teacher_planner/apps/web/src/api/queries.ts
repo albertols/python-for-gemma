@@ -1601,3 +1601,29 @@ export function useCatchUpOptions(
       ),
   });
 }
+
+// ---- M4: the HL helper ----
+
+/** What the HL helper reads: GET /api/hl/{courseId} (apps/api usecases/hl-helper.ts). */
+export type HlHelperData = InferResponseType<
+  (typeof api.api.hl)[":courseId"]["$get"],
+  200
+>;
+export type FortnightLessonData = HlHelperData["nextFortnight"][number];
+export type HlFlagData = HlHelperData["conflicts"][number];
+export type HlTopicData = HlHelperData["topics"][number];
+export type Paper3Data = HlHelperData["paper3"];
+
+/**
+ * The HL helper for one course, on today's plan. Under "board", so every
+ * stored change (a pin she applies, a cancellation, a re-plan) reads it again.
+ */
+export function useHlHelper(courseId: string) {
+  return useQuery({
+    queryKey: ["board", "hl", courseId],
+    queryFn: () =>
+      call<HlHelperData>(() =>
+        api.api.hl[":courseId"].$get({ param: { courseId } }),
+      ),
+  });
+}

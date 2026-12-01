@@ -10,6 +10,7 @@ import {
   type Proposal,
 } from "@planner/domain";
 import { draftNotesSchema } from "../repos/draft-notes.ts";
+import type { HlHelperView } from "../usecases/hl-helper.ts";
 import type { CatchUpOptionView } from "../usecases/parity.ts";
 
 export const isoDate = z
@@ -323,6 +324,11 @@ export const catchUpView = z.object({
     ),
   ),
 });
+
+/** GET /api/hl/{courseId}: the HL helper (Task 4.6). */
+export const hlHelperView = passThrough<HlHelperView>(
+  "An HlHelperView (apps/api usecases/hl-helper.ts): statuses, teachable now, runway, the next fortnight's lessons with ready and not-ready alternatives, HL topics for Finish by, the Paper 3 mock and hl-prerequisite flags",
+);
 
 export const draftNotes = draftNotesSchema;
 

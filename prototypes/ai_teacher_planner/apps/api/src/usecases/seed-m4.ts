@@ -1,7 +1,10 @@
 import { type SowItem, TEACHER } from "@planner/domain";
-import { syntheticPack } from "@planner/fixtures";
+import { ibWorld, syntheticPack } from "@planner/fixtures";
 import { lockPack } from "@planner/importers";
 import type { PackStore, Repos } from "../repos/ports.ts";
+import { acceptPlan } from "./accept-plan.ts";
+import { savePositions } from "./positions.ts";
+import { proposePlan } from "./propose-plan.ts";
 import { saveScheme } from "./scheme.ts";
 
 /** The IB course of the seed: groups IB S (core) and IB H (hl). */
@@ -77,5 +80,59 @@ export async function seedHlMap(
       }),
     ],
     [],
+  );
+}
+
+/** The IB seed's positions and first plan are as on the browser tests' today. */
+const IB_PLANNED_ON = "2026-11-20";
+
+/**
+ * The IB course the HL helper is tried on (Task 4.6, pre-flight finding 14): the IB pack
+ * locked, ibWorld's scheme (core k1, k2, k3; HL h1 needing k2, h2, and p3 "Paper 3
+ * preparation") plus h3 "Exam skills" (2 lessons, needing nothing, last in her HL order),
+ * IB S at k1#1 and IB H at h1#1 on 20 Nov 2026, and a first plan accepted as computed that
+ * day. Measured on it: h3 on 21 Dec; teachable on 30 Nov, period 1: p3 and h3; the
+ * runway: "Next fortnight: 4 IB H lessons, 6 lessons ready". The browser state "m4-ib" is
+ * m2-planned plus this, and `pnpm seed:synthetic` adds it after the IAL seed.
+ */
+export async function seedIb(
+  repos: Repos,
+  packs: PackStore,
+  now: () => Date,
+): Promise<void> {
+  await lockIbPack(packs, now);
+  const items = ibWorld().items;
+  saveScheme(
+    repos,
+    packs,
+    IB_COURSE,
+    [
+      ...items,
+      topic("h3", items.length + 1, "Exam skills", 2, { track: "hl" }),
+    ],
+    [],
+  );
+  savePositions(repos, IB_COURSE, [
+    {
+      groupId: "IB S",
+      nextLessonId: "k1#1",
+      doneItemIds: [],
+      asOf: IB_PLANNED_ON,
+    },
+    {
+      groupId: "IB H",
+      nextLessonId: "h1#1",
+      doneItemIds: [],
+      asOf: IB_PLANNED_ON,
+    },
+  ]);
+  const proposal = proposePlan(repos, packs, IB_COURSE, IB_PLANNED_ON);
+  acceptPlan(
+    repos,
+    packs,
+    IB_COURSE,
+    IB_PLANNED_ON,
+    { baseRevisionId: null, candidateKey: proposal.candidateKey },
+    { id: "r:seed-ib-first-plan", createdAt: now().toISOString() },
   );
 }
