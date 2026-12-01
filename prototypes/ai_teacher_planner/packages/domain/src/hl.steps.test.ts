@@ -1,7 +1,8 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { featureFile, ibWorld } from "@planner/fixtures";
-import { expect, type TestContext } from "vitest";
+import { expect } from "vitest";
 import { coreFinish } from "./hl.ts";
+import { teachableAt } from "./hl-helper.ts";
 import type { PlanInputs, PlanSnapshot } from "./plan.ts";
 import { sequence } from "./sequence.ts";
 
@@ -54,9 +55,17 @@ describeFeature(feature, ({ Scenario }) => {
           finishesOn: "2026-12-09",
         });
       });
-      // Pending until Task 4.3: teachableAt offers p3 for that slot instead.
-      And("I am shown what is teachable instead", (ctx: TestContext) => {
-        ctx.skip("Task 4.3 adds teachableAt");
+      And("I am shown what is teachable instead", () => {
+        expect(
+          teachableAt({
+            slotKey: "IB H|2026-11-30|1",
+            items: world.items,
+            snapshot: plan,
+            slots: world.slots,
+            coreGroupId: "IB S",
+            hlGroupId: "IB H",
+          }).map((t) => [t.itemId, t.title, t.why]),
+        ).toEqual([["p3", "Paper 3 preparation", ["No prerequisites"]]]);
       });
     },
   );

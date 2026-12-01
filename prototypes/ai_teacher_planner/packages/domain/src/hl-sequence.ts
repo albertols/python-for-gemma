@@ -1,5 +1,5 @@
 import { isDelivered } from "./history.ts";
-import { coreFinishOf, eligibleAt } from "./hl.ts";
+import { coreFinishOf, eligibleAt, itemInProgress } from "./hl.ts";
 import { type LessonId, parseLessonId } from "./lessons.ts";
 import { finalContentIndex } from "./pace.ts";
 import type { Checkpoint, Conflict, PlanInputs } from "./plan.ts";
@@ -43,12 +43,6 @@ interface Unit {
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byOrder = (a: SowItem, b: SowItem) =>
   a.order - b.order || cmp(a.id, b.id);
-
-/** Date and period inside a slot key (`group|date|period`); a past slot may not be in the usable slots. */
-function keyParts(key: SlotKey): { date: string; period: number } {
-  const [, date = "", period = "0"] = key.split("|");
-  return { date, period: Number(period) };
-}
 
 /**
  * The HL fill (M4 pre-flight finding 4), for a course with exactly one core
@@ -159,48 +153,26 @@ export function planHlSet(
           }),
         );
 
-  // The item in progress at the fill's first slot: the item of the latest HL
-  // lesson before it among her history (delivered or assumed) and frozen rows,
-  // pins never counting, or else of her mid-item position, when that item
-  // still has lessons left. So a topic under way when she replans is finished first.
+  // The item in progress at the fill's first slot (`itemInProgress`): the
+  // item of the latest HL lesson before it among her history (delivered or
+  // assumed) and frozen rows, pins never counting, or else of her mid-item
+  // position, when that item still has lessons left. So a topic under way
+  // when she replans is finished first.
   const first = fillSlots.find((f) => f.fill)?.slot;
-  const hasLeft = (itemId: string | null) =>
-    itemId !== null &&
+  const hasLeft = (itemId: string) =>
     units.some((u) => !u.marker && u.itemId === itemId && u.queue.length > 0);
-  const itemIdOf = (lessonId: LessonId) => {
-    const x = parseLessonId(lessonId);
-    return x.kind === "lesson" || x.kind === "extra" ? x.itemId : null;
-  };
-  const behind = first
-    ? p.out.placements
-        .flatMap((x) => {
-          if (x.slotKey === null || x.pinned || itemIdOf(x.lessonId) === null)
-            return [];
-          if (!isDelivered(x) && p.frozenAt.get(x.lessonId) !== x.slotKey)
-            return [];
-          const at = keyParts(x.slotKey);
-          const before =
-            at.date < first.date ||
-            (at.date === first.date && at.period < first.period);
-          return before ? [{ x, ...at }] : [];
-        })
-        .sort(
-          (a, b) =>
-            cmp(a.date, b.date) ||
-            a.period - b.period ||
-            // a merged pair's second lesson before its first
-            Number(a.x.mergedInto === null) - Number(b.x.mergedInto === null) ||
-            cmp(a.x.lessonId, b.x.lessonId),
-        )
-    : [];
-  const latest = behind.at(-1)?.x;
   const position = inputs.positions.find((x) => x.groupId === g);
   const at = p.lessons.find((l) => l.id === position?.nextLessonId);
-  let inProgress: string | null =
-    [
-      latest ? itemIdOf(latest.lessonId) : null,
-      at && at.index > 1 ? at.itemId : null,
-    ].find(hasLeft) ?? null;
+  let inProgress: string | null = first
+    ? itemInProgress({
+        behind: p.out.placements.filter(
+          (x) => isDelivered(x) || p.frozenAt.get(x.lessonId) === x.slotKey,
+        ),
+        slot: first,
+        midItem: at && at.index > 1 ? at.itemId : null,
+        hasLeft,
+      })
+    : null;
 
   const slots: HlFill["slots"] = [];
   emitReady();

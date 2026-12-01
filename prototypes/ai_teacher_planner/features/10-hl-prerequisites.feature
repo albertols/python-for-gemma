@@ -6,7 +6,7 @@ Feature: HL prerequisites
   # feature places it on Monday 30 November, the IB H lesson before k2 finishes
   # on Wednesday 9 December.
   # The engine steps run in packages/domain (hl.steps.test.ts); the last step
-  # (what is teachable instead) waits for teachableAt in Task 4.3. Task 4.6
+  # asks teachableAt (Task 4.3) what can go in that slot instead: p3. Task 4.6
   # writes the browser steps (e2e/steps/hl.steps.ts) and removes @e2e-later.
   Scenario: An HL topic placed before its prerequisite finishes is flagged
     Given the HL-only topic h1 needs the core topic k2, which IB S finishes on 9 December

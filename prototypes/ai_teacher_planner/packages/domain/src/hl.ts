@@ -49,7 +49,7 @@ const MONTHS = [
 ];
 
 /** "9 December". */
-function dayMonth(d: IsoDate): string {
+export function dayMonth(d: IsoDate): string {
   const [, m = "1", day = "1"] = d.split("-");
   return `${Number(day)} ${MONTHS[Number(m) - 1] ?? m}`;
 }
@@ -58,6 +58,53 @@ function dayMonth(d: IsoDate): string {
 function keyParts(key: SlotKey): { date: IsoDate; period: number } {
   const [, date = "", period = "0"] = key.split("|");
   return { date, period: Number(period) };
+}
+
+/** The item a lesson or an extra lesson belongs to; null for a spare lesson or any other id. */
+export function itemIdOfLesson(lessonId: LessonId): string | null {
+  const x = parseLessonId(lessonId);
+  return x.kind === "lesson" || x.kind === "extra" ? x.itemId : null;
+}
+
+/**
+ * The HL item in progress at a slot (M4 pre-flight finding 4), shared by the
+ * HL fill and the helper: the item of the latest lesson or extra placed
+ * before the slot among `behind` (a pinned placement never counts; of a
+ * merged pair on one slot, the first lesson is the later), or else
+ * `midItem`, the item of her mid-item position; the first of the two that
+ * still has lessons left. Null when neither has.
+ */
+export function itemInProgress(args: {
+  behind: readonly Placement[];
+  slot: { date: IsoDate; period: number };
+  midItem: string | null;
+  hasLeft: (itemId: string) => boolean;
+}): string | null {
+  const { slot } = args;
+  const latest = args.behind
+    .flatMap((x) => {
+      if (x.slotKey === null || x.pinned || itemIdOfLesson(x.lessonId) === null)
+        return [];
+      const at = keyParts(x.slotKey);
+      const before =
+        at.date < slot.date ||
+        (at.date === slot.date && at.period < slot.period);
+      return before ? [{ x, ...at }] : [];
+    })
+    .sort(
+      (a, b) =>
+        cmp(a.date, b.date) ||
+        a.period - b.period ||
+        // a merged pair's second lesson before its first
+        Number(a.x.mergedInto === null) - Number(b.x.mergedInto === null) ||
+        cmp(a.x.lessonId, b.x.lessonId),
+    )
+    .at(-1)?.x;
+  return (
+    [latest ? itemIdOfLesson(latest.lessonId) : null, args.midItem].find(
+      (id): id is string => id !== null && args.hasLeft(id),
+    ) ?? null
+  );
 }
 
 /**
