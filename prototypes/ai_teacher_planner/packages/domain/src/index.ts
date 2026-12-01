@@ -13,6 +13,7 @@ export * from "./extra-time.ts";
 export * from "./fit.ts";
 export * from "./history.ts";
 export * from "./hl.ts";
+export * from "./hl-sequence.ts";
 export * from "./lessons.ts";
 export * from "./pace.ts";
 export * from "./pack.ts";

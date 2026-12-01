@@ -8,6 +8,10 @@ import type { Slot } from "./slots.ts";
 
 const base = paceWorld();
 const GROUPS = base.groups.map((g) => g.id);
+/** Scheme order holds on the core track; the HL fill takes topics as they become eligible (hl-sequence.prop.test.ts). */
+const CORE_GROUPS = base.groups
+  .filter((g) => g.track === "core")
+  .map((g) => g.id);
 /** Keep the search small: the autumn term is plenty to run out of room in. */
 const END = "2027-01-31";
 const slots = base.slots.filter((s) => s.date <= END);
@@ -231,12 +235,13 @@ describe("sequence properties", () => {
       run,
     ));
 
-  test("unpinned lessons appear in scheme order when read in slot order", () =>
+  test("unpinned lessons of a core-track group appear in scheme order when read in slot order", () =>
     fc.assert(
       fc.property(scenario, (s) => {
         const w = build(s);
         const snap = sequence(w);
-        for (const g of GROUPS) {
+        expect(CORE_GROUPS.length).toBeGreaterThan(0);
+        for (const g of CORE_GROUPS) {
           if (unplanned(snap).has(g)) continue;
           const order = new Map(
             expandLessons(w.items, [], g, "core").map((l, i) => [l.id, i]),

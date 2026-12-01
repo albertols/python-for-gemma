@@ -12,6 +12,7 @@ import {
 } from "./drafts.ts";
 import type { ExternalExam } from "./exams.ts";
 import { carryHistory, freezeHorizonEnd, slotDate } from "./history.ts";
+import { planHlSet } from "./hl-sequence.ts";
 import {
   expandLessons,
   type Lesson,
@@ -60,7 +61,7 @@ const byOrder = (a: SowItem, b: SowItem) =>
   a.order - b.order || cmp(a.id, b.id);
 
 /** What one group's planning adds to the snapshot. */
-interface GroupPlan {
+export interface GroupPlan {
   placements: Placement[];
   assessments: AssessmentPlacement[];
   overflow: Overflow[];
@@ -163,12 +164,12 @@ function usableMerges(
   return secondOf;
 }
 
-type Entry =
+export type Entry =
   | { kind: "lesson"; lesson: Lesson }
   | { kind: "marker"; item: SowItem; use: "whole" | "in-lesson" };
 
 /** A group made ready for the pace line: history, anchors and pins are done; the stream is what is left. */
-interface Prepared {
+export interface Prepared {
   group: Group;
   out: GroupPlan;
   /** Usable slots in slot order, none on or after the group's official exam. */
@@ -888,44 +889,11 @@ function planPaceSet(
     for (const e of p.entries)
       if (e.kind === "lesson") entryOf.set(e.lesson.id, e);
       else if (e.use === "whole") entryOf.set(e.item.id, e);
-    const withSecond = (id: LessonId) => {
-      const second = p.secondOf.get(id);
-      return second ? [id, second] : [id];
-    };
-    const flexCount = new Map<string, number>();
-    const flex = (
-      checkpointId: string,
-      slot: Slot,
-      extra: Partial<Placement> = {},
-    ) => {
-      let n = flexCount.get(checkpointId) ?? 0;
-      let id: LessonId;
-      do {
-        n += 1;
-        id = `flex:${g}:${checkpointId}#${n}`;
-      } while (p.taken.has(id));
-      flexCount.set(checkpointId, n);
-      p.taken.add(id);
-      p.out.placements.push(placementOn(g, id, slot, extra));
-    };
+    const withSecond = (id: LessonId) => withSecondOf(p, id);
+    const flex = spareMaker(p);
     const placeEntry = (id: string, slot: Slot) => {
       const e = entryOf.get(id);
-      if (!e) return;
-      if (e.kind === "marker") {
-        p.out.assessments.push({
-          groupId: g,
-          itemId: e.item.id,
-          slotKey: slot.key,
-          slotUse: "whole",
-        });
-        return;
-      }
-      p.out.placements.push(placementOn(g, e.lesson.id, slot));
-      const second = p.secondOf.get(e.lesson.id);
-      if (second)
-        p.out.placements.push(
-          placementOn(g, second, slot, { mergedInto: e.lesson.id }),
-        );
+      if (e) placeEntryOn(p, e, slot);
     };
 
     if (checkpoints.length === 0) {
@@ -975,16 +943,129 @@ function planPaceSet(
           lessonIds: short,
         });
     }
-    // The revision block follows the spare lessons before it, under the same
-    // checkpoint: the ones dated from perGroupDate on are the revision lessons,
-    // and only they carry purpose `revision`.
-    for (const slot of p.revision)
-      if (!p.reserved.has(slot.key))
-        flex(REVISION_ID, slot, { purpose: "revision" });
-
-    attachInLessonMarkers(p, inputs.today);
-    checkNotAfter(p, inputs);
+    finishGroup(p, inputs, flex);
   }
+}
+
+/** A lesson and, when it is the first of a merged pair, the lesson merged into it. */
+function withSecondOf(p: Prepared, id: LessonId): LessonId[] {
+  const second = p.secondOf.get(id);
+  return second ? [id, second] : [id];
+}
+
+type Spare = (
+  checkpointId: string,
+  slot: Slot,
+  extra?: Partial<Placement>,
+) => void;
+
+/** Places the group's spare lessons, `flex:${g}:${checkpointId}#n`, numbered from 1 per checkpoint, never reusing a lesson id it has. */
+function spareMaker(p: Prepared): Spare {
+  const g = p.group.id;
+  const flexCount = new Map<string, number>();
+  return (checkpointId, slot, extra = {}) => {
+    let n = flexCount.get(checkpointId) ?? 0;
+    let id: LessonId;
+    do {
+      n += 1;
+      id = `flex:${g}:${checkpointId}#${n}`;
+    } while (p.taken.has(id));
+    flexCount.set(checkpointId, n);
+    p.taken.add(id);
+    p.out.placements.push(placementOn(g, id, slot, extra));
+  };
+}
+
+/** Places one stream entry on a slot: a lesson (with its merged second), or an undated whole-slot assessment. */
+function placeEntryOn(p: Prepared, e: Entry, slot: Slot): void {
+  const g = p.group.id;
+  if (e.kind === "marker") {
+    p.out.assessments.push({
+      groupId: g,
+      itemId: e.item.id,
+      slotKey: slot.key,
+      slotUse: "whole",
+    });
+    return;
+  }
+  p.out.placements.push(placementOn(g, e.lesson.id, slot));
+  const second = p.secondOf.get(e.lesson.id);
+  if (second)
+    p.out.placements.push(
+      placementOn(g, second, slot, { mergedInto: e.lesson.id }),
+    );
+}
+
+/** After a group's windows: its revision block, in-lesson assessments and not-after deadlines. */
+function finishGroup(p: Prepared, inputs: PlanInputs, flex: Spare): void {
+  // The revision block follows the spare lessons before it, under the same
+  // checkpoint: the ones dated from perGroupDate on are the revision lessons,
+  // and only they carry purpose `revision`.
+  for (const slot of p.revision)
+    if (!p.reserved.has(slot.key))
+      flex(REVISION_ID, slot, { purpose: "revision" });
+
+  attachInLessonMarkers(p, inputs.today);
+  checkNotAfter(p, inputs);
+}
+
+/**
+ * Plans the one HL group of a course with one core group (M4): the HL fill
+ * (`planHlSet`) takes the place of the pace line and the window loop, on the
+ * core group's plan. Its entries go on their slots, its empty slots are spare
+ * lessons, and HL lessons it never placed are overflow at the final content
+ * checkpoint (`checkpointId` null without checkpoints). In-lesson assessments
+ * attach in the fill's order.
+ */
+function planHlGroup(
+  p: Prepared,
+  core: { group: Group; out: GroupPlan },
+  inputs: PlanInputs,
+  checkpoints: readonly Checkpoint[],
+): void {
+  const final = finalContentIndex(checkpoints);
+  const fill = planHlSet(
+    p,
+    core,
+    inputs,
+    checkpoints,
+    windowsOf(p, checkpoints, final),
+  );
+  const flex = spareMaker(p);
+  for (const { slot, checkpointId, entry } of fill.slots)
+    if (entry) placeEntryOn(p, entry, slot);
+    else if (checkpointId !== null) flex(checkpointId, slot);
+  const left = fill.unplaced.flatMap((e) =>
+    e.kind === "lesson" ? withSecondOf(p, e.lesson.id) : [],
+  );
+  if (left.length > 0)
+    p.out.overflow.push({
+      checkpointId: checkpoints[final]?.id ?? null,
+      groupId: p.group.id,
+      lessonIds: left,
+    });
+  p.out.conflicts.push(...fill.conflicts);
+  p.entries = fill.order;
+  finishGroup(p, inputs, flex);
+}
+
+/**
+ * The checkpoints one track plans against: the course's, without the dated
+ * assessments of the other track (M4 pre-flight finding 21), so an HL mock
+ * does not rename the core groups' spare lessons. The snapshot keeps them all.
+ */
+function trackCheckpoints(
+  checkpoints: readonly Checkpoint[],
+  track: "core" | "hl",
+  items: readonly SowItem[],
+): Checkpoint[] {
+  const trackOf = new Map(items.map((i) => [i.id, i.track]));
+  return checkpoints.filter(
+    (c) =>
+      c.kind !== "assessment" ||
+      c.itemId === null ||
+      (trackOf.get(c.itemId) ?? track) === track,
+  );
 }
 
 /**
@@ -1166,9 +1247,34 @@ function sequencePass(
     });
   checkpoints.sort(byCheckpointOrder);
 
+  // The core track first: with one core group and one HL group, the HL group
+  // is filled from the core group's plan (M4); otherwise each track is a pace set.
+  const coreGroups = groups.filter((g) => g.track === "core");
+  const hlGroups = groups.filter((g) => g.track === "hl");
   for (const track of ["core", "hl"] as const) {
     const set = prepared.filter((p) => p.group.track === track);
-    if (set.length > 0) planPaceSet(set, track, inputs, checkpoints, extras);
+    const cps = trackCheckpoints(checkpoints, track, inputs.items);
+    const [coreGroup] = coreGroups;
+    const [hl] = set;
+    const coreResult = coreGroup ? results[groups.indexOf(coreGroup)] : null;
+    if (
+      track === "hl" &&
+      coreGroups.length === 1 &&
+      hlGroups.length === 1 &&
+      hl &&
+      coreGroup &&
+      coreResult
+    )
+      planHlGroup(
+        hl,
+        {
+          group: coreGroup,
+          out: "group" in coreResult ? coreResult.out : coreResult,
+        },
+        inputs,
+        cps,
+      );
+    else if (set.length > 0) planPaceSet(set, track, inputs, cps, extras);
   }
 
   const plans = results.map((r) => ("group" in r ? r.out : r));
@@ -1360,6 +1466,13 @@ function spreadExtras(
  * not pinned; a swap that cannot be honoured is `swap-unavailable` and the
  * slot is kept). A lesson set as homework takes no slot and counts as
  * delivered. A pace hold defers lessons past its checkpoint (`planWindows`).
+ *
+ * IB (M4): with one core group and one HL group, the HL group is not on the
+ * pace line. After the core track is planned, the HL fill (`planHlSet`) takes
+ * its slots in order with the first topic in her HL order that is eligible on
+ * that date in the core group's plan; her pins and frozen HL lessons that are
+ * not eligible are `hl-prerequisite` conflicts. Each track plans against the
+ * course's checkpoints without the other track's dated assessments.
  */
 export function explainDrafts(given: PlanInputs): {
   snapshot: PlanSnapshot;

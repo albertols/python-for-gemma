@@ -1,0 +1,48 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+  d2-legend: {
+    l1: "Engine step" {class: concept}
+    l2: "Stored data" {class: win}
+    l3: "Check or flag" {class: warn}
+  }
+}
+
+title: |md
+  # Planning the tracks: from streams to a candidate plan
+  The core track is planned first, on the pace line; an HL group beside one core group then takes, lesson by lesson, the first topic in her HL order that the core plan has made ready.
+| {near: top-center}
+
+direction: right
+
+streams: "Streams and windows\nper group, after history,\npins and anchors (diagram 06)" {class: concept}
+deadlines: "Report deadlines\nfrom the calendar" {class: win}
+drafting: "Drafts from her rule (IAL)\nfirst pass decides what counts;\nwhole-lesson drafts anchor\nthe second pass" {class: concept}
+checkpoints: "Checkpoints per track\nblock ends, revision, exams;\nthe other track's dated\nassessments left out" {class: concept}
+pace: "Core track: pace line\nparallel groups level unless that\ncosts one its content; spare lessons;\nher pace holds defer lessons" {class: concept}
+spread: "The spread (IAL)\nspares to her list by priority,\none extra a pass; buffer kept;\nheld back if a group is newly late" {class: concept}
+scheme: "Scheme of work\nher locked list and buffer;\nHL order, prerequisites,\navailable from" {class: win}
+finish: "Core finish\nwhen each core topic ends\nin the core group's plan" {class: concept}
+hlfill: "HL fill (IB H)\nthe topic in progress, else her\nfirst eligible topic, else a spare\nlesson; never placed: overflow" {class: concept}
+flag: "hl-prerequisite\nher pin or a frozen lesson\nbefore its prerequisite ends" {class: warn}
+candidate: "Candidate revision\nto the diff and accept\n(diagram 06)" {class: warn}
+
+streams -> drafting: "first pass" {class: flow}
+deadlines -> drafting: {class: flow}
+drafting -> streams: "anchors for\nthe second pass" {class: flow}
+checkpoints -> pace: {class: flow}
+checkpoints -> hlfill: {class: flow}
+streams -> pace: "core groups" {class: flow}
+streams -> hlfill: "the HL group" {class: flow}
+pace -> spread: {class: flow}
+scheme -> spread: "list and buffer" {class: flow}
+pace -> finish: "core placements" {class: flow}
+finish -> hlfill: "eligible from" {class: flow}
+scheme -> hlfill: "HL order" {class: flow}
+hlfill -> flag: {class: flow}
+spread -> candidate: {class: flow}
+hlfill -> candidate: {class: flow}
+flag -> candidate: "conflicts" {class: flow}

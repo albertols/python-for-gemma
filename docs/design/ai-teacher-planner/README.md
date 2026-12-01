@@ -1,6 +1,6 @@
 # AI Teacher Planner: architecture at a glance
 
-Sixteen diagrams, drawn as code. Read them top to bottom for the whole picture, or jump to the one you need. They show the design agreed in `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md`; when the code and a diagram disagree, fix the diagram in the same commit.
+Seventeen diagrams, drawn as code. Read them top to bottom for the whole picture, or jump to the one you need. They show the design agreed in `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md`; when the code and a diagram disagree, fix the diagram in the same commit.
 
 **Colour key, the same in every diagram:** blue is our code, green is data that stays on the Mac, amber is a boundary or guard, purple means a model is involved, grey dashed is later work, red dashed is denied.
 
@@ -22,6 +22,7 @@ Sixteen diagrams, drawn as code. Read them top to bottom for the whole picture, 
 | 14 | [Changes: preview and record](#14-changes-preview-and-record) | How is a change seen first, and how is it recorded? |
 | 15 | [Domain model: the scheme of work](#15-domain-model-the-scheme-of-work) | What is stored about her scheme, and how do lessons come from it? |
 | 16 | [Domain model: to a saved plan](#16-domain-model-to-a-saved-plan) | Which decisions shape placements, and what is saved? |
+| 17 | [Planning the tracks](#17-planning-the-tracks) | How are the core and HL tracks planned, and what flags an HL lesson? |
 
 ## 1. System context
 
@@ -55,9 +56,9 @@ The domain model is drawn in three parts: this one, [15](#15-domain-model-the-sc
 
 ## 6. Scheduling pipeline
 
-Look for the amber gates: a candidate revision becomes the head revision only when Gemma accepts the diff, and the accept is refused when the head or the candidate changed after the preview. Before that, the pace line keeps parallel groups level at each checkpoint, unless holding a group level would leave its own content unplaced, and turns their free slots into spare lessons. With her assessment rule on, the sequencer runs twice: the first pass decides which of her assessments count for each report, and the drafts it leads to are anchors in the second. Then the spread gives spare lessons to her locked "Needs more time" list, one extra lesson per pass in priority order: it keeps her buffer, holds back an extra that would make a group newly late at an earlier deadline, and lets an item already started keep its extras. The diagram ends at the head revision; how a change is previewed across plans and recorded is diagram 14, and what reads the head is diagram 13.
+Look for the amber gates: a candidate revision becomes the head revision only when Gemma accepts the diff, and the accept is refused when the head or the candidate changed after the preview. Before that, each group's history, pins, anchors, cover choices and homework are settled, and what is left to plan goes, as streams and windows, to the planning of each track: the drafts from her rule, the core pace line and the spread, and for IB the HL fill (drawn in diagram 17). The diagram ends at the head revision; how a change is previewed across plans and recorded is diagram 14, and what reads the head is diagram 13.
 
-![Scheduling pipeline: calendar workbook to calendar days, slots, scheme expanded to lessons, history and the freeze horizon (the latest log entry for a lesson wins; buffer lessons that absorbed a loss stay used), per-group sequencing with official exams and the revision block, her cover choices (keep, lost, swap) and homework, drafts from her assessment rule (a first pass decides which of her assessments count for each report; whole-lesson drafts are anchors in the second pass, and drafts age like lessons), the pace line for parallel groups, then the spread of spare lessons onto her locked "Needs more time" list (by priority, buffer kept, held back before an earlier deadline, started items keep their extras; her pace holds defer lessons past a checkpoint), candidate revision, the candidate's diff with metrics and accept (lessons and drafts that lost their slot, cancelled or gone, listed first; skips and changed answers as corrections; refused when stale), one proposal for each plan a change touches (diagram 14), and the head revision, which is the next plan's previous plan; disruptions include her absence with cover](06-scheduling-pipeline.svg)
+![Scheduling pipeline: calendar workbook to calendar days, slots, scheme expanded to lessons, history and the freeze horizon (the latest log entry for a lesson wins; buffer lessons that absorbed a loss stay used), per-group sequencing with official exams and the revision block, her cover choices (keep, lost, swap) and homework, the planning of each track (drafts, the core pace line and the spread, the HL fill from the core plan; diagram 17) with report deadlines and her list, buffer and HL order, candidate revision, the candidate's diff with metrics and accept (lessons and drafts that lost their slot, cancelled or gone, listed first; skips and changed answers as corrections; refused when stale), one proposal for each plan a change touches (diagram 14), and the head revision, which is the next plan's previous plan; disruptions include her absence with cover](06-scheduling-pipeline.svg)
 
 ## 7. AI flow
 
@@ -119,6 +120,12 @@ Look for the blue box in the middle: placements are worked out on each plan run 
 
 ![Domain model, to a saved plan: slots and lessons; her pins, merges, spare-lesson edits, cover choices, homework and pace holds (M3), positions and the lesson log, scheme items and assessment details, her assessment rule, official exams and revision weeks, all stored; derived placements (history states, spare and revision lessons, viaCover, stranded lessons never stored), assessment anchors, conflicts, checkpoints, overflow and absorbed buffers, drafts from her rule, and core finish and HL status (M4); proposals with metrics, never stored; plan chain and revisions saved on accept](16-domain-plan.svg)
 
+## 17. Planning the tracks
+
+Look for the order: the core track is planned first, and the HL fill reads its result. The pace line keeps parallel core groups level at each checkpoint, unless holding a group level would leave its own content unplaced, and turns their free slots into spare lessons; her pace holds defer lessons past a checkpoint. With her assessment rule on (IAL), the sequencer runs twice: the first pass decides which of her assessments count for each report, and the drafts it leads to are anchors in the second. The spread (IAL) gives spare lessons to her locked "Needs more time" list, one extra lesson per pass in priority order: it keeps her buffer, holds back an extra that would make a group newly late at an earlier deadline, and lets an item already started keep its extras. For IB (M4), with one core group and one HL group, the HL group is not on the pace line: when each core topic ends in IB S's plan (Core finish) decides when each HL topic becomes eligible, and IB H's slots are taken in order with the topic in progress, else the first eligible topic in her HL order, else a spare lesson; an HL lesson it never places is overflow. Her pins and frozen HL lessons stay where they are, and one placed before its prerequisite ends is an `hl-prerequisite` conflict. Each track plans against the course's checkpoints without the other track's dated assessments, so an HL mock does not rename IB S's spare lessons.
+
+![Planning the tracks: streams and windows per group from diagram 06; drafts from her rule (IAL) with a first pass and anchors for the second; checkpoints per track, without the other track's dated assessments; the core pace line (parallel groups level, spare lessons, her pace holds); the spread (IAL) onto her locked list with her buffer kept; core finish from the core group's placements; the HL fill for IB H (the topic in progress, else her first eligible topic, else a spare lesson; never placed: overflow) from her HL order, prerequisites and available-from dates; the hl-prerequisite flag for her pins and frozen lessons placed before their prerequisite ends; the candidate revision going to the diff and accept of diagram 06](17-planning-the-tracks.svg)
+
 ## How to update
 
 If you are Claude, follow the `architecture-visual-docs` skill (`.claude/skills/architecture-visual-docs/SKILL.md`): it says which diagrams a given change touches and what to report. In short:
@@ -130,7 +137,7 @@ If you are Claude, follow the `architecture-visual-docs` skill (`.claude/skills/
 
 `sh docs/design/render.sh --check` re-renders and fails if any committed SVG differs from its source. CI uses it to catch stale diagrams. Rendering is deterministic, so an unchanged source always gives an identical SVG.
 
-Layout: ELK is the default. Diagrams 01, 03, 05, 06, 13, 14, 15 and 16 set `layout-engine: tala` at the top of the file because it gave a more compact result. Diagram 08 sets `layout-engine: elk` because its tala layout changed on every render. Keep each diagram to about twelve nodes; split it if it needs more.
+Layout: ELK is the default. Diagrams 01, 03, 05, 06, 13, 14, 15, 16 and 17 set `layout-engine: tala` at the top of the file because it gave a more compact result. Diagram 08 sets `layout-engine: elk` because its tala layout changed on every render. Keep each diagram to about twelve nodes; split it if it needs more.
 
 ## Screenshots
 
