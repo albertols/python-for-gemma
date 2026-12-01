@@ -1,8 +1,9 @@
-import { ibWorld, paceWorld, spreadWorld } from "@planner/fixtures";
+import { ibWorld, paceWorld, ruleWorld, spreadWorld } from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
 import { slotDate } from "./history.ts";
 import { parseLessonId } from "./lessons.ts";
 import {
+  draftsOf,
   type LessonLogEntry,
   type Pin,
   type PlanInputs,
@@ -1136,5 +1137,70 @@ describe("a plan stays up to date as days pass", () => {
     expect(
       isUpToDate({ head, fresh, slots: skipped.slots, flexEdits: [] }),
     ).toBe(false);
+  });
+
+  /**
+   * ruleWorld (drafting on, Report 4 due 12 Mar 2027) with more teaching after
+   * c4: c5 (`lessons`), her undated in-lesson quiz q1 on c5, then c6.
+   */
+  const ruleQuizWorld = (lessons: number): PlanInputs => {
+    const w = ruleWorld();
+    const c = w.items.find((i) => i.id === "c4") as SowItem;
+    const quiz: SowItem = {
+      ...c,
+      id: "q1",
+      kind: "assessment",
+      lessons: 0,
+      title: "q1",
+      assessment: {
+        date: null,
+        type: "Quiz",
+        marks: 10,
+        durationMinutes: 15,
+        slotUse: "in-lesson",
+        status: "planned",
+        covers: ["c5"],
+      },
+    };
+    const items = [
+      ...w.items,
+      { ...c, id: "c5", title: "c5", lessons },
+      quiz,
+      { ...c, id: "c6", title: "c6", lessons: 8 },
+    ].map((i, n) => ({ ...i, order: n + 1 }));
+    return { ...w, items };
+  };
+
+  test("an assessment of hers behind her still covers its report: no new draft the day after it", () => {
+    const w = ruleQuizWorld(16);
+    const head = sequence(w);
+    // q1 falls in Report 4's period (after 23 Feb, by 12 Mar): no draft for it
+    expect(
+      head.assessments
+        .filter((a) => a.itemId === "q1")
+        .map((a) => a.slotKey)
+        .sort(),
+    ).toEqual(["13 1|2027-03-01|5", "13 3|2027-03-02|5", "13 5|2027-03-02|2"]);
+    expect(draftsOf(head)).toEqual([]);
+    const fresh = freshOnHead(on(w, "2027-03-03"), head);
+    expect(draftsOf(fresh)).toEqual([]);
+    expect(fresh.conflicts).toEqual([]);
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  test("an assessment of hers behind her still counts in what a later draft covers", () => {
+    // q1 (covers c5) on 10 to 12 Feb, before Report 4's drafts: they do not cover c5
+    const w = ruleQuizWorld(12);
+    const head = sequence(w);
+    const covers = (s: PlanSnapshot) =>
+      draftsOf(s).map((d) => [d.groupId, d.slotKey, d.covers]);
+    expect(covers(head)).toEqual([
+      ["13 1", "13 1|2027-03-05|6", ["c3", "c4"]],
+      ["13 3", "13 3|2027-03-04|4", ["c3", "c4"]],
+      ["13 5", "13 5|2027-03-05|4", ["c3", "c4"]],
+    ]);
+    const fresh = freshOnHead(on(w, "2027-02-22"), head);
+    expect(covers(fresh)).toEqual(covers(head));
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
   });
 });

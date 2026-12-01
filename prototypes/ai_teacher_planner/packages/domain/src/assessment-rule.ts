@@ -1,5 +1,5 @@
 import type { IsoDate } from "./dates.ts";
-import type { PlanSnapshot } from "./plan.ts";
+import type { AssessmentPlacement, PlanSnapshot } from "./plan.ts";
 import type { ReportWindow } from "./reminders.ts";
 import type { Course, SowItem } from "./scheme.ts";
 import type { CourseId, Group, GroupId } from "./timetable.ts";
@@ -173,7 +173,9 @@ function dateOfSlotKey(slotKey: string): IsoDate | null {
  * The ids of her assessments that count for each report (only reports with one appear), in scheme order.
  * - `sat`: by its date; with no date, for nothing.
  * - Undated with `forReport`: for that report, by the link alone.
- * - `planned`: by each group's date in the first pass, else by its own date.
+ * - `planned`: by each group's date in the first pass, else by the slot the
+ *   previous plan gave it before today (`behind`: it is behind her, and still
+ *   counts for the report whose period it fell in), else by its own date.
  * An item counts for a report when any of those dates falls in its period.
  */
 export function countsFor(args: {
@@ -181,8 +183,10 @@ export function countsFor(args: {
   firstPass: PlanSnapshot;
   groupIds: readonly GroupId[];
   periods: readonly ReportPeriod[];
+  /** Her assessments the previous plan put on a slot before today. */
+  behind?: readonly AssessmentPlacement[];
 }): Map<ReportKey, string[]> {
-  const { items, firstPass, groupIds, periods } = args;
+  const { items, firstPass, groupIds, periods, behind = [] } = args;
   const out = new Map<ReportKey, string[]>();
   const add = (key: ReportKey, id: string) => {
     const ids = out.get(key) ?? [];
@@ -199,9 +203,13 @@ export function countsFor(args: {
       add(spec.forReport, item.id);
       continue;
     } else {
-      dates = firstPass.assessments
-        .filter((p) => p.itemId === item.id && groupIds.includes(p.groupId))
-        .map((p) => dateOfSlotKey(p.slotKey))
+      const at = (from: readonly AssessmentPlacement[], g: GroupId) =>
+        from.find((p) => p.itemId === item.id && p.groupId === g);
+      dates = groupIds
+        .flatMap((g) => {
+          const p = at(firstPass.assessments, g) ?? at(behind, g);
+          return p ? [dateOfSlotKey(p.slotKey)] : [];
+        })
         .filter((d): d is IsoDate => d !== null);
       if (dates.length === 0 && spec.date !== null) dates = [spec.date];
     }

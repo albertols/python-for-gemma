@@ -1523,6 +1523,7 @@ export function explainDrafts(given: PlanInputs): {
     inputs,
     firstPass,
     plan,
+    behind: carried.behind,
     drafts: [
       ...carried.history,
       ...result.anchors.flatMap((a) => (a.draft ? [a.draft] : [])),

@@ -55,17 +55,20 @@ export interface ReportAnchor {
 
 /**
  * From the previous plan (`carryDrafts` fills it): drafts behind her, drafts in the
- * freeze horizon, and the frozen placements of her items linked to a report.
+ * freeze horizon, the frozen placements of her items linked to a report, and
+ * her assessments behind her (`behind`), which still count for their report.
  */
 export interface CarriedDrafts {
   history: DraftPlacement[];
   frozen: DraftPlacement[];
   frozenLinked: AssessmentPlacement[];
+  behind: AssessmentPlacement[];
 }
 export const NO_CARRIED: CarriedDrafts = {
   history: [],
   frozen: [],
   frozenLinked: [],
+  behind: [],
 };
 
 export interface DraftResult {
@@ -198,6 +201,7 @@ export function draftAssessments(
     firstPass,
     groupIds: G,
     periods,
+    behind: carried.behind,
   });
   const linkedItems = inputs.items
     .filter((i) => i.courseId === inputs.courseId && isLinked(i))
@@ -421,6 +425,9 @@ export function sortDrafts(
  * - `frozenLinked`: the previous plan's assessments from today to `horizonEnd`
  *   on slots still in `usable`. The drafting step reads only those of her items
  *   linked to a report (the others are frozen by `carryHistory`).
+ * - `behind`: the previous plan's assessments on slots before today. Her
+ *   assessment there is behind her and still counts for the report whose
+ *   period it fell in (`countsFor`, `draftCovers`): a past one never causes a draft.
  * `usable` holds the open slots of the course from today: a draft never uses a cover slot.
  */
 export function carryDrafts(args: {
@@ -431,7 +438,8 @@ export function carryDrafts(args: {
   log: readonly LessonLogEntry[];
 }): CarriedDrafts {
   const { previous, today, usable } = args;
-  if (previous === null) return { history: [], frozen: [], frozenLinked: [] };
+  if (previous === null)
+    return { history: [], frozen: [], frozenLinked: [], behind: [] };
   const end = args.horizonEnd ?? "9999-12-31";
   const answers = args.log
     .filter(
@@ -475,10 +483,14 @@ export function carryDrafts(args: {
         cmp(a.slotKey, b.slotKey) ||
         cmp(a.itemId, b.itemId),
     );
+  const behind = previous.assessments
+    .filter((a) => slotDate(a.slotKey) < today)
+    .map((a) => ({ ...a }));
   return {
     history: sortDrafts(history),
     frozen: sortDrafts(frozen),
     frozenLinked,
+    behind,
   };
 }
 
@@ -508,7 +520,8 @@ function before(a: SlotKey, b: SlotKey, orSame: boolean): boolean {
  * group; an item with no lesson for any of them is not covered. Left out:
  * items covered by her assessments dated before a group's draft (dated as
  * `countsFor` dates them: a sat one by its date, a planned one by the first
- * pass, her linked item by its place in this plan), and items covered by the
+ * pass, her linked item by its place in this plan, either of them behind her
+ * by the slot the previous plan gave it, `behind`), and items covered by the
  * drafts of earlier reports. History drafts keep the covers they had.
  */
 export function draftCovers(args: {
@@ -516,8 +529,9 @@ export function draftCovers(args: {
   firstPass: PlanSnapshot;
   plan: PlanSnapshot;
   drafts: readonly DraftPlacement[];
+  behind?: readonly AssessmentPlacement[];
 }): DraftPlacement[] {
-  const { inputs, firstPass, plan, drafts } = args;
+  const { inputs, firstPass, plan, drafts, behind = [] } = args;
   const live = drafts.filter((d) => d.state === "planned");
   if (live.length === 0) return [...drafts];
   const trackOf = new Map(inputs.groups.map((g) => [g.id, g.track]));
@@ -552,9 +566,9 @@ export function draftCovers(args: {
     if (spec === null) return null;
     if (spec.status === "sat") return spec.date;
     const from = isLinked(i) ? plan : firstPass;
-    const at = from.assessments.find(
-      (a) => a.itemId === i.id && a.groupId === g,
-    );
+    const mine = (a: AssessmentPlacement) =>
+      a.itemId === i.id && a.groupId === g;
+    const at = from.assessments.find(mine) ?? behind.find(mine);
     return at ? slotDate(at.slotKey) : spec.date;
   };
 

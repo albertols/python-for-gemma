@@ -1,4 +1,4 @@
-import { ibWorld, paceWorld } from "@planner/fixtures";
+import { ibWorld, paceWorld, ruleWorld } from "@planner/fixtures";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { PlanInputs, PlanSnapshot } from "./plan.ts";
@@ -155,14 +155,17 @@ describe("revision properties", () => {
     ));
 
   /**
-   * Cases for the passing of time: paceWorld (with no dated assessment: one
-   * past its date is a conflict until she says it was sat) or ibWorld, with
-   * other lesson counts, an undated assessment after one item, some slots
-   * cancelled before the plan is made, other revision weeks, an official exam
-   * (paceWorld), the plan accepted on one of a few days, and some later days.
+   * Cases for the passing of time: paceWorld, ibWorld or ruleWorld (drafting
+   * on, four reports), with no planned dated assessment (one past its date is a
+   * conflict until she says it was sat), other lesson counts, maybe one more
+   * item (c5) so content runs into the spring reports, an undated assessment
+   * after one item, some slots cancelled before the plan is made, other
+   * revision weeks, an official exam (paceWorld; ruleWorld has its own), the
+   * plan accepted on one of a few days, and some later days.
    */
   const timeCases = fc.record({
-    ib: fc.boolean(),
+    base: fc.constantFrom("pace" as const, "ib" as const, "rule" as const),
+    more: fc.nat(20),
     counts: fc.array(fc.integer({ min: 1, max: 6 }), {
       minLength: 6,
       maxLength: 6,
@@ -188,11 +191,29 @@ describe("revision properties", () => {
 
   /** The world of a case, and the later days it is checked on. */
   function timeWorld(c: TimeCase): { world: PlanInputs; later: string[] } {
-    const w = c.ib ? ibWorld() : paceWorld();
+    const w =
+      c.base === "ib"
+        ? ibWorld()
+        : c.base === "rule"
+          ? ruleWorld()
+          : paceWorld();
     const teaching = w.items
       .filter((i) => i.kind !== "assessment")
       .map((i, n) => ({ ...i, lessons: c.counts[n % c.counts.length] ?? 1 }));
-    const items = [...teaching];
+    const last = teaching.at(-1);
+    if (c.more > 0 && last)
+      teaching.push({ ...last, id: "c5", title: "c5", lessons: c.more });
+    // her sat assessments stay (ruleWorld's a1); a planned dated one goes
+    const items = [
+      ...w.items
+        .filter(
+          (i) =>
+            i.kind === "assessment" &&
+            !(i.assessment?.date != null && i.assessment.status === "planned"),
+        )
+        .map((i) => ({ ...i, order: 0 })),
+      ...teaching,
+    ];
     const after = c.quiz && teaching[c.quiz.after % teaching.length];
     if (c.quiz && after)
       items.splice(items.indexOf(after) + 1, 0, {
@@ -224,20 +245,22 @@ describe("revision properties", () => {
       ),
       revisionWeeks: c.revisionWeeks,
       exams:
-        c.exam && !c.ib
-          ? [
-              {
-                id: "x1",
-                code: "WBS14 01",
-                title: "Unit 4",
-                date: c.exam,
-                session: "morning",
-                durationMinutes: 120,
-                groupIds: [...ours],
-                source: null,
-              },
-            ]
-          : [],
+        c.base === "rule"
+          ? w.exams
+          : c.exam && c.base === "pace"
+            ? [
+                {
+                  id: "x1",
+                  code: "WBS14 01",
+                  title: "Unit 4",
+                  date: c.exam,
+                  session: "morning",
+                  durationMinutes: 120,
+                  groupIds: [...ours],
+                  source: null,
+                },
+              ]
+            : [],
     };
     const later = [...new Set(world.slots.map((s) => s.date))]
       .filter((d) => d > world.today)
