@@ -96,7 +96,20 @@ hand. The parity screen shows, before each checkpoint, how much room each
 group has, how far apart the groups are today, and, for a group that is short,
 catch-up options you can apply.
 
-Still to come: the IB and IGCSE courses. The design is in the pictures linked above.
+**Milestone 4, the IB courses and the HL helper.** IB S and IB H now plan as two
+tracks of one course. IB H cannot teach a higher-level topic until IB S has
+finished the core topics it needs, so IB H is filled lesson by lesson with what
+is ready, and a lesson with nothing ready becomes a spare one. Claude proposes
+which core topics each HL topic needs first, with a reason; you accept, edit or
+reject each one and then lock the map. The scheme for an IB course is built from
+the locked pack, with the unit totals you type split between the topics (a split
+that does not add up is refused), and your plan stays up to date as the days
+pass when nothing has changed. The "HL helper" screen answers "What can I teach
+IB H next?": what is ready now, what unlocks later and when, whether the next
+fortnight has enough ready, and a "Teach instead" choice for each lesson that
+you preview before anything moves. Setup is now in sections, each one click away.
+
+Still to come: IGCSE, and the rest of the board editing. The design is in the pictures linked above.
 
 Claude helps with the AI buttons, so Claude Code needs to be signed in on
 your Mac. If it is not, the AI buttons say so and everything else works.
