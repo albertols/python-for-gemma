@@ -918,18 +918,58 @@ export function isUpToDate(args: {
   const begun = head.checkpoints.find(
     (c) => c.kind === "revision" && c.date < today,
   );
+  const asOf = headAsOf(head, today, edited);
   return sameExceptHistoryStates(
     neverPlacedApart(
-      begun === undefined
-        ? fresh
-        : {
-            ...fresh,
-            checkpoints: fresh.checkpoints.filter((c) => c.id !== begun.id),
-          },
+      undatedNoSlotAsOf(
+        begun === undefined
+          ? fresh
+          : {
+              ...fresh,
+              checkpoints: fresh.checkpoints.filter((c) => c.id !== begun.id),
+            },
+      ),
       fresh,
     ),
-    neverPlacedApart(headAsOf(head, today, edited), head),
+    neverPlacedApart(undatedNoSlotAsOf(asOf, head.today, fresh), head),
   );
+}
+
+/**
+ * `s` with its conflicts in a fixed order, and (given `headDay` and `fresh`)
+ * each `assessment-no-slot` dated `headDay`, the head's own day, re-dated to
+ * `fresh.today` when `fresh` reports the same group and item dated its today.
+ * Such a conflict is an undated assessment's: it is dated the day the plan is
+ * made, so its date moves each day while the conflict stays. A dated
+ * assessment keeps its own date in both plans, so it never matches both days,
+ * and a conflict that appears or goes is still a change.
+ */
+function undatedNoSlotAsOf(
+  s: PlanSnapshot,
+  headDay?: IsoDate,
+  fresh?: PlanSnapshot,
+): PlanSnapshot {
+  const today = fresh?.today;
+  const todays = new Set(
+    (fresh?.conflicts ?? []).flatMap((c) =>
+      c.kind === "assessment-no-slot" && c.date === today
+        ? [`${c.groupId}\u0000${c.itemId}`]
+        : [],
+    ),
+  );
+  const conflicts = s.conflicts.map((c) =>
+    c.kind === "assessment-no-slot" &&
+    today !== undefined &&
+    c.date === headDay &&
+    todays.has(`${c.groupId}\u0000${c.itemId}`)
+      ? { ...c, date: today }
+      : c,
+  );
+  const text = (c: Conflict) => JSON.stringify(c);
+  return {
+    ...s,
+    conflicts: [...conflicts].sort((x, y) => cmp(text(x), text(y))),
+  };
 }
 
 /**

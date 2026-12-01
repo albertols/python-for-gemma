@@ -475,4 +475,56 @@ describe("revision properties", () => {
     };
     expect(staleDays(c)).toEqual([]);
   });
+
+  test("seed 4004: an undated assessment without a lesson does not make the plan stale each day", () => {
+    // pace world; re-accepted on 12 Jan after one more lesson of c1, and then
+    // 13 3's undated q1 has no lesson: its conflict is dated the plan's day
+    const c: TimeCase = {
+      base: "pace",
+      homework: null,
+      buffer: 0,
+      more: 17,
+      counts: [3, 5, 6, 2, 1, 1],
+      quiz: { after: 4, slotUse: "whole", link: false },
+      change: { at: 0, kind: "count", pick: 0 },
+      cut: [9397, 6837],
+      revisionWeeks: 3,
+      exam: "2027-05-12",
+      start: "2027-01-11",
+      days: [1],
+    };
+    const { world } = timeWorld(c);
+    const days = [...new Set(world.slots.map((s) => s.date))]
+      .filter((d) => d > world.today)
+      .sort();
+    const at = days[0] as string;
+    expect(at).toBe("2027-01-12");
+    const next = changed(
+      world,
+      c.change as NonNullable<TimeCase["change"]>,
+      at,
+    );
+    const head = copy(freshOnHead(next, sequence(world)));
+    const noSlot = (s: PlanSnapshot) =>
+      s.conflicts.filter(
+        (x) => x.kind === "assessment-no-slot" && x.itemId === "q1",
+      );
+    expect(noSlot(head)).toEqual([
+      expect.objectContaining({ groupId: "13 3", date: "2027-01-12" }),
+    ]);
+    // the next day the conflict is still there, dated that day (shown as such)
+    expect(noSlot(freshOnHead({ ...next, today: "2027-01-13" }, head))).toEqual(
+      [expect.objectContaining({ groupId: "13 3", date: "2027-01-13" })],
+    );
+    expect(days.filter((d) => d > at && !upToDateOn(next, head, d))).toEqual(
+      [],
+    );
+    // a conflict that goes is still a change: one lesson fewer of c1 again
+    const back = { ...next, items: world.items, today: "2027-01-13" };
+    const fresh = freshOnHead(back, head);
+    expect(noSlot(fresh)).toEqual([]);
+    expect(isUpToDate({ head, fresh, slots: back.slots, flexEdits: [] })).toBe(
+      false,
+    );
+  });
 });
