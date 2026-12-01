@@ -2,7 +2,7 @@ import type { IsoDate } from "./dates.ts";
 import { isDelivered } from "./history.ts";
 import { type LessonId, parseLessonId } from "./lessons.ts";
 import type { Placement, PlanSnapshot } from "./plan.ts";
-import type { SowItem } from "./scheme.ts";
+import { type GroupOverride, lessonsFor, type SowItem } from "./scheme.ts";
 import { bySlotOrder, type Slot, type SlotKey } from "./slots.ts";
 import type { GroupId } from "./timetable.ts";
 
@@ -73,9 +73,11 @@ function finishOfItem(
   slotOf: ReadonlyMap<SlotKey, Slot>,
   groupId: GroupId,
   item: SowItem,
+  overrides: readonly GroupOverride[],
 ): CoreFinish {
   const notInPlan: CoreFinish = { done: false, slotKey: null, date: null };
-  if (item.lessons <= 0) return notInPlan;
+  const count = lessonsFor(item, overrides, groupId);
+  if (count <= 0) return notInPlan;
   const mine = placements.filter((p) => {
     if (p.groupId !== groupId) return false;
     const parsed = parseLessonId(p.lessonId);
@@ -85,7 +87,7 @@ function finishOfItem(
     );
   });
   const lessonIds = new Set<LessonId>();
-  for (let n = 1; n <= item.lessons; n++) lessonIds.add(`${item.id}#${n}`);
+  for (let n = 1; n <= count; n++) lessonIds.add(`${item.id}#${n}`);
   for (const p of mine)
     if (parseLessonId(p.lessonId).kind === "extra") lessonIds.add(p.lessonId);
 
@@ -135,19 +137,27 @@ function finishOfItem(
  * When each core teaching item finishes in the core group's placements: `done`
  * when all its lessons are delivered; otherwise the slot of its latest planned
  * lesson or extra in slot order, null when any lesson is unplaced (it
- * overflowed) or the item has no lessons. The sequencer calls this with the
- * core group's placements; `coreFinish` reads a snapshot. By item id.
+ * overflowed) or the item has no lessons. An item's lessons are the core
+ * group's count (`lessonsFor`, with its `overrides`). The sequencer calls this
+ * with the core group's placements; `coreFinish` reads a snapshot. By item id.
  */
 export function coreFinishOf(
   placements: readonly Placement[],
   slots: readonly Slot[],
   coreGroupId: GroupId,
   items: readonly SowItem[],
+  overrides: readonly GroupOverride[] = [],
 ): Record<string, CoreFinish> {
   const slotOf = new Map(slots.map((s) => [s.key, s]));
   const out: Record<string, CoreFinish> = {};
   for (const item of items.filter(isCoreTopic).sort(byOrder))
-    out[item.id] = finishOfItem(placements, slotOf, coreGroupId, item);
+    out[item.id] = finishOfItem(
+      placements,
+      slotOf,
+      coreGroupId,
+      item,
+      overrides,
+    );
   return out;
 }
 
@@ -157,8 +167,15 @@ export function coreFinish(
   slots: readonly Slot[],
   coreGroupId: GroupId,
   items: readonly SowItem[],
+  overrides: readonly GroupOverride[] = [],
 ): Record<string, CoreFinish> {
-  return coreFinishOf(snapshot.placements, slots, coreGroupId, items);
+  return coreFinishOf(
+    snapshot.placements,
+    slots,
+    coreGroupId,
+    items,
+    overrides,
+  );
 }
 
 /** Whether the prerequisite is done, or finishes before the slot: an earlier date, or the same date and an earlier period. */
@@ -205,6 +222,7 @@ export function eligibleAt(
  * - `unlocks` when it becomes eligible at a later HL slot, with that slot's date;
  * - otherwise `blocked`: no HL lesson is left once it could be taught.
  * `waitingFor` lists the prerequisites not finished before that first slot.
+ * Lesson counts are each group's own (`lessonsFor`, with `overrides`).
  */
 export function hlStatus(args: {
   on: IsoDate;
@@ -213,9 +231,11 @@ export function hlStatus(args: {
   slots: readonly Slot[];
   coreGroupId: GroupId;
   hlGroupId: GroupId;
+  overrides?: readonly GroupOverride[];
 }): HlStatus[] {
   const { on, items, snapshot, slots, coreGroupId, hlGroupId } = args;
-  const finish = coreFinish(snapshot, slots, coreGroupId, items);
+  const overrides = args.overrides ?? [];
+  const finish = coreFinish(snapshot, slots, coreGroupId, items, overrides);
   const slotOf = new Map(slots.map((s) => [s.key, s]));
   const titleOf = new Map(items.map((i) => [i.id, i.title]));
   const name = (id: string) => titleOf.get(id) || id;
@@ -241,16 +261,18 @@ export function hlStatus(args: {
 
   const statusOf = (item: SowItem): HlStatus => {
     const base = { itemId: item.id, unlocksOn: null, waitingFor: [] };
-    if (finishOfItem(snapshot.placements, slotOf, hlGroupId, item).done)
+    if (
+      finishOfItem(snapshot.placements, slotOf, hlGroupId, item, overrides).done
+    ) {
+      const count = lessonsFor(item, overrides, hlGroupId);
       return {
         ...base,
         status: "done",
         why: [
-          item.lessons === 1
-            ? "Its lesson is taught"
-            : `All ${item.lessons} lessons taught`,
+          count === 1 ? "Its lesson is taught" : `All ${count} lessons taught`,
         ],
       };
+    }
     const waitingFor = item.prerequisites
       .filter((id) => !first || !finishedBefore(id, first, finish))
       .map((id) => ({ itemId: id, finishesOn: finish[id]?.date ?? null }));
@@ -264,9 +286,20 @@ export function hlStatus(args: {
       };
 
     const facts = item.prerequisites.map(needs);
-    const held = item.availableFrom !== null && item.availableFrom > on;
-    if (held)
-      facts.push(`Available from ${dayMonth(item.availableFrom ?? on)}`);
+    // the facts about what is still to come: a prerequisite finishing from `on`, a later availableFrom
+    const ahead = new Set(
+      item.prerequisites
+        .filter((id) => {
+          const date = finish[id]?.date ?? null;
+          return date !== null && date >= on;
+        })
+        .map(needs),
+    );
+    if (item.availableFrom !== null && item.availableFrom > on) {
+      const fact = `Available from ${dayMonth(item.availableFrom)}`;
+      facts.push(fact);
+      ahead.add(fact);
+    }
     if (first && eligibleAt(item, first, finish))
       return {
         ...base,
@@ -287,9 +320,11 @@ export function hlStatus(args: {
       status: "blocked",
       waitingFor,
       why:
-        facts.length > 0
-          ? facts.map((f) => `${f}, after the last ${hlGroupId} lesson`)
-          : [`No ${hlGroupId} lesson is left`],
+        ahead.size > 0
+          ? facts.map((f) =>
+              ahead.has(f) ? `${f}, after the last ${hlGroupId} lesson` : f,
+            )
+          : [...facts, `No ${hlGroupId} lesson is left`],
     };
   };
 

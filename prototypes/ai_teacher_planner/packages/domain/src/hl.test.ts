@@ -366,6 +366,98 @@ describe("when an HL item can be taught", () => {
   });
 });
 
+describe("each group's own lesson counts", () => {
+  test("an IB S override lowering k2 to 3 lessons makes k2 finish on its third lesson, and h1 unlock after it", () => {
+    const w: PlanInputs = {
+      ...ibWorld(),
+      overrides: [{ groupId: "IB S", itemId: "k2", lessons: 3 }],
+    };
+    const s = sequence(w);
+    expect(coreFinish(s, w.slots, "IB S", w.items, w.overrides).k2).toEqual({
+      done: false,
+      slotKey: "IB S|2026-12-03|2",
+      date: "2026-12-03",
+    });
+    expect(
+      coreFinishOf(s.placements, w.slots, "IB S", w.items, w.overrides).k2
+        ?.slotKey,
+    ).toBe("IB S|2026-12-03|2");
+    const h1 = hlStatus({
+      on: "2026-11-23",
+      items: w.items,
+      snapshot: s,
+      slots: w.slots,
+      coreGroupId: "IB S",
+      hlGroupId: "IB H",
+      overrides: w.overrides,
+    }).find((x) => x.itemId === "h1");
+    expect(h1).toMatchObject({
+      status: "unlocks",
+      unlocksOn: "2026-12-07",
+      waitingFor: [{ itemId: "k2", finishesOn: "2026-12-03" }],
+      why: ["Needs k2, which IB S finishes on 3 December"],
+    });
+    // without the overrides, k2#4 looks unplaced
+    expect(statusOf("h1", "2026-11-23", w, s).status).toBe("blocked");
+  });
+
+  test("an IB H override counts for done", () => {
+    const w: PlanInputs = {
+      ...standingAt(ibWorld(), "IB H", "h2#1"),
+      overrides: [{ groupId: "IB H", itemId: "h1", lessons: 1 }],
+    };
+    const h1 = hlStatus({
+      on: "2026-11-23",
+      items: w.items,
+      snapshot: sequence(w),
+      slots: w.slots,
+      coreGroupId: "IB S",
+      hlGroupId: "IB H",
+      overrides: w.overrides,
+    }).find((x) => x.itemId === "h1");
+    expect(h1).toMatchObject({ status: "done", why: ["Its lesson is taught"] });
+  });
+});
+
+describe("the order of the checks", () => {
+  test("a finished HL topic is done even when its prerequisite is not in the plan", () => {
+    const w = standingAt(
+      withItem(ibWorld(), "k2", { lessons: 400 }),
+      "IB H",
+      "h2#1",
+    );
+    expect(statusOf("h1", "2026-11-23", w).status).toBe("done");
+  });
+
+  test("a prerequisite not in the plan blocks before availableFrom holds back", () => {
+    const w = withItem(withItem(ibWorld(), "k2", { lessons: 400 }), "h1", {
+      availableFrom: "2026-12-07",
+    });
+    expect(statusOf("h1", "2026-11-23", w)).toMatchObject({
+      status: "blocked",
+      why: ["Needs k2, which is not in the plan"],
+    });
+  });
+
+  test("past the last HL lesson, a prerequisite already taught is not said to come late", () => {
+    const w = standingAt(ibWorld(), "IB S", "k3#1");
+    const s = sequence(w);
+    const h1 = hlStatus({
+      on: "2026-11-23",
+      items: w.items,
+      snapshot: s,
+      slots: w.slots.filter((x) => x.groupId !== "IB H"),
+      coreGroupId: "IB S",
+      hlGroupId: "IB H",
+    }).find((x) => x.itemId === "h1");
+    expect(h1).toMatchObject({
+      status: "blocked",
+      unlocksOn: null,
+      why: ["Needs k2, which IB S has taught", "No IB H lesson is left"],
+    });
+  });
+});
+
 describe("validateScheme and the prerequisite map", () => {
   test("ibWorld's scheme is valid", () => {
     expect(validateScheme(ibWorld().items)).toEqual([]);

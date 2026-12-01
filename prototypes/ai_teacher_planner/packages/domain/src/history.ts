@@ -53,7 +53,7 @@ export function delivered(
 ): Set<LessonId> {
   return new Set(
     snapshot.placements
-      .filter((p) => p.groupId === groupId && DELIVERED.has(p.state))
+      .filter((p) => p.groupId === groupId && isDelivered(p))
       .map((p) => p.lessonId),
   );
 }
