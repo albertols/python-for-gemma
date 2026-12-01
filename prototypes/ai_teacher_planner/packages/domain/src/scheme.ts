@@ -180,6 +180,12 @@ export function validateScheme(items: readonly SowItem[]): string[] {
         `Two assessments are linked to "${key}": "${first}" and "${item.id}".`,
       );
   }
+  // what a prerequisite may name (M4): a core topic, never an HL topic or an assessment
+  const coreTopics = new Set(
+    items
+      .filter((i) => i.track === "core" && i.kind !== "assessment")
+      .map((i) => i.id),
+  );
   for (const item of items) {
     if (item.lessons < 0)
       issues.push(
@@ -192,8 +198,79 @@ export function validateScheme(items: readonly SowItem[]): string[] {
         issues.push(
           `"${item.id}" needs "${p}" first, and there is no such item.`,
         );
+      else if (!coreTopics.has(p))
+        issues.push(
+          `"${item.id}" needs "${p}" first, and only core topics can be needed first.`,
+        );
   }
+  issues.push(...prerequisiteLoops(items, coreTopics));
   return issues;
+}
+
+/**
+ * The loops among prerequisites that name core topics, one sentence each, in
+ * her order: a topic that needs itself, or topics that need each other
+ * (Tarjan's strongly connected components over the items in scheme order).
+ */
+function prerequisiteLoops(
+  items: readonly SowItem[],
+  coreTopics: ReadonlySet<string>,
+): string[] {
+  const ordered = [...items].sort(
+    (a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  const rank = new Map<string, number>();
+  for (const [i, item] of ordered.entries())
+    if (!rank.has(item.id)) rank.set(item.id, i);
+  const needs = new Map<string, string[]>();
+  for (const item of ordered)
+    if (!needs.has(item.id))
+      needs.set(
+        item.id,
+        item.prerequisites.filter((p) => coreTopics.has(p)),
+      );
+
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const loops: string[][] = [];
+  const visit = (id: string) => {
+    index.set(id, index.size);
+    low.set(id, index.get(id) ?? 0);
+    stack.push(id);
+    onStack.add(id);
+    for (const next of needs.get(id) ?? []) {
+      if (!index.has(next)) {
+        visit(next);
+        low.set(id, Math.min(low.get(id) ?? 0, low.get(next) ?? 0));
+      } else if (onStack.has(next))
+        low.set(id, Math.min(low.get(id) ?? 0, index.get(next) ?? 0));
+    }
+    if (low.get(id) !== index.get(id)) return;
+    const members: string[] = [];
+    let top: string | undefined;
+    do {
+      top = stack.pop();
+      if (top === undefined) break;
+      onStack.delete(top);
+      members.push(top);
+    } while (top !== id);
+    if (members.length > 1 || (needs.get(id) ?? []).includes(id))
+      loops.push(members);
+  };
+  for (const id of needs.keys()) if (!index.has(id)) visit(id);
+
+  const inOrder = (ids: string[]) =>
+    [...ids].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
+  return loops
+    .map(inOrder)
+    .sort((a, b) => (rank.get(a[0] ?? "") ?? 0) - (rank.get(b[0] ?? "") ?? 0))
+    .map((ids) =>
+      ids.length === 1
+        ? `"${ids[0]}" needs itself first.`
+        : `These topics need each other in a loop: ${ids.join(", ")}.`,
+    );
 }
 
 /** What stops an item being deleted: the decisions and facts that name its lessons (`${id}#n`). */

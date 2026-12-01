@@ -1,5 +1,6 @@
 export { FAKE_AI_OUTPUTS } from "./fake-ai.ts";
 export { featureFile } from "./feature-file.ts";
+export { ibWorld } from "./ib-world.ts";
 export {
   ABSENCE,
   absence,

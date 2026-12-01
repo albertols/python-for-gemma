@@ -41,6 +41,11 @@ export function isHistory(p: Placement): boolean {
   return HISTORY.has(p.state);
 }
 
+/** Declared, assumed, taught, cover or homework: the lesson counts as done. */
+export function isDelivered(p: Placement): boolean {
+  return DELIVERED.has(p.state);
+}
+
 /** What counts as done for the group: declared, assumed, taught, cover and homework lessons. */
 export function delivered(
   snapshot: PlanSnapshot,

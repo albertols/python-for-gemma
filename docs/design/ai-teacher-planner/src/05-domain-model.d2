@@ -33,7 +33,7 @@ pack: "Course pack (locked)" {
 decisions: "Her decisions and recorded facts (stored rows)" {
   class: group
 
-  item: "SowItem\norder, kind, track, lessons,\nprereqs, provenance" {class: win}
+  item: "SowItem\norder, kind, track, lessons, provenance;\nprereqs name core topics, no loops;\navailable from (HL, M4)" {class: win}
   override: "GroupOverride\nlessons for one group" {class: win}
   assessment: "AssessmentSpec\ndate, type, marks, length,\nwhole slot or in lesson;\nforReport links it to a report" {class: win}
   pin: "Pin, Merge and FlexEdit\nlesson to a slot, not-after, two in one;\nher spare-lesson edit, keyed by slot (M2c);\nM3: cover choice, homework, pace hold" {class: win}
@@ -55,6 +55,7 @@ derived: "Derived by the engine" {
   lesson: "Lesson\nitem#n per group; extra lessons\nx:item#n follow it (M2c); no assessments" {class: concept}
   placement: "Placement\nlesson, slot, state (history: assumed,\ntaught, skipped); spare and revision lessons;\nviaCover; stranded (M3), never stored" {class: concept}
   anchors: "AssessmentPlacement, Conflict,\nCheckpoint: assessment, block end,\nrevision, exam; Overflow, absorbed" {class: concept}
+  hl: "CoreFinish and HlStatus (M4)\nwhen IB S finishes each core topic;\nHL topic done, teachable, unlocks or blocked" {class: concept}
   draft: "DraftPlacement (M2b)\nreport, group, slot, window,\nfallback; ages like a lesson" {class: concept}
 }
 
@@ -91,6 +92,8 @@ derived.draft -> derived.anchors: "an anchor for its group;\nno lesson: a confli
 decisions.extra -> derived.lesson: "only a locked list: spare lessons\nbecome extra lessons x:item#n (M2c)" {class: flow}
 decisions.assessment -> decisions.rule: "one of hers counts for a report,\nso nothing is drafted" {class: flow}
 decisions.exam -> derived.anchors: "a checkpoint by its code,\nthe plan's last" {class: flow}
+derived.placement -> derived.hl: "the core group's last lesson\nof each topic" {class: flow}
+decisions.item -> derived.hl: "prereqs, available from" {class: flow}
 derived.lesson -> derived.placement: {class: flow}
 derived.slot -> derived.placement: {class: flow}
 derived.placement -> proposal: "diffed against the head" {class: flow}
