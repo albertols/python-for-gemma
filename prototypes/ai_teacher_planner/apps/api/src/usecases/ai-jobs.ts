@@ -27,6 +27,7 @@ export interface ItemHandler {
   kind: string;
   /** What she must be allowed to edit to review one of these items. */
   resource: Resource;
+  /** May throw `OutputRefused`: the run then fails with its sentence and stores no items. */
   toItems(
     output: unknown,
     input: unknown,
@@ -78,6 +79,18 @@ export function knownSentence(text: string): string {
   return (Object.values(FAILURE) as string[]).includes(text)
     ? text
     : FAILURE.failed;
+}
+
+/**
+ * Thrown by a handler's `toItems` when the output is well formed but cannot be used (a split
+ * that does not add up). The run fails with this sentence, which the handler wrote; nothing is stored.
+ */
+export class OutputRefused extends Error {
+  readonly sentence: string;
+  constructor(sentence: string) {
+    super(sentence);
+    this.sentence = sentence;
+  }
 }
 
 // ---- item handlers ----
@@ -244,7 +257,8 @@ async function execute(
     let made: ReturnType<ItemHandler["toItems"]>;
     try {
       made = handler.toItems(result.data, request.input);
-    } catch {
+    } catch (e) {
+      if (e instanceof OutputRefused) throw new Refusal(e.sentence);
       throw new AiError("invalid-output");
     }
     repos.transaction(() => {

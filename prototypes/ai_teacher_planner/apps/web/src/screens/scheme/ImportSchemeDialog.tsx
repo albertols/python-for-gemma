@@ -13,10 +13,80 @@ const FIELD =
 const SEVERITY = { error: "Problem", warning: "Check", info: "Note" } as const;
 
 /** Why a preview could not be made, in the planner's own sentence. */
-function failureText(error: unknown): string {
+export function failureText(error: unknown): string {
   if (error instanceof ApiError)
     return [error.message, ...error.issues].join(" ");
   return "The planner could not be reached.";
+}
+
+/**
+ * What a preview of a new scheme says: what its source raises, whether her assessments
+ * were kept, and what would change in the stored scheme. The planning-sheet import and
+ * the build from the pack both show it; each dialog has its own accept button.
+ */
+export function SchemePreviewBody({
+  preview,
+  idBase,
+  findingsTitle,
+  failure,
+}: {
+  preview: ImportPreview;
+  idBase: string;
+  findingsTitle: string;
+  /** Why the last attempt to store the previewed scheme failed, if it did. */
+  failure: string | null;
+}) {
+  return (
+    <div className="mt-4 space-y-4">
+      <section aria-labelledby={`${idBase}-findings`}>
+        <h3 id={`${idBase}-findings`} className="font-semibold">
+          {findingsTitle}
+        </h3>
+        {preview.findings.length === 0 ? (
+          <p>Nothing.</p>
+        ) : (
+          <ul
+            aria-label={findingsTitle}
+            className="mt-1 list-disc space-y-1 pl-5"
+          >
+            {preview.findings.map((f, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the same sentence can be listed twice
+              <li key={`${i}-${f.message}`}>
+                <strong>{SEVERITY[f.severity]}:</strong> {f.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {preview.keptAssessments > 0 ? (
+        <p>Assessments kept (no schedule chosen)</p>
+      ) : null}
+      <section aria-labelledby={`${idBase}-changes`}>
+        <h3 id={`${idBase}-changes`} className="font-semibold">
+          What would change in your scheme
+        </h3>
+        {preview.changes.length === 0 ? (
+          <p>Nothing in your scheme would change.</p>
+        ) : (
+          <ul
+            aria-label="What would change"
+            className="mt-1 list-disc space-y-1 pl-5"
+          >
+            {preview.changes.map((c) => (
+              <li key={c.id}>
+                {c.title}: {c.change}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {failure ? (
+        <p role="alert" className="text-danger">
+          {failure}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -141,55 +211,12 @@ export function ImportSchemeDialog({
         </p>
       ) : null}
       {result ? (
-        <div className="mt-4 space-y-4">
-          <section aria-labelledby={`${titleId}-findings`}>
-            <h3 id={`${titleId}-findings`} className="font-semibold">
-              What the files raise
-            </h3>
-            {result.findings.length === 0 ? (
-              <p>Nothing.</p>
-            ) : (
-              <ul
-                aria-label="What the files raise"
-                className="mt-1 list-disc space-y-1 pl-5"
-              >
-                {result.findings.map((f, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the same sentence can be listed twice
-                  <li key={`${i}-${f.message}`}>
-                    <strong>{SEVERITY[f.severity]}:</strong> {f.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          {result.keptAssessments > 0 ? (
-            <p>Assessments kept (no schedule chosen)</p>
-          ) : null}
-          <section aria-labelledby={`${titleId}-changes`}>
-            <h3 id={`${titleId}-changes`} className="font-semibold">
-              What would change in your scheme
-            </h3>
-            {result.changes.length === 0 ? (
-              <p>Nothing in your scheme would change.</p>
-            ) : (
-              <ul
-                aria-label="What would change"
-                className="mt-1 list-disc space-y-1 pl-5"
-              >
-                {result.changes.map((c) => (
-                  <li key={c.id}>
-                    {c.title}: {c.change}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          {failure ? (
-            <p role="alert" className="text-danger">
-              {failure}
-            </p>
-          ) : null}
-        </div>
+        <SchemePreviewBody
+          preview={result}
+          idBase={titleId}
+          findingsTitle="What the files raise"
+          failure={failure}
+        />
       ) : null}
       <div className="mt-4 flex flex-wrap gap-2">
         {result ? (

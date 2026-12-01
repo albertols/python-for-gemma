@@ -24,25 +24,53 @@ const READ_FROM_PICTURE = {
   ],
 };
 
+/** In "differences" mode: chapter 3, "Markets", one more lesson, with a reason she can read. */
+export const FAKE_MARKETS_SUGGESTION = {
+  itemId: "ch3",
+  lessons: 5,
+  reason:
+    "Demand and supply need a fifth lesson for worked examples before the first assessment.",
+  tricky: false,
+};
+
+interface CountsInput {
+  mode?: string;
+  items?: { id: string; unitId?: string | null }[];
+  unitTotals?: { unitId: string; lessons: number }[];
+}
+
+/**
+ * The fake lesson-count skill. In "differences" mode it suggests one more lesson for Markets.
+ * In "split" mode it shares each unit's total evenly across the unit's topics, in the order
+ * sent, the first topics taking one more when it does not divide, so the split adds up.
+ */
+export function fakeLessonCounts(input: unknown): unknown {
+  const given = (input ?? {}) as CountsInput;
+  if (given.mode !== "split") return { suggestions: [FAKE_MARKETS_SUGGESTION] };
+  const items = given.items ?? [];
+  return {
+    suggestions: (given.unitTotals ?? []).flatMap(({ unitId, lessons }) => {
+      const topics = items.filter((i) => i.unitId === unitId);
+      const each = Math.floor(lessons / Math.max(1, topics.length));
+      const extra = lessons - each * topics.length;
+      return topics.map((t, n) => ({
+        itemId: t.id,
+        lessons: each + (n < extra ? 1 : 0),
+        reason: `An even share of the unit's ${lessons} lessons.`,
+        tricky: false,
+      }));
+    }),
+  };
+}
+
 /**
  * What the fake AI answers in the running app (`PLANNER_AI=fake`): one canned output per skill,
- * keyed by skill id. The planner's FakeAiProvider checks each one against the skill's schema.
+ * keyed by skill id, or a function of the skill's input (the FakeAiProvider calls it). The planner's FakeAiProvider checks each one against the skill's schema.
  * Synthetic only: it matches the seeded scheme and holds no real names.
  */
 export const FAKE_AI_OUTPUTS: Record<string, unknown> = {
   "planner-import-timetable": READ_FROM_PICTURE,
-  // Chapter 3, "Markets": one more lesson, with a reason she can read.
-  "planner-suggest-lesson-counts": {
-    suggestions: [
-      {
-        itemId: "ch3",
-        lessons: 5,
-        reason:
-          "Demand and supply need a fifth lesson for worked examples before the first assessment.",
-        tricky: false,
-      },
-    ],
-  },
+  "planner-suggest-lesson-counts": fakeLessonCounts,
   // The synthetic Year 12 "Geography trip", the one event marked "not sure" that has a reason
   // in the AI's words: it stays not sure, because its wording does not say pupils miss lessons.
   "planner-classify-calendar-events": {

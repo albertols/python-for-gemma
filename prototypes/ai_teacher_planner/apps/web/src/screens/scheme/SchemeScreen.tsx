@@ -52,7 +52,8 @@ import { DraftedList } from "./DraftedList.tsx";
 import { ExtraTimeCard } from "./ExtraTimeCard.tsx";
 import { lineLabels } from "./extra-time-model.ts";
 import { ImportSchemeDialog } from "./ImportSchemeDialog.tsx";
-import { SchemeTable } from "./SchemeTable.tsx";
+import { PackSchemeDialog } from "./PackSchemeDialog.tsx";
+import { SchemeTable, type TrackChoice } from "./SchemeTable.tsx";
 import { SchemeTotals } from "./SchemeTotals.tsx";
 import { SpreadLines } from "./SpreadLines.tsx";
 import {
@@ -62,8 +63,10 @@ import {
   lessonsPerFortnight,
   suggestionOf,
   totalsPerGroup,
+  trackLabels,
   withEdits,
 } from "./scheme-model.ts";
+import { UnitTotalsPanel } from "./UnitTotalsPanel.tsx";
 
 const FIELD =
   "rounded-md border border-border bg-background px-2 py-1 text-foreground";
@@ -339,6 +342,16 @@ function SchemeEditor({
 
   const save = useSaveScheme(course.id);
   const [importing, setImporting] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const tracks = useMemo((): TrackChoice | null => {
+    const labels = trackLabels(course.groups);
+    return labels
+      ? { ...labels, mapHref: `/setup/courses/${course.id}/hl-map` }
+      : null;
+  }, [course.groups, course.id]);
+  // lessons per unit: the IB scheme is built from the pack and its unit totals split
+  const unitTotals = scheme.unitTotals;
+  const withUnits = course.board === "IB" || Object.keys(unitTotals).length > 0;
   const [kind, setKind] = useState<(typeof KINDS)[number][0]>("teaching");
 
   const suggest = useSuggestCounts(course.id);
@@ -368,6 +381,7 @@ function SchemeEditor({
         onSuccess: () => {
           setDraft(null);
           setImporting(false);
+          setBuilding(false);
         },
       },
     );
@@ -397,10 +411,30 @@ function SchemeEditor({
             type="button"
             disabled={dirty || asking}
             onClick={() =>
-              suggest.mutate(undefined, { onSuccess: (r) => setRunId(r.id) })
+              suggest.mutate("differences", {
+                onSuccess: (r) => setRunId(r.id),
+              })
             }
           >
             Suggest lesson counts
+          </Button>
+          {withUnits ? (
+            <Button
+              type="button"
+              disabled={dirty || asking}
+              onClick={() =>
+                suggest.mutate("split", { onSuccess: (r) => setRunId(r.id) })
+              }
+            >
+              Split the unit totals
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            disabled={dirty}
+            onClick={() => setBuilding(true)}
+          >
+            Build from the pack
           </Button>
           <Button
             type="button"
@@ -413,8 +447,8 @@ function SchemeEditor({
       </div>
       {dirty ? (
         <p className="text-sm text-muted-foreground">
-          Suggestions and the import work on the saved scheme. Save or discard
-          your changes first.
+          Suggestions, the build from the pack and the import work on the saved
+          scheme. Save or discard your changes first.
         </p>
       ) : null}
       {suggest.error ? (
@@ -440,6 +474,20 @@ function SchemeEditor({
           ) : null
         }
       />
+
+      {withUnits ? (
+        <UnitTotalsPanel
+          // the fields start again from what is stored once a save has been read back
+          key={JSON.stringify(unitTotals)}
+          courseId={course.id}
+          pack={pack}
+          items={scheme.items as SowItem[]}
+          unitTotals={unitTotals}
+          waiting={waiting}
+          locked={dirty}
+          onReviewed={() => invalidateScheme(qc, course.id)}
+        />
+      ) : null}
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col text-sm">
@@ -487,7 +535,7 @@ function SchemeEditor({
           Save scheme
         </Button>
       </div>
-      {save.error && !importing ? (
+      {save.error && !importing && !building ? (
         <ErrorState
           title="The scheme was not saved"
           message={messageOf(save.error)}
@@ -514,6 +562,7 @@ function SchemeEditor({
           merges: inputs.merges,
           positions: inputs.positions,
         }}
+        tracks={tracks}
         onItems={(next) => edit({ items: next })}
         onOverrides={(next) => edit({ overrides: next })}
         suggestionFor={suggestionFor}
@@ -531,6 +580,17 @@ function SchemeEditor({
         chapters={chapters}
         timeZone={timeZone}
       />
+      {building ? (
+        <PackSchemeDialog
+          courseId={course.id}
+          pack={pack}
+          withHl={tracks !== null}
+          saving={save.isPending}
+          failure={save.error ? messageOf(save.error) : null}
+          onAccept={onAccept}
+          onClose={() => setBuilding(false)}
+        />
+      ) : null}
       {importing ? (
         <ImportSchemeDialog
           courseId={course.id}

@@ -706,6 +706,73 @@ test("a proposal on a course with no positions says positions are needed", async
   );
 });
 
+/** Stores the scheme with `counts` changed (by item id), and `overrides`. */
+async function withCounts(
+  app: App,
+  counts: Record<string, number>,
+  overrides: unknown[] = [],
+) {
+  const scheme = (await get(app, `/api/scheme/${COURSE}`)).body;
+  const saved = await send(app, "PUT", `/api/scheme/${COURSE}`, {
+    items: scheme.items.map((i: Json) =>
+      i.id in counts ? { ...i, lessons: counts[i.id] } : i,
+    ),
+    overrides,
+  });
+  expect(saved.status).toBe(200);
+}
+
+test("a course with a topic at 0 lessons cannot be planned, and the answer names the topics", async () => {
+  const { app } = await planner("m2-planned");
+  await withCounts(app, { ch2: 0, ch4: 0 });
+  const res = await send(app, "POST", `/api/plans/${COURSE}/proposals`);
+  expect(res.status).toBe(422);
+  expect(res.body.error).toMatchObject({
+    code: "counts-needed",
+    message:
+      "Give these topics a number of lessons before planning: Supply, Prices.",
+  });
+});
+
+test("a topic at 0 that a group teaches for some lessons of its own can be planned", async () => {
+  const { app } = await planner("m2-planned");
+  await withCounts(app, { ch4: 0 }, [
+    { groupId: "13 1", itemId: "ch4", lessons: 2 },
+  ]);
+  expect(
+    (await send(app, "POST", `/api/plans/${COURSE}/proposals`)).status,
+  ).toBe(200);
+  // a group's own 0 does not count as a number of lessons
+  await withCounts(app, { ch4: 0 }, [
+    { groupId: "13 1", itemId: "ch4", lessons: 0 },
+  ]);
+  expect(
+    (await send(app, "POST", `/api/plans/${COURSE}/proposals`)).status,
+  ).toBe(422);
+});
+
+test("a change cannot be previewed on a course with a topic at 0 lessons, and the answer names the topics", async () => {
+  const { app } = await planner("m2-planned");
+  await withCounts(app, { ch3: 0 });
+  const res = await send(app, "POST", "/api/changes/preview", {
+    kind: "add-disruption",
+    input: {
+      scope: "groups",
+      groupIds: ["13 3"],
+      from: "2026-12-03",
+      to: "2026-12-03",
+      periods: [3],
+      reason: "Closure",
+    },
+    coverChoices: [],
+  });
+  expect(res.status).toBe(422);
+  expect(res.body.error).toMatchObject({
+    code: "counts-needed",
+    message: "Give these topics a number of lessons before planning: Markets.",
+  });
+});
+
 test("a scheme with a negative or repeated group count, an unknown item or a part-minute length is refused with reasons", async () => {
   const { app } = await planner("m2-no-positions");
   const items = syntheticScheme(COURSE);

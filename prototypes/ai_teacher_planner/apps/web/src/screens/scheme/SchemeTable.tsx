@@ -7,6 +7,7 @@ import type {
 } from "@planner/domain";
 import { weeksFor } from "@planner/domain";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Link } from "react-router";
 import { AiBadge } from "../../components/AiBadge.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import {
@@ -178,6 +179,76 @@ function SpecRefs({
   );
 }
 
+/** The words for each track, and where the prerequisites are changed. Only a course with an HL group has them. */
+export interface TrackChoice {
+  core: string;
+  hl: string;
+  /** The prerequisite map screen of the course. */
+  mapHref: string;
+}
+
+/** Who is taught the item, when it opens for HL, and what it needs first (read only: the map changes it). */
+function TrackFields({
+  item,
+  items,
+  tracks,
+  onChange,
+}: {
+  item: SowItem;
+  items: readonly SowItem[];
+  tracks: TrackChoice;
+  onChange: (patch: Partial<SowItem>) => void;
+}) {
+  const needs = item.prerequisites.map(
+    (id) => items.find((i) => i.id === id)?.title ?? id,
+  );
+  return (
+    <div className="mt-2 space-y-1">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col text-sm">
+          Taught in
+          <select
+            aria-label={`${item.title}: taught in`}
+            value={item.track}
+            className={FIELD}
+            onChange={(e) =>
+              onChange({ track: e.target.value === "hl" ? "hl" : "core" })
+            }
+          >
+            <option value="core">{tracks.core}</option>
+            <option value="hl">{tracks.hl}</option>
+          </select>
+        </label>
+        {item.track === "hl" ? (
+          <label className="flex flex-col text-sm">
+            Available from
+            <input
+              type="date"
+              aria-label={`${item.title}: available from`}
+              value={item.availableFrom ?? ""}
+              className={FIELD}
+              onChange={(e) =>
+                onChange({ availableFrom: e.target.value || null })
+              }
+            />
+          </label>
+        ) : null}
+      </div>
+      {item.track === "hl" && item.kind !== "assessment" ? (
+        <p className="text-sm">
+          {needs.length === 0
+            ? "Needs nothing first."
+            : `Needs first: ${needs.join(", ")}.`}{" "}
+          <Link to={tracks.mapHref} className="text-link underline">
+            Change on the prerequisite map
+            <span className="sr-only"> for {item.title}</span>
+          </Link>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 const weeksText = (weeks: number) =>
   weeks === 1 ? "1 week" : `${weeks} weeks`;
 
@@ -192,6 +263,7 @@ export function SchemeTable({
   perFortnight,
   pack,
   standing,
+  tracks = null,
   onItems,
   onOverrides,
   suggestionFor,
@@ -203,6 +275,8 @@ export function SchemeTable({
   pack: CurriculumPack;
   /** The pins, merges and positions that stop an item being deleted. */
   standing: DeleteContext;
+  /** For a course with an HL group: each item's track, HL date and prerequisites. */
+  tracks?: TrackChoice | null;
   onItems: (items: SowItem[]) => void;
   onOverrides: (overrides: GroupOverride[]) => void;
   /** What to show under an item's row: the AI's suggestion for it, if there is one. */
@@ -335,6 +409,16 @@ export function SchemeTable({
                           }
                         />
                       ) : null}
+                      {tracks ? (
+                        <TrackFields
+                          item={item}
+                          items={items}
+                          tracks={tracks}
+                          onChange={(patch) =>
+                            onItems(editItem(items, item.id, patch))
+                          }
+                        />
+                      ) : null}
                     </td>
                     <td className="p-2">
                       {item.kind === "assessment" ? (
@@ -353,6 +437,9 @@ export function SchemeTable({
                               onItems(editItem(items, item.id, { lessons: n }))
                             }
                           />
+                          {item.kind === "teaching" && item.lessons === 0 ? (
+                            <span className="text-sm font-medium">not set</span>
+                          ) : null}
                           {item.provenance.origin === "ai" &&
                           item.provenance.ai ? (
                             <AiBadge review={item.provenance.ai.review} />

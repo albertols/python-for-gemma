@@ -14,6 +14,7 @@ export { parseLooseDate } from "./loose-date.ts";
 export { isLockedAndIntact, lockPack, packHash } from "./pack/lock.ts";
 export { extractPdfText, type PdfPageText } from "./pack/pdf-text.ts";
 export { curriculumPackSchema } from "./pack/schema.ts";
+export { packToItems } from "./pack/to-items.ts";
 export type { PlanningImport, PlanningRow } from "./planning/read-planning.ts";
 export { readPlanningSheet } from "./planning/read-planning.ts";
 export { planningToItems } from "./planning/to-items.ts";

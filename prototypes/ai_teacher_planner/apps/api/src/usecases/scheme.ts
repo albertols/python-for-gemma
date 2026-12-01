@@ -108,6 +108,30 @@ export function saveScheme(
 }
 
 /**
+ * Replaces her lessons per unit for the course. Refused (409) until the pack is locked and
+ * (422) for a unit the pack does not have; the request schema keeps each total a whole
+ * number from 1 to 999.
+ */
+export function saveUnitTotals(
+  repos: Repos,
+  packs: PackStore,
+  courseId: CourseId,
+  totals: Readonly<Record<string, number>>,
+): void {
+  courseOrThrow(repos, courseId);
+  requireLockedPack(packs, courseId);
+  const units = new Set((packs.locked(courseId)?.units ?? []).map((u) => u.id));
+  for (const unitId of Object.keys(totals))
+    if (!units.has(unitId))
+      throw new ApiError(
+        422,
+        "unknown-unit",
+        `The pack has no unit "${unitId}".`,
+      );
+  repos.scheme.saveUnitTotals(courseId, totals);
+}
+
+/**
  * Replaces the course's merges. Refused (422), with a reason for each, when a
  * merge names a lesson the group does not have, shares a lesson with another
  * merge, merges a lesson with itself, or includes a buffer lesson: a buffer

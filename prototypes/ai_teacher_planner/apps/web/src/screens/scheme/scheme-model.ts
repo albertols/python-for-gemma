@@ -79,7 +79,16 @@ export function editItem(
   items: readonly SowItem[],
   id: string,
   patch: Partial<
-    Pick<SowItem, "title" | "lessons" | "packRefs" | "note" | "assessment">
+    Pick<
+      SowItem,
+      | "title"
+      | "lessons"
+      | "packRefs"
+      | "note"
+      | "assessment"
+      | "track"
+      | "availableFrom"
+    >
   >,
 ): SowItem[] {
   return items.map((item) => {
@@ -240,9 +249,53 @@ export function suggestionOf(item: {
   };
 }
 
-/** "4 → 5", or just the new number when her old one is not known. */
+/** "4 → 5", "not set → 2" from a count of 0, or just the new number when her old one is not known. */
 export function differenceText(from: number | null, to: number): string {
-  return from === null ? String(to) : `${from} → ${to}`;
+  if (from === null) return String(to);
+  return `${from === 0 ? "not set" : from} → ${to}`;
+}
+
+/** The pack unit of an item: the unit of its first linked chapter, as the server counts it; null when it links none. */
+export function unitOfItem(item: SowItem, pack: CurriculumPack): string | null {
+  for (const ref of item.packRefs) {
+    const unitId = pack.chapters.find((c) => c.id === ref)?.unitId;
+    if (unitId) return unitId;
+  }
+  return null;
+}
+
+/** The lessons her topics give each unit (teaching items only), by unit id. */
+export function unitLessons(
+  items: readonly SowItem[],
+  pack: CurriculumPack,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const item of items) {
+    if (item.kind !== "teaching") continue;
+    const unitId = unitOfItem(item, pack);
+    if (unitId !== null) out[unitId] = (out[unitId] ?? 0) + item.lessons;
+  }
+  return out;
+}
+
+/**
+ * The words for an item's track, naming the course's groups: "IB S and IB H (core)" and
+ * "IB H only (HL)". Null for a course with no HL group, which has no choice to make.
+ */
+export function trackLabels(
+  groups: readonly { id: string; track: "core" | "hl" }[],
+): { core: string; hl: string } | null {
+  const byId = (a: { id: string }, b: { id: string }) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const core = groups.filter((g) => g.track === "core").sort(byId);
+  const hl = groups.filter((g) => g.track === "hl").sort(byId);
+  if (hl.length === 0) return null;
+  const names = (list: readonly { id: string }[]) =>
+    list.map((g) => g.id).join(" and ");
+  return {
+    core: `${names([...core, ...hl])} (core)`,
+    hl: `${names(hl)} only (HL)`,
+  };
 }
 
 /** What the line under the buttons says about the last lesson-count run, or null for nothing. */

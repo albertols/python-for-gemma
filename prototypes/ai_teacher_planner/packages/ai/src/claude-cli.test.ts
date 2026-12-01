@@ -174,7 +174,7 @@ const task: AiTask<unknown> = {
   input: {
     courseTitle: "Synthetic Business",
     mode: "split",
-    items: [{ id: "c1", title: "Chapter one", lessons: null }],
+    items: [{ id: "c1", title: "Chapter one", lessons: null, unitId: "u1" }],
     unitTotals: [{ unitId: "u1", lessons: 12 }],
   },
   text: null,

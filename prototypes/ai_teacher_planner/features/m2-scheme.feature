@@ -80,3 +80,15 @@ Feature: Scheme of work
     Then the page has no serious accessibility violations
     When I switch to the light theme and reload
     Then the page has no serious accessibility violations
+
+  Scenario: The IB scheme from the pack, with its unit totals split
+    Given the planner holds the IB course with its pack locked and no scheme
+    When I build the scheme from the pack and use it
+    Then every topic of the IB scheme says its lessons are not set
+    And "Invented chapter 6" is taught in "IB H only (HL)" and the others in "IB S and IB H (core)"
+    When I give "Unit U1: Markets" 10 lessons and save them
+    And I ask to split the unit totals
+    And I accept all for the unit "Unit U1: Markets"
+    Then every topic of the IB scheme has a number of lessons
+    And "Unit U1: Markets" shows "10 of 10 lessons" in lessons per unit
+    And the page has no serious accessibility violations

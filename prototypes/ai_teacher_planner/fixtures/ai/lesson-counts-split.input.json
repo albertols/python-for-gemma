@@ -1,0 +1,53 @@
+{
+  "courseTitle": "Invented Business",
+  "mode": "split",
+  "items": [
+    {
+      "id": "ch1.1",
+      "title": "What a business is",
+      "lessons": null,
+      "unitId": "u1"
+    },
+    {
+      "id": "ch1.2",
+      "title": "Types of business entity",
+      "lessons": null,
+      "unitId": "u1"
+    },
+    {
+      "id": "ch1.3",
+      "title": "Business objectives",
+      "lessons": 2,
+      "unitId": "u1"
+    },
+    { "id": "ch1.4", "title": "Stakeholders", "lessons": null, "unitId": "u1" },
+    {
+      "id": "ch1.5",
+      "title": "Growth and evolution",
+      "lessons": null,
+      "unitId": "u1"
+    },
+    {
+      "id": "ch3.1",
+      "title": "Sources of finance",
+      "lessons": null,
+      "unitId": "u3"
+    },
+    {
+      "id": "ch3.2",
+      "title": "Costs and revenues",
+      "lessons": null,
+      "unitId": "u3"
+    },
+    {
+      "id": "ch3.3",
+      "title": "Break-even analysis",
+      "lessons": null,
+      "unitId": "u3"
+    }
+  ],
+  "unitTotals": [
+    { "unitId": "u1", "lessons": 10 },
+    { "unitId": "u3", "lessons": 7 }
+  ]
+}

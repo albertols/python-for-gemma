@@ -824,14 +824,47 @@ export function useImportPreview(courseId: string) {
   });
 }
 
-/** Starts the lesson-count job. The suggestions arrive as AI items; the scheme itself is not touched. */
+/** A preview of the scheme the locked pack gives, built over the stored one. Nothing is stored. */
+export function usePackPreview(courseId: string) {
+  return useMutation({
+    mutationFn: (body: { unitOrder: string[]; hlUnitOrder?: string[] }) =>
+      call<ImportPreview>(() =>
+        api.api.scheme[":courseId"]["from-pack"].$post({
+          param: { courseId },
+          json: body,
+        }),
+      ),
+  });
+}
+
+/** Stores her lessons per unit, replacing the course's totals. */
+export function useSaveUnitTotals(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (unitTotals: Record<string, number>) =>
+      call<{ ok: true }>(() =>
+        api.api.scheme[":courseId"]["unit-totals"].$put({
+          param: { courseId },
+          json: { unitTotals },
+        }),
+      ),
+    onSuccess: () => invalidateScheme(qc, courseId),
+  });
+}
+
+/**
+ * Starts the lesson-count job: "differences" (her counts, changed only where they look
+ * wrong) or "split" (her unit totals shared across each unit's topics). The suggestions
+ * arrive as AI items; the scheme itself is not touched.
+ */
 export function useSuggestCounts(courseId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (mode: "differences" | "split" = "differences") =>
       call<{ id: string }>(() =>
         api.api.scheme[":courseId"]["suggest-counts"].$post({
           param: { courseId },
+          json: { mode },
         }),
       ),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["ai"] }),

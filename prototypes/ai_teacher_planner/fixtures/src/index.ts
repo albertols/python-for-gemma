@@ -1,4 +1,8 @@
-export { FAKE_AI_OUTPUTS } from "./fake-ai.ts";
+export {
+  FAKE_AI_OUTPUTS,
+  FAKE_MARKETS_SUGGESTION,
+  fakeLessonCounts,
+} from "./fake-ai.ts";
 export { featureFile } from "./feature-file.ts";
 export { ibWorld } from "./ib-world.ts";
 export {

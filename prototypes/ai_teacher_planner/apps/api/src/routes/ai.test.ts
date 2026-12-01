@@ -1,7 +1,7 @@
 import { AiError, type AiProvider, type AiTask } from "@planner/ai";
 import { FakeAiProvider } from "@planner/ai/fake";
 import { TEACHER_PRINCIPAL } from "@planner/domain";
-import { FAKE_AI_OUTPUTS } from "@planner/fixtures";
+import { FAKE_MARKETS_SUGGESTION } from "@planner/fixtures";
 import { afterEach, expect, test } from "vitest";
 import { providerFor } from "../ai-provider.ts";
 import { createApp } from "../app.ts";
@@ -23,8 +23,8 @@ const input = {
   courseTitle: "Synthetic Economics",
   mode: "differences",
   items: [
-    { id: "ch3", title: "Markets", lessons: 4 },
-    { id: "ch4", title: "Firms", lessons: 3 },
+    { id: "ch3", title: "Markets", lessons: 4, unitId: "u1" },
+    { id: "ch4", title: "Firms", lessons: 3, unitId: "u1" },
   ],
   unitTotals: [{ unitId: "u1", lessons: 20 }],
 };
@@ -806,7 +806,7 @@ test("with PLANNER_AI=fake the running app answers from fixtures/src/fake-ai.ts"
     title: "Markets",
     from: 4,
     to: 5,
-    reason: (FAKE_AI_OUTPUTS[SKILL] as Json).suggestions[0].reason,
+    reason: FAKE_MARKETS_SUGGESTION.reason,
     tricky: false,
   });
   expect(item.data.reason.length).toBeGreaterThan(10);

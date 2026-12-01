@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildPrompt, getSkill } from "@planner/ai";
+import { buildPrompt, getSkill, type SkillId } from "@planner/ai";
 import { FakeAiProvider } from "@planner/ai/fake";
 import { IMPORTED } from "@planner/domain";
+import { FAKE_AI_OUTPUTS } from "@planner/fixtures";
 import { expect, test } from "vitest";
 import { ApiError } from "../errors.ts";
 import { createRepos } from "../repos/sqlite/index.ts";
@@ -244,10 +245,10 @@ test("the input sent to the model holds titles and counts only", async () => {
     courseTitle: "IAL Business Unit 4",
     mode: "differences",
     items: [
-      { id: "ch1", title: "Demand", lessons: 3 },
-      { id: "ch2", title: "Supply", lessons: 4 },
-      { id: "ch3", title: "Markets", lessons: 4 },
-      { id: "ch4", title: "Prices", lessons: 2 },
+      { id: "ch1", title: "Demand", lessons: 3, unitId: "u1" },
+      { id: "ch2", title: "Supply", lessons: 4, unitId: "u1" },
+      { id: "ch3", title: "Markets", lessons: 4, unitId: "u1" },
+      { id: "ch4", title: "Prices", lessons: 2, unitId: "u1" },
     ],
     unitTotals: [{ unitId: "u1", lessons: 13 }],
   });
@@ -268,6 +269,7 @@ test("the input sent to the model holds titles and counts only", async () => {
 
 test("the mode she asks for reaches the model", async () => {
   const w = await world([says("ch3", 5)]);
+  w.repos.scheme.saveUnitTotals(COURSE, { u1: 13 });
   await run(w, "split");
   expect(skillInput(w.ai.calls[0]?.input).mode).toBe("split");
 });
@@ -348,4 +350,151 @@ test("a chapter with no link in the pack is counted under the unit id none", asy
 test("registerLessonCountHandler makes the lesson-count handler the one that reviews use", () => {
   registerLessonCountHandler();
   expect(getItemHandler(SKILL)).toBe(lessonCountHandler);
+});
+
+// ---- split mode (Task 4.4): her unit totals divided across the unit's topics ----
+
+const withCount = (repos: JobContext["repos"], id: string, lessons: number) =>
+  repos.scheme.replace(
+    COURSE,
+    repos.scheme
+      .items(COURSE)
+      .map((i) => (i.id === id ? { ...i, lessons } : i)),
+    repos.scheme.overrides(COURSE),
+  );
+
+test("split sends her stored unit totals, each topic with its unit, and a topic at 0 as null", async () => {
+  const w = await world([
+    says("ch1", 3),
+    says("ch2", 3),
+    says("ch3", 2),
+    says("ch4", 2),
+  ]);
+  withCount(w.repos, "ch4", 0);
+  w.repos.scheme.saveUnitTotals(COURSE, { u1: 10 });
+  await run(w, "split");
+  expect(getSkill(SKILL).input.parse(w.ai.calls[0]?.input)).toEqual({
+    courseTitle: "IAL Business Unit 4",
+    mode: "split",
+    items: [
+      { id: "ch1", title: "Demand", lessons: 3, unitId: "u1" },
+      { id: "ch2", title: "Supply", lessons: 4, unitId: "u1" },
+      { id: "ch3", title: "Markets", lessons: 4, unitId: "u1" },
+      { id: "ch4", title: "Prices", lessons: null, unitId: "u1" },
+    ],
+    unitTotals: [{ unitId: "u1", lessons: 10 }],
+  });
+});
+
+test("a split that adds up becomes one item per topic whose number changes, and one at 0 is accepted from 0", async () => {
+  const w = await world([
+    says("ch1", 3),
+    says("ch2", 3),
+    says("ch3", 2),
+    says("ch4", 2),
+  ]);
+  withCount(w.repos, "ch4", 0);
+  w.repos.scheme.saveUnitTotals(COURSE, { u1: 10 });
+  const done = await run(w, "split");
+  expect(done?.status).toBe("done");
+  expect(
+    w.repos.ai.listItems().map((i) => {
+      const d = i.data as { from: number; to: number };
+      return [i.target, d.from, d.to];
+    }),
+  ).toEqual([
+    ["ch2", 4, 3],
+    ["ch3", 4, 2],
+    ["ch4", 0, 2],
+  ]);
+  for (const item of w.repos.ai.listItems())
+    await reviewItem(w.ctx, TEACHER, item.id, { state: "accepted" });
+  expect(countsOf(w.repos)).toEqual({ ...SEEDED, ch2: 3, ch3: 2, ch4: 2 });
+});
+
+test("a failed split stores no suggestions", async () => {
+  // one lesson over the unit's total of 10
+  const w = await world([
+    says("ch1", 3),
+    says("ch2", 4),
+    says("ch3", 2),
+    says("ch4", 2),
+  ]);
+  w.repos.scheme.saveUnitTotals(COURSE, { u1: 10 });
+  const done = await run(w, "split");
+  expect(done?.status).toBe("failed");
+  expect(done?.failure).toBe(
+    'The lessons for unit "Markets" add up to 11, not its total of 10. Nothing was saved.',
+  );
+  expect(w.repos.ai.listItems()).toEqual([]);
+  expect(countsOf(w.repos)).toEqual(SEEDED);
+});
+
+test("a split that leaves a topic out is refused and stores nothing", async () => {
+  const w = await world([says("ch1", 4), says("ch2", 3), says("ch3", 3)]);
+  w.repos.scheme.saveUnitTotals(COURSE, { u1: 10 });
+  const done = await run(w, "split");
+  expect(done?.failure).toBe(
+    '"Prices" in unit "Markets" was given no number of lessons. Nothing was saved.',
+  );
+  expect(w.repos.ai.listItems()).toEqual([]);
+});
+
+test("split is refused before any job starts when a unit of the scheme has no stored total", async () => {
+  const w = await world([says("ch3", 5)]);
+  const refusal = (() => {
+    try {
+      suggestCounts(w.ctx, w.packs, COURSE, "split");
+    } catch (e) {
+      return e;
+    }
+  })();
+  expect(refusal).toBeInstanceOf(ApiError);
+  expect(refusal).toMatchObject({
+    status: 422,
+    code: "unit-totals-needed",
+    message: 'Type the lessons for each unit before splitting them: "Markets".',
+  });
+  expect(w.repos.ai.listRuns()).toEqual([]);
+});
+
+test("the planner's fake splits each unit evenly, so its split adds up", async () => {
+  registerLessonCountHandler();
+  const w = await world([]);
+  w.repos.scheme.saveUnitTotals(COURSE, { u1: 10 });
+  const ctx: JobContext = {
+    ...w.ctx,
+    ai: new FakeAiProvider(
+      FAKE_AI_OUTPUTS as Partial<Record<SkillId, unknown>>,
+    ),
+  };
+  const started = suggestCounts(ctx, w.packs, COURSE, "split");
+  await whenIdle(ctx);
+  expect(w.repos.ai.getRun(started.id)?.status).toBe("done");
+  for (const item of w.repos.ai.listItems())
+    await reviewItem(ctx, TEACHER, item.id, { state: "accepted" });
+  expect(countsOf(w.repos)).toEqual({
+    ...SEEDED,
+    ch1: 3,
+    ch2: 3,
+    ch3: 2,
+    ch4: 2,
+  });
+});
+
+test("in differences mode the planner's fake still suggests one more lesson for Markets", async () => {
+  const w = await world([]);
+  const ctx: JobContext = {
+    ...w.ctx,
+    ai: new FakeAiProvider(
+      FAKE_AI_OUTPUTS as Partial<Record<SkillId, unknown>>,
+    ),
+  };
+  suggestCounts(ctx, w.packs, COURSE);
+  await whenIdle(ctx);
+  expect(
+    w.repos.ai
+      .listItems()
+      .map((i) => [i.target, (i.data as { to: number }).to]),
+  ).toEqual([["ch3", 5]]);
 });

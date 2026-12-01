@@ -289,6 +289,13 @@ export interface SchemeRepo {
     items: readonly SowItem[],
     overrides: readonly GroupOverride[],
   ): void;
+  /** Her lessons per unit, by unit id; a unit with no total is absent. */
+  unitTotals(courseId: CourseId): Record<string, number>;
+  /** Replaces the course's unit totals whole. Each is a whole number from 1 to 999 (the table refuses anything else). */
+  saveUnitTotals(
+    courseId: CourseId,
+    totals: Readonly<Record<string, number>>,
+  ): void;
 }
 
 /** Her decisions about one course's plan. Each list is sorted by its key. */

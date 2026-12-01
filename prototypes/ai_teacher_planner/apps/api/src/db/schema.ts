@@ -4,7 +4,7 @@ import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 // 0003 (disruptions), 0005 to 0007 (event classifications, official exams, to-do notes), 0008 (AI runs and items) and
 // 0009 (courses, pack_locks, sow_items, group_overrides, plan_decisions, positions, lesson_log, plans, plan_revisions),
 // 0010 (a note column on AI runs) and 0011 (lesson_notes, lesson_materials) and 0012 (assessment_rules,
-// assessment_rule_choices, draft_skips) and 0013 (extra_time_settings, extra_time_lists).
+// assessment_rule_choices, draft_skips), 0013 (extra_time_settings, extra_time_lists) and 0014 (unit_totals).
 // The SQL files are the source of truth.
 
 export const settings = sqliteTable("settings", {

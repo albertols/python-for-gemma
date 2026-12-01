@@ -1,7 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
-import type { CourseId, IsoDate, SowItem } from "@planner/domain";
+import type {
+  CourseId,
+  CurriculumPack,
+  IsoDate,
+  SowItem,
+} from "@planner/domain";
 import {
   type ImportFinding,
+  packToItems,
   planningToItems,
   readAssessmentSchedule,
   readPlanningSheet,
@@ -215,5 +221,58 @@ export async function importScheme(
     findings: [...planning.findings, ...schedule.findings, ...made.findings],
     changes: changesBetween(stored, kept.items),
     keptAssessments: kept.count,
+  };
+}
+
+/** Refused (422) when an order names a unit the pack does not have, or the same unit twice. */
+export function checkUnitIds(
+  pack: CurriculumPack,
+  unitIds: readonly string[],
+): void {
+  const known = new Set(pack.units.map((u) => u.id));
+  const seen = new Set<string>();
+  for (const id of unitIds) {
+    if (!known.has(id))
+      throw new ApiError(422, "unknown-unit", `The pack has no unit "${id}".`);
+    if (seen.has(id))
+      throw new ApiError(422, "unit-twice", `The unit "${id}" is named twice.`);
+    seen.add(id);
+  }
+}
+
+/**
+ * A preview of the scheme the locked pack gives (`packToItems`): one topic per chapter
+ * of her units, in her unit order, HL-only chapters as HL topics in the HL order. Built
+ * over the stored scheme, so the counts, tracks, order, prerequisites and dates she has
+ * set are kept and her own items stay. Nothing is stored; she accepts it by saving the
+ * items. Refused (409) until the pack is locked, and (422) for an unknown or repeated unit.
+ */
+export function buildFromPack(
+  deps: { repos: Repos; packs: PackStore },
+  courseId: CourseId,
+  request: { unitOrder: string[]; hlUnitOrder?: string[] | undefined },
+): SchemePreview {
+  const { repos, packs } = deps;
+  courseOrThrow(repos, courseId);
+  requireLockedPack(packs, courseId);
+  const pack = packs.locked(courseId);
+  if (pack === null)
+    throw new ApiError(409, "pack-not-locked", "Lock the pack first.");
+  checkUnitIds(pack, request.unitOrder);
+  if (request.hlUnitOrder !== undefined)
+    checkUnitIds(pack, request.hlUnitOrder);
+  const stored = repos.scheme.items(courseId);
+  const items = packToItems(
+    pack,
+    courseId,
+    request.unitOrder,
+    request.hlUnitOrder,
+    stored,
+  );
+  return {
+    items,
+    findings: [],
+    changes: changesBetween(stored, items),
+    keptAssessments: 0,
   };
 }

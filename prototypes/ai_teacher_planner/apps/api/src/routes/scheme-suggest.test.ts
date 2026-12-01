@@ -44,11 +44,9 @@ async function planner(
   expect(reset.status).toBe(200);
   return app;
 }
+// no body, as the web app asks for differences: the body (and its content type) is optional
 const post = async (app: App, url: string) => {
-  const res = await app.request(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-  });
+  const res = await app.request(url, { method: "POST" });
   return { status: res.status, body: (await res.json()) as Json };
 };
 const get = async (app: App, url: string) =>

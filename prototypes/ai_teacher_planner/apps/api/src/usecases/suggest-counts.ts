@@ -1,5 +1,5 @@
 import type { SuggestLessonCountsOutput } from "@planner/ai";
-import type { CourseId } from "@planner/domain";
+import type { CourseId, SowItem } from "@planner/domain";
 import { z } from "zod";
 import { ApiError } from "../errors.ts";
 import type { PackStore } from "../repos/ports.ts";
@@ -7,11 +7,13 @@ import {
   type AiRun,
   type ItemHandler,
   type JobContext,
+  OutputRefused,
   registerItemHandler,
   startJob,
 } from "./ai-jobs.ts";
 import { courseOrThrow, requireLockedPack } from "./plan-inputs.ts";
 import { provenanceOf } from "./review-item.ts";
+import { splitIsValid } from "./split-unit-totals.ts";
 
 const SKILL = "planner-suggest-lesson-counts" as const;
 
@@ -20,10 +22,16 @@ export const MIN_LESSONS = 1;
 export const MAX_LESSONS = 99;
 
 /**
- * Asks the model how many lessons each chapter of the course needs. Only titles and counts
- * are sent: no dates, group names, notes, assessments or file names. Nothing in the scheme
- * changes until she reviews a suggestion. The course id travels in the input so the items
- * know their course; the skill's own input schema drops it before the model sees anything.
+ * Asks the model how many lessons each chapter of the course needs. Only titles, counts and
+ * unit ids are sent: no dates, group names, notes, assessments or file names. Nothing in the
+ * scheme changes until she reviews a suggestion. The course id and the unit names travel in
+ * the input for the items and the failure sentence; the skill's own input schema drops them
+ * before the model sees anything.
+ *
+ * "differences" sends every teaching item, with each unit's total as the sum of her counts.
+ * "split" sends the teaching items linked to a unit, with the totals she typed for those
+ * units (a count of 0, "not set", is sent as null); it is refused (422) when one of those
+ * units has no total.
  */
 export function suggestCounts(
   ctx: JobContext,
@@ -33,16 +41,41 @@ export function suggestCounts(
 ): AiRun {
   const course = courseOrThrow(ctx.repos, courseId);
   requireLockedPack(packs, courseId);
-  const unitOf = new Map(
-    (packs.locked(courseId)?.chapters ?? []).map((c) => [c.id, c.unitId]),
+  const pack = packs.locked(courseId);
+  const unitOfChapter = new Map(
+    (pack?.chapters ?? []).map((c) => [c.id, c.unitId]),
   );
+  const unitNames = Object.fromEntries(
+    (pack?.units ?? []).map((u) => [u.id, u.title]),
+  );
+  const unitOf = (i: SowItem) =>
+    i.packRefs.map((r) => unitOfChapter.get(r)).find(Boolean) ?? null;
   const teaching = ctx.repos.scheme
     .items(courseId)
     .filter((i) => i.kind === "teaching");
-  const totals = new Map<string, number>();
-  for (const i of teaching) {
-    const unitId = i.packRefs.map((r) => unitOf.get(r)).find(Boolean) ?? "none";
-    totals.set(unitId, (totals.get(unitId) ?? 0) + i.lessons);
+  const sent = mode === "split" ? teaching.filter((i) => unitOf(i)) : teaching;
+  let unitTotals: { unitId: string; lessons: number }[];
+  if (mode === "split") {
+    const stored = ctx.repos.scheme.unitTotals(courseId);
+    const units = [...new Set(sent.map((i) => unitOf(i) as string))];
+    const missing = units.filter((u) => !Object.hasOwn(stored, u));
+    if (missing.length > 0)
+      throw new ApiError(
+        422,
+        "unit-totals-needed",
+        `Type the lessons for each unit before splitting them: ${missing.map((u) => `"${unitNames[u] ?? u}"`).join(", ")}.`,
+      );
+    unitTotals = units.map((unitId) => ({
+      unitId,
+      lessons: stored[unitId] as number,
+    }));
+  } else {
+    const totals = new Map<string, number>();
+    for (const i of teaching) {
+      const unitId = unitOf(i) ?? "none";
+      totals.set(unitId, (totals.get(unitId) ?? 0) + i.lessons);
+    }
+    unitTotals = [...totals].map(([unitId, lessons]) => ({ unitId, lessons }));
   }
   return startJob(ctx, {
     skillId: SKILL,
@@ -50,12 +83,14 @@ export function suggestCounts(
       courseId,
       courseTitle: course.title,
       mode,
-      items: teaching.map((i) => ({
+      unitNames,
+      items: sent.map((i) => ({
         id: i.id,
         title: i.title,
-        lessons: i.lessons,
+        lessons: mode === "split" && i.lessons === 0 ? null : i.lessons,
+        unitId: unitOf(i),
       })),
-      unitTotals: [...totals].map(([unitId, lessons]) => ({ unitId, lessons })),
+      unitTotals,
     },
     text: null,
     attachments: [],
@@ -64,7 +99,34 @@ export function suggestCounts(
 
 interface SentInput {
   courseId?: unknown;
-  items?: { id: string; title: string; lessons: number | null }[];
+  mode?: unknown;
+  unitNames?: Record<string, string>;
+  items?: {
+    id: string;
+    title: string;
+    lessons: number | null;
+    unitId?: string | null;
+  }[];
+  unitTotals?: { unitId: string; lessons: number }[];
+}
+
+/** In split mode, the first reason the split cannot be used, as the run's failure sentence; null when it can. */
+function splitRefusal(output: unknown, input: unknown): string | null {
+  const sent = (input ?? {}) as SentInput;
+  if (sent.mode !== "split") return null;
+  const { suggestions } = output as SuggestLessonCountsOutput;
+  const items = sent.items ?? [];
+  const unitOf = new Map(items.map((i) => [i.id, i.unitId ?? "none"]));
+  const [problem] = splitIsValid(
+    suggestions,
+    items,
+    Object.fromEntries(
+      (sent.unitTotals ?? []).map((t) => [t.unitId, t.lessons]),
+    ),
+    (itemId) => unitOf.get(itemId) ?? "none",
+    (unitId) => `"${sent.unitNames?.[unitId] ?? unitId}"`,
+  );
+  return problem === undefined ? null : `${problem} Nothing was saved.`;
 }
 
 /** The suggestions worth a review (the item exists, her number differs, first mention only), and how many were left out. */
@@ -75,7 +137,7 @@ function sift(output: unknown, input: unknown) {
   const kept: {
     s: (typeof suggestions)[number];
     title: string;
-    from: number | null;
+    from: number;
   }[] = [];
   let dropped = 0;
   for (const s of suggestions) {
@@ -85,8 +147,9 @@ function sift(output: unknown, input: unknown) {
       continue;
     }
     seen.add(s.itemId);
-    if (was.lessons !== s.lessons)
-      kept.push({ s, title: was.title, from: was.lessons });
+    // in split mode a count she has not set is sent as null: it is 0 in her scheme
+    const from = was.lessons ?? 0;
+    if (from !== s.lessons) kept.push({ s, title: was.title, from });
   }
   return { kept, dropped };
 }
@@ -100,6 +163,8 @@ export const lessonCountHandler: ItemHandler = {
   kind: "lesson-count",
   resource: "scheme-of-work",
   toItems(output, input) {
+    const refused = splitRefusal(output, input);
+    if (refused !== null) throw new OutputRefused(refused);
     const given = (input ?? {}) as SentInput;
     const courseId =
       typeof given.courseId === "string" ? (given.courseId as CourseId) : null;

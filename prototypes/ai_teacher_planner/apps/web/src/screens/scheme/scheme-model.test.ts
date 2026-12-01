@@ -24,6 +24,9 @@ import {
   specRefsOf,
   suggestionOf,
   totalsPerGroup,
+  trackLabels,
+  unitLessons,
+  unitOfItem,
   withEdits,
 } from "./scheme-model.ts";
 
@@ -297,4 +300,47 @@ test("after a run, the status line says nothing differs only when the run made n
     problem: true,
   });
   expect(askedStatus(null)).toBeNull();
+});
+
+test("a count not set yet reads as not set in a suggestion", () => {
+  expect(differenceText(0, 2)).toBe("not set → 2");
+});
+
+test("an item's unit is its first linked chapter's unit; a unit's lessons add up its topics, not its assessments", () => {
+  const pack = syntheticPack();
+  const items = syntheticScheme("syn-econ");
+  expect(unitOfItem(items[0] as SowItem, pack)).toBe("u1");
+  expect(
+    unitOfItem({ ...(items[0] as SowItem), packRefs: [] }, pack),
+  ).toBeNull();
+  // ch1 3 + ch2 4 + ch3 4 + ch4 2; the two assessments add nothing
+  expect(unitLessons(items, pack)).toEqual({ u1: 13 });
+  expect(unitLessons(editItem(items, "ch2", { packRefs: [] }), pack)).toEqual({
+    u1: 9,
+  });
+});
+
+test("the track choices name the groups: the core groups first, then the HL ones; none without an HL group", () => {
+  const groups = [
+    { id: "IB H", track: "hl" as const },
+    { id: "IB S", track: "core" as const },
+  ];
+  expect(trackLabels(groups)).toEqual({
+    core: "IB S and IB H (core)",
+    hl: "IB H only (HL)",
+  });
+  expect(trackLabels([{ id: "13 1", track: "core" as const }])).toBeNull();
+});
+
+test("the track and the available-from date are edits like any other", () => {
+  const items = syntheticScheme("syn-econ");
+  const next = editItem(items, "ch2", {
+    track: "hl",
+    availableFrom: "2027-02-01",
+  });
+  expect(next.find((i) => i.id === "ch2")).toMatchObject({
+    track: "hl",
+    availableFrom: "2027-02-01",
+    provenance: { origin: "teacher" },
+  });
 });

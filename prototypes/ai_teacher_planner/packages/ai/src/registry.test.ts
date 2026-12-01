@@ -28,7 +28,7 @@ const lessonCounts = getSkill("planner-suggest-lesson-counts");
 const input = {
   courseTitle: "Synthetic Business",
   mode: "split",
-  items: [{ id: "c1", title: "Chapter one", lessons: null }],
+  items: [{ id: "c1", title: "Chapter one", lessons: null, unitId: "u1" }],
   unitTotals: [{ unitId: "u1", lessons: 12 }],
 };
 /** Registered skills the temporary roots below do not hold: they count as pending there. */
@@ -90,7 +90,7 @@ describe("buildPrompt", () => {
     expect(p).not.toContain("scheme.xlsx");
     const titled = (title: string) => ({
       ...input,
-      items: [{ id: "c1", title, lessons: 1 }],
+      items: [{ id: "c1", title, lessons: 1, unitId: null }],
     });
     const refused = [
       "/Users/x/prototypes/resources/a",
@@ -141,7 +141,9 @@ describe("buildPrompt", () => {
     const root = "/Volumes/School Share/Teaching Files";
     const inTitle = {
       ...input,
-      items: [{ id: "c1", title: `${root}/Y13/a.docx`, lessons: 1 }],
+      items: [
+        { id: "c1", title: `${root}/Y13/a.docx`, lessons: 1, unitId: null },
+      ],
     };
     expect(() => buildPrompt(lessonCounts, "S", inTitle, null)).not.toThrow();
     expect(() =>

@@ -7,7 +7,7 @@ import { suggestLessonCounts } from "./skills/planner-suggest-lesson-counts.ts";
 const input = {
   courseTitle: "Synthetic Business",
   mode: "differences",
-  items: [{ id: "c1", title: "Chapter one", lessons: 3 }],
+  items: [{ id: "c1", title: "Chapter one", lessons: 3, unitId: "u1" }],
   unitTotals: [{ unitId: "u1", lessons: 3 }],
 };
 const good = {

@@ -28,8 +28,8 @@ Given("the fake AI has suggested a lesson count", async ({ request }) => {
         courseTitle: "IAL Business Unit 4",
         mode: "differences",
         items: [
-          { id: "ch3", title: "Markets", lessons: 4 },
-          { id: "ch4", title: "Prices", lessons: 2 },
+          { id: "ch3", title: "Markets", lessons: 4, unitId: "u1" },
+          { id: "ch4", title: "Prices", lessons: 2, unitId: "u1" },
         ],
         unitTotals: [{ unitId: "u1", lessons: 20 }],
       },

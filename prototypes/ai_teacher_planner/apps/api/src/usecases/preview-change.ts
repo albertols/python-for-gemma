@@ -26,7 +26,7 @@ import { checkedClassification } from "./calendar-events.ts";
 import { disruptionBatch, storedBatch } from "./disruptions.ts";
 import { courseOrThrow, loadPlanInputs } from "./plan-inputs.ts";
 import { loadPlanning } from "./planning.ts";
-import { candidateKey } from "./propose-plan.ts";
+import { candidateKey, requireCounts } from "./propose-plan.ts";
 import { checkedTerms } from "./terms.ts";
 
 /** A change, checked, with everything it stores worked out. Nothing is stored yet. */
@@ -424,6 +424,8 @@ export function previewResolved(
     inputsBefore: loadPlanInputs(repos, packs, head.planId, today),
     inputsAfter: loadPlanInputs(after, packs, head.planId, today),
   }));
+  // each plan the change re-plans is planned again: it needs every topic's number of lessons
+  for (const plan of plans) requireCounts(plan.inputsAfter);
   const preview = previewChange({ change, plans });
   return {
     ...preview,

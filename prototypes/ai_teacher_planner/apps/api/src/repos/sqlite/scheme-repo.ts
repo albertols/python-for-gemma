@@ -48,5 +48,23 @@ export function createSchemeRepo(db: Database): SchemeRepo {
           override.run(courseId, o.groupId, o.itemId, o.lessons);
       })();
     },
+    unitTotals(courseId) {
+      const rows = db
+        .prepare(
+          "select unit_id, lessons from unit_totals where course_id = ? order by unit_id",
+        )
+        .all(courseId) as { unit_id: string; lessons: number }[];
+      return Object.fromEntries(rows.map((r) => [r.unit_id, r.lessons]));
+    },
+    saveUnitTotals(courseId, totals) {
+      const insert = db.prepare(
+        "insert into unit_totals (course_id, unit_id, lessons) values (?, ?, ?)",
+      );
+      db.transaction(() => {
+        db.prepare("delete from unit_totals where course_id = ?").run(courseId);
+        for (const [unitId, lessons] of Object.entries(totals))
+          insert.run(courseId, unitId, lessons);
+      })();
+    },
   };
 }

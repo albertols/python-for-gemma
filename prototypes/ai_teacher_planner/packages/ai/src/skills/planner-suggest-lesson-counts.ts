@@ -9,6 +9,8 @@ const input = z.object({
       id: z.string(),
       title: z.string(),
       lessons: z.number().int().min(0).nullable(),
+      /** The pack unit the item's chapter is in; null when it links no chapter. */
+      unitId: z.string().nullable(),
     }),
   ),
   unitTotals: z.array(

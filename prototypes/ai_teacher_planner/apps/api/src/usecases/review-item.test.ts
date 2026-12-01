@@ -23,7 +23,7 @@ const output = {
 const input = {
   courseTitle: "Synthetic Economics",
   mode: "differences",
-  items: [{ id: "ch3", title: "Markets", lessons: 4 }],
+  items: [{ id: "ch3", title: "Markets", lessons: 4, unitId: "u1" }],
   unitTotals: [{ unitId: "u1", lessons: 20 }],
 };
 

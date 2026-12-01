@@ -6,13 +6,17 @@ import { ApiError } from "../errors.ts";
 import type { ResourceGateway } from "../gateway/resource-gateway.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
-import { importScheme, importSources } from "../usecases/import-scheme.ts";
+import {
+  buildFromPack,
+  importScheme,
+  importSources,
+} from "../usecases/import-scheme.ts";
 import {
   courseOrThrow,
   loadPlanInputs,
   requireLockedPack,
 } from "../usecases/plan-inputs.ts";
-import { saveScheme } from "../usecases/scheme.ts";
+import { saveScheme, saveUnitTotals } from "../usecases/scheme.ts";
 import { suggestCounts } from "../usecases/suggest-counts.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
@@ -28,6 +32,7 @@ const json = <T extends z.ZodType>(schema: T) => ({
   "application/json": { schema },
 });
 const params = z.object({ courseId: z.string() });
+const unitTotals = z.record(z.string(), z.number().int().min(1).max(999));
 const fit = z.object({
   lessonsLeft: z.number().int(),
   fits: z.boolean(),
@@ -48,6 +53,10 @@ const get = createRoute({
           overrides: z.array(groupOverride),
           totals: z.record(z.string(), fit),
           slotsLeft: z.record(z.string(), z.number().int()),
+          unitTotals: unitTotals.openapi({
+            description:
+              "Her lessons per unit, by pack unit id; a unit with no total is absent",
+          }),
         }),
       ),
     },
@@ -101,6 +110,30 @@ const importSourcesRoute = createRoute({
     404: errorResponse("There is no such course"),
   },
 });
+const schemePreview = z.object({
+  items: z.array(sowItem),
+  findings: z.array(
+    z.object({
+      kind: z.string(),
+      severity: z.enum(["error", "warning", "info"]),
+      sheetRow: z.number().nullable(),
+      date: isoDate.nullable(),
+      message: z.string(),
+    }),
+  ),
+  keptAssessments: z.number().int().nonnegative().openapi({
+    description:
+      "With no schedule chosen, how many of her stored assessments the items carry through unchanged",
+  }),
+  changes: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      change: z.enum(["added", "removed", "changed"]),
+    }),
+  ),
+});
+
 const importRoute = createRoute({
   method: "post",
   path: "/api/scheme/{courseId}/import",
@@ -121,31 +154,7 @@ const importRoute = createRoute({
     200: {
       description:
         "A preview, nothing stored: the items the files make, what they raise, and what would change in the stored scheme",
-      content: json(
-        z.object({
-          items: z.array(sowItem),
-          findings: z.array(
-            z.object({
-              kind: z.string(),
-              severity: z.enum(["error", "warning", "info"]),
-              sheetRow: z.number().nullable(),
-              date: isoDate.nullable(),
-              message: z.string(),
-            }),
-          ),
-          keptAssessments: z.number().int().nonnegative().openapi({
-            description:
-              "With no schedule chosen, how many of her stored assessments the items carry through unchanged",
-          }),
-          changes: z.array(
-            z.object({
-              id: z.string(),
-              title: z.string(),
-              change: z.enum(["added", "removed", "changed"]),
-            }),
-          ),
-        }),
-      ),
+      content: json(schemePreview),
     },
     404: errorResponse("There is no such course"),
     409: errorResponse("The pack is not locked yet"),
@@ -155,11 +164,80 @@ const importRoute = createRoute({
   },
 });
 
+const fromPackRoute = createRoute({
+  method: "post",
+  path: "/api/scheme/{courseId}/from-pack",
+  ...guard("scheme-of-work", "edit"),
+  request: {
+    params,
+    body: {
+      content: json(
+        z.object({
+          unitOrder: z.array(z.string()).openapi({
+            description:
+              "The units whose core topics she teaches, in her order; the pack's order inside each",
+          }),
+          hlUnitOrder: z.array(z.string()).optional().openapi({
+            description:
+              "The units whose HL-only topics she teaches, in her order; by default unitOrder, then the other in-scope units",
+          }),
+        }),
+      ),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "A preview, nothing stored: the scheme the locked pack gives, built over the stored one (her counts, tracks, order, prerequisites and dates kept), and what would change. She accepts it with PUT /api/scheme/{courseId}",
+      content: json(schemePreview),
+    },
+    404: errorResponse("There is no such course"),
+    409: errorResponse("The pack is not locked yet"),
+    422: errorResponse("A unit the pack does not have, or one named twice"),
+  },
+});
+
+const unitTotalsRoute = createRoute({
+  method: "put",
+  path: "/api/scheme/{courseId}/unit-totals",
+  ...guard("scheme-of-work", "edit"),
+  request: {
+    params,
+    body: { content: json(z.object({ unitTotals })), required: true },
+  },
+  responses: {
+    200: {
+      description:
+        "Stored: her lessons per unit, replacing the course's totals",
+      content: json(z.object({ ok: z.literal(true) })),
+    },
+    404: errorResponse("There is no such course"),
+    409: errorResponse("The pack is not locked yet"),
+    422: errorResponse(
+      "A total that is not a whole number from 1 to 999, or a unit the pack does not have",
+    ),
+  },
+});
+
 const suggestRoute = createRoute({
   method: "post",
   path: "/api/scheme/{courseId}/suggest-counts",
   ...guard("scheme-of-work", "edit"),
-  request: { params },
+  request: {
+    params,
+    body: {
+      content: json(
+        z.object({
+          mode: z.enum(["differences", "split"]).optional().openapi({
+            description:
+              "differences (the default): change her counts only where they look wrong, keeping each unit's total. split: share the unit totals she typed across each unit's topics",
+          }),
+        }),
+      ),
+      required: false,
+    },
+  },
   responses: {
     202: {
       description:
@@ -169,6 +247,9 @@ const suggestRoute = createRoute({
     404: errorResponse("There is no such course"),
     409: errorResponse(
       "The pack is not locked yet, or the AI is switched off or not available, with why",
+    ),
+    422: errorResponse(
+      "Split mode, and a unit of the scheme's topics has no total yet",
     ),
   },
 });
@@ -205,6 +286,7 @@ export function schemeRoutes(deps: {
           overrides: repos.scheme.overrides(courseId),
           totals,
           slotsLeft,
+          unitTotals: repos.scheme.unitTotals(courseId),
         },
         200,
       );
@@ -225,14 +307,31 @@ export function schemeRoutes(deps: {
         200,
       );
     })
+    .openapi(fromPackRoute, (c) => {
+      const { courseId } = c.req.valid("param");
+      return c.json(
+        buildFromPack({ repos, packs }, courseId, c.req.valid("json")),
+        200,
+      );
+    })
+    .openapi(unitTotalsRoute, (c) => {
+      saveUnitTotals(
+        repos,
+        packs,
+        c.req.valid("param").courseId,
+        c.req.valid("json").unitTotals,
+      );
+      return c.json({ ok: true as const }, 200);
+    })
     .openapi(suggestRoute, async (c) => {
       const { courseId } = c.req.valid("param");
+      const { mode = "differences" } = c.req.valid("json");
       // the course and its locked pack are checked before the AI is
       courseOrThrow(repos, courseId);
       requireLockedPack(packs, courseId);
       const gate = await ai.check();
       if (!gate.ok) throw new ApiError(409, gate.code, gate.reason);
-      return c.json(suggestCounts(ai.ctx, packs, courseId), 202);
+      return c.json(suggestCounts(ai.ctx, packs, courseId, mode), 202);
     })
     .openapi(put, (c) => {
       const { items, overrides } = c.req.valid("json");

@@ -13,8 +13,8 @@ A JSON block with:
 
 - `courseTitle`: for your information.
 - `mode`: `"differences"` or `"split"`. See "The unit total" below.
-- `items`: her chapters: `id`, `title`, and `lessons` (her number; null when she gave none).
-- `unitTotals`: `{ unitId, lessons }`: how many lessons each unit has now.
+- `items`: her chapters: `id`, `title`, `lessons` (her number; null when she gave none), and `unitId` (the unit the chapter is in; null when it is in none).
+- `unitTotals`: `{ unitId, lessons }`. In `"differences"` mode, how many lessons each unit has now. In `"split"` mode, the number of lessons she has decided the unit gets.
 
 You see titles and numbers only. There are no dates, groups or notes, and none are needed.
 
@@ -26,7 +26,7 @@ Return only the JSON object the schema describes. No prose, no code fence.
 
 ### Start from her number
 
-Her numbers are the starting point. Assume each one is right until you can say why it is not.
+Her numbers are the starting point. Assume each one is right until you can say why it is not. (In `"split"` mode the rules are different: see "The unit total".)
 
 - Return a suggestion **only** for a chapter whose number you change. Never return a chapter at her number: leave it out. An empty list is a good answer when her numbers are sound.
 - `itemId` is exactly an `id` from `items`. Never invent one.
@@ -44,7 +44,7 @@ Use the exam board's own terms for the topic, as they appear in the chapter titl
 - In `"differences"` mode, keep each unit's total. When you raise one chapter, lower another chapter of the same unit by the same amount. When `unitTotals` has one unit, every chapter in `items` is in it.
 - The reason on the chapter you **cut** must name the chapter it pays for: "Cut by 1 to pay for Elasticity, which needs another lesson." The reason on the chapter you raise says why it needs more. Two suggestions that move lessons between them are a pair, and each must say so.
 - Do not cut a chapter below 1 lesson to pay for another. If no chapter can be cut with a reason, do not raise one either.
-- In `"split"` mode the total may change: she is asking how many lessons the topics need, not how to fit a number. Do not name pairs in this mode.
+- In `"split"` mode she has fixed each unit's total and asks you to share it across the unit's chapters. Return a suggestion for **every** chapter in `items`, including one whose number you keep. Every chapter gets at least 1 lesson. The `lessons` of the chapters with the same `unitId` add up **exactly** to that unit's total in `unitTotals`: not one more, not one fewer. Give more lessons to a chapter the specification gives more weight, or whose content is demanding, and state that in its reason ("Four of the unit's 10 lessons: break-even analysis needs worked calculations and a chart."); a chapter that gets a small share says why it needs less. Do not name pairs in this mode. A split that does not add up is thrown away whole.
 
 ### tricky
 
@@ -52,8 +52,9 @@ Use the exam board's own terms for the topic, as they appear in the chapter titl
 
 ## Checks before you answer
 
-1. Every `itemId` is in `items`, appears once, and its `lessons` differs from hers.
-2. No chapter appears whose number you left alone.
+1. Every `itemId` is in `items` and appears once. In `"differences"` mode its `lessons` differs from hers.
+2. In `"differences"` mode no chapter appears whose number you left alone. In `"split"` mode every chapter appears.
 3. In `"differences"` mode the changes add up to zero within each unit, and each cut chapter's reason names the chapter it pays for.
-4. Every reason starts from her number.
-5. Every `tricky: true` names a calculation, a diagram or a confusion.
+4. In `"split"` mode, add up each unit's `lessons` and compare with its total in `unitTotals`: they are equal, and no chapter has 0.
+5. In `"differences"` mode every reason starts from her number; in `"split"` mode every reason says why the chapter gets its share.
+6. Every `tricky: true` names a calculation, a diagram or a confusion.

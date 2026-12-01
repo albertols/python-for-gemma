@@ -46,6 +46,29 @@ function requirePositions(inputs: PlanInputs): void {
     );
 }
 
+/**
+ * Every topic needs a number of lessons before a plan can be made: a teaching item at 0
+ * ("not set", as the pack build leaves it) is not planned as nothing. A group's own count
+ * above 0 is a number for that group, so the item can be planned.
+ */
+export function requireCounts(inputs: PlanInputs): void {
+  const groups = new Set(inputs.groups.map((g) => g.id));
+  const notSet = inputs.items.filter(
+    (i) =>
+      i.kind === "teaching" &&
+      i.lessons === 0 &&
+      !inputs.overrides.some(
+        (o) => o.itemId === i.id && o.lessons > 0 && groups.has(o.groupId),
+      ),
+  );
+  if (notSet.length > 0)
+    throw new ApiError(
+      422,
+      "counts-needed",
+      `Give these topics a number of lessons before planning: ${notSet.map((i) => i.title).join(", ")}.`,
+    );
+}
+
 /** A proposal from what is stored now, on the current head. Stores nothing. */
 export function proposePlan(
   repos: Repos,
@@ -55,6 +78,7 @@ export function proposePlan(
 ): PlanProposal {
   const inputs = loadPlanInputs(repos, packs, courseId, today);
   requirePositions(inputs);
+  requireCounts(inputs);
   const head = repos.plans.head(courseId);
   const proposal = propose({
     planId: courseId,
