@@ -65,6 +65,24 @@ Given("the IB course has an accepted plan", async ({ request }) => {
   await resetTo(request, "m4-ib");
 });
 
+Given(
+  "the IB course has an accepted plan and Paper 3 preparation is taken out of the scheme",
+  async ({ request }) => {
+    await resetTo(request, "m4-ib");
+    const scheme = (await (await request.get(`/api/scheme/${IB}`)).json()) as {
+      items: { id: string }[];
+      overrides: unknown[];
+    };
+    const saved = await request.put(`/api/scheme/${IB}`, {
+      data: {
+        items: scheme.items.filter((i) => i.id !== "p3"),
+        overrides: scheme.overrides,
+      },
+    });
+    expect(saved.ok()).toBe(true);
+  },
+);
+
 Given("the IB course has a scheme but no plan", async ({ request }) => {
   await resetTo(request, "m4-hl-map");
 });
@@ -223,6 +241,59 @@ Then("h1 shows it is to finish by Friday 11 December", async ({ page }) => {
     "To finish by Friday 11 December.",
   );
 });
+
+Then(
+  "the runway says only 2 lessons are ready for 4 slots",
+  async ({ page }) => {
+    const runway = region(page, "Runway");
+    await expect(runway).toContainText(
+      "Next fortnight: 4 IB H lessons. Only 2 lessons are ready for 4 slots.",
+    );
+    await expect(runway.locator('svg[data-icon="short"]')).toHaveCount(1);
+    // the plan was not re-planned after the scheme changed: the helper says it reads today's plan
+    await expect(
+      page.getByText(
+        "This reads today's plan, which includes changes you have not yet re-planned.",
+      ),
+    ).toBeVisible();
+  },
+);
+
+Then(
+  "the IB H lessons on Monday 7 December say nothing is ready to teach",
+  async ({ page }) => {
+    for (const period of [1, 2]) {
+      const row = lesson(page, `Monday 7 December, period ${period}`);
+      await expect(row.locator(":scope > p:first-child")).toHaveText(
+        `Monday 7 December, period ${period}: Spare lesson`,
+      );
+      await expect(row).toContainText(
+        "Nothing is ready to teach in this lesson yet.",
+      );
+      await expect(row).toContainText(
+        "A lesson this group has before the next checkpoint that the other groups do not. Use it for exam practice, support activities or independent study.",
+      );
+    }
+    // h3 fills 30 November
+    await expect(
+      lesson(page, MON_30_P1).locator(":scope > p:first-child"),
+    ).toHaveText("Monday 30 November, period 1: Exam skills 1 of 2");
+  },
+);
+
+Then(
+  "the page has no serious accessibility violations in either theme",
+  async ({ page }) => {
+    await expectNoSeriousViolations(page);
+    const toLight = page.getByRole("button", { name: "Switch to light theme" });
+    const other = (await toLight.count()) > 0 ? "light" : "dark";
+    await page
+      .getByRole("button", { name: `Switch to ${other} theme` })
+      .click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", other);
+    await expectNoSeriousViolations(page);
+  },
+);
 
 When("I open the HL helper list", async ({ page }) => {
   await page.goto("/");

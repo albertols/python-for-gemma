@@ -28,6 +28,7 @@ Feature: HL helper
     And the page has no serious accessibility violations in the light theme
     When I apply the preview
     Then the IB H lesson on Monday 30 November is Exam skills
+    And the page has no serious accessibility violations in either theme
 
   Scenario: Finish by is a preview of a deadline
     Given the IB course has an accepted plan
@@ -38,6 +39,15 @@ Feature: HL helper
     And the page has no serious accessibility violations in the light theme
     When I apply the preview
     Then h1 shows it is to finish by Friday 11 December
+    And the page has no serious accessibility violations in either theme
+
+  Scenario: A short runway and lessons with nothing ready
+    Given the IB course has an accepted plan and Paper 3 preparation is taken out of the scheme
+    When I open the HL helper
+    Then the runway says only 2 lessons are ready for 4 slots
+    And the IB H lessons on Monday 7 December say nothing is ready to teach
+    And the page has no serious accessibility violations
+    And the page has no serious accessibility violations in the light theme
 
   Scenario: No plan yet
     Given the IB course has a scheme but no plan
