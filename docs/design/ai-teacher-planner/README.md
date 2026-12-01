@@ -1,6 +1,6 @@
 # AI Teacher Planner: architecture at a glance
 
-Fourteen diagrams, drawn as code. Read them top to bottom for the whole picture, or jump to the one you need. They show the design agreed in `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md`; when the code and a diagram disagree, fix the diagram in the same commit.
+Sixteen diagrams, drawn as code. Read them top to bottom for the whole picture, or jump to the one you need. They show the design agreed in `docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md`; when the code and a diagram disagree, fix the diagram in the same commit.
 
 **Colour key, the same in every diagram:** blue is our code, green is data that stays on the Mac, amber is a boundary or guard, purple means a model is involved, grey dashed is later work, red dashed is denied.
 
@@ -10,7 +10,7 @@ Fourteen diagrams, drawn as code. Read them top to bottom for the whole picture,
 | 2 | [Containers](#2-containers) | What runs, and where? |
 | 3 | [Backend components](#3-backend-components) | How is the API put together? |
 | 4 | [Frontend screens](#4-frontend-screens) | Which screens exist, and which are still to come? |
-| 5 | [Domain model](#5-domain-model) | What is stored and what is derived? |
+| 5 | [Domain model: the school year](#5-domain-model-the-school-year) | What is stored about the year, and how do slots come from it? |
 | 6 | [Scheduling pipeline](#6-scheduling-pipeline) | How does a calendar become an accepted plan? |
 | 7 | [AI flow](#7-ai-flow) | What happens when Gemma clicks an AI action? |
 | 8 | [Data and privacy](#8-data-and-privacy) | What stays on the Mac, and what is denied? |
@@ -20,6 +20,8 @@ Fourteen diagrams, drawn as code. Read them top to bottom for the whole picture,
 | 12 | [Frontend shared pieces](#12-frontend-shared-pieces) | Which pieces does every screen reuse? |
 | 13 | [The head and its readers](#13-the-head-and-its-readers) | What reads the accepted plan, and what does the check-in write? |
 | 14 | [Changes: preview and record](#14-changes-preview-and-record) | How is a change seen first, and how is it recorded? |
+| 15 | [Domain model: the scheme of work](#15-domain-model-the-scheme-of-work) | What is stored about her scheme, and how do lessons come from it? |
+| 16 | [Domain model: to a saved plan](#16-domain-model-to-a-saved-plan) | Which decisions shape placements, and what is saved? |
 
 ## 1. System context
 
@@ -45,11 +47,11 @@ Look for the split: seven screens are built with M3 (Today, the fortnight board,
 
 ![Frontend screens: seven built screens (Today with the plan's lessons, the weekly check-in, where a drafted assessment is sat or not sat and an extra lesson is named as one, A lesson was lost (a cancellation or her absence, her cover choices and the preview with record and apply, decide later or cancel), and lesson notes; the board with lesson cards, spare lessons, extra lessons and drafted assessments with their reason, Needs a decision on stranded lessons, a lesson's menu that opens A lesson was lost for it, the banner that reopens the cover choices, declared band, class filter, undo and the export menu; scheme of work with live totals, import preview, the assessment rule card with its drafts, and the Needs more time card with the spread line under the totals; slot audit; Setup in five sections with an overview of what needs her, the re-import panel, timetable picture, events (Claude's suggestions to review, confirming previewed with a plan), exams and positions; Curriculum and pack review with lock; Parity with the slack before each checkpoint in words and an icon, each group's next lesson on the fresh plan, the gap only beyond the jitter, the jitter line, teacher-led lessons missed per unit, and See options with a Preview for each catch-up option, applied or cancelled), the shared pieces and API they use, and four later screens](04-frontend-components.svg)
 
-## 5. Domain model
+## 5. Domain model: the school year
 
-Look for the colour split: green is stored, blue is worked out by the engine each time and never stored. Her M1b corrections and confirmations are green rows that survive a new import. An official exam becomes the plan's last checkpoint, named by its code. A course record carries the exam board and the revision weeks its plan keeps. A proposal (candidate, diff and before-and-after metrics) is never stored; accepting it adds an immutable revision to the plan's chain, only if the head and the candidate are still the ones she saw, and undo moves the head back to the parent. Her assessment rule (M2b) is a stored row; the drafts it makes (DraftPlacement) are blue, worked out on each plan run, and a group with no lesson for one gets a conflict instead. Her edit of a spare lesson (FlexEdit) is keyed by its slot (M2c), so the spare keeps its slot when the scheme grows; a lesson's extra lessons (`x:item#n`) follow its own. For IB (M4), an item's prerequisites name only core topics and never form a loop; when IB S finishes each core topic (CoreFinish) and where each HL topic stands (HlStatus: done, teachable, unlocks or blocked, with an "available from" date) are blue, worked out from the core group's placements.
+The domain model is drawn in three parts: this one, [15](#15-domain-model-the-scheme-of-work) (the scheme of work) and [16](#16-domain-model-to-a-saved-plan) (from slots and lessons to a saved plan). In all three, green is stored and blue is worked out by the engine each time and never stored. Look for the green rows her M1b corrections and confirmations leave: they survive a new import. A course record carries the exam board and the revision weeks its plan keeps, and an official exam names the groups that sit it.
 
-![Domain model: calendar and timetable, courses (exam board, revision weeks), curriculum pack (a JSON file; units, chapters, spec points, hash lock in SQLite), her decisions (disruptions, label corrections, event confirmations, official exams, to-do notes), scheme items with group overrides and assessment details (linked to a report), prerequisites on core topics only with no loops and an HL available-from date (M4), her assessment rule, her extra-time settings and list, positions and the lesson log, pins and merges, her spare-lesson edits keyed by slot, her cover choices, homework and pace holds (M3), derived slots, lessons and their extra lessons, placements, assessments drafted from her rule, assessment anchors, checkpoints (assessment, block end, revision, official exam), overflow, absorbed buffers and conflicts, spare lessons and the revision block's lessons (purpose revision), placements taught under cover (viaCover) and stranded lessons derived, never stored (M3), when IB S finishes each core topic and each HL topic's status derived from the core group's placements (M4), proposals with metrics, plan chain and revisions, provenance with review state, stored AI runs and items](05-domain-model.svg)
+![Domain model, the school year: calendar days (week label, pupil day), timetable versions, groups (track, parallel set), courses (exam board, revision weeks), report windows; her label corrections and import decisions, disruptions, event confirmations, official exams and to-do notes, all stored; slots (open, cancelled or cover) derived from the calendar, the timetable, disruptions and confirmed events](05-domain-model.svg)
 
 ## 6. Scheduling pipeline
 
@@ -105,6 +107,18 @@ Look for the two ways into the stored facts. A change she enters (an absence or 
 
 ![Changes, preview and record: a change she enters (a catch-up option is a plan decision; a calendar re-import brings the new rows of the calendar file, read again through the gateway, diffed by hash, with its new wordings (the same file again: nothing changed; her hand-fixed report dates kept unless the school rewrote them), and never carries her own corrections, confirmations or cancellations) is laid over the stored facts and decisions (read only); loadPlanInputs reads the inputs before and after; previewChange gives one proposal per plan touched (cover choices that settle lessons waiting for a decision count as touching it), the lessons and drafts hit, teacher-led lessons lost and the log entries for past lessons (marked as the planner's own: cover or skipped, re-set by a later cover choice, deleted when the disruption is removed; her own answers left alone); her choice (record and apply, record and decide later, or cancel with nothing stored); one transaction stores the change and its log entries and re-makes each accepted plan, comparing its key, else 409 with nothing kept (a re-import whose file changed since the preview is refused with 409 too); the head moves only for accepted proposals; direct saves of the timetable, terms, a cancellation or a calendar import record now and decide later; stranded lessons are derived from the head and the stored facts](14-changes-preview-and-record.svg)
 
+## 15. Domain model: the scheme of work
+
+Look for the locked pack on the left: her scheme items follow its chapters, and a pack with unmapped in-scope points cannot be locked. For IB (M4), an item's prerequisites name only core topics and never form a loop, and an HL item may carry an "available from" date. Her assessment rule (M2b) and her extra-time settings and locked list (M2c) are stored per course; a lesson's extra lessons (`x:item#n`) follow its own. Every stored item carries its provenance, and AI items wait for her review.
+
+![Domain model, the scheme of work: course, curriculum pack (a JSON file, its hash lock in SQLite) with chapters, spec points and the packRefs that link items to chapters; scheme items (prerequisites on core topics only with no loops, an HL available-from date), group overrides, assessment details linked to a report, her assessment rule, her extra-time settings and list, stored AI runs and items, all stored; lessons derived per group, with extra lessons from the locked list; provenance on every stored item](15-domain-scheme.svg)
+
+## 16. Domain model: to a saved plan
+
+Look for the blue box in the middle: placements are worked out on each plan run from slots, lessons and her decisions (pins, merges, spare-lesson edits keyed by slot, cover choices, homework and pace holds, positions and the lesson log), and never stored on their own. Her assessment rule drafts assessments (DraftPlacement), and a group with no lesson for one gets a conflict instead. An official exam becomes the plan's last checkpoint, named by its code. When IB S finishes each core topic (CoreFinish, with each group's own lesson counts) and where each HL topic stands (HlStatus: done, teachable, unlocks or blocked) are worked out from the core group's placements (M4). A proposal (candidate, diff and before-and-after metrics) is never stored; accepting it adds an immutable revision to the plan's chain, only if the head and the candidate are still the ones she saw, and undo moves the head back to the parent.
+
+![Domain model, to a saved plan: slots and lessons; her pins, merges, spare-lesson edits, cover choices, homework and pace holds (M3), positions and the lesson log, scheme items and assessment details, her assessment rule, official exams and revision weeks, all stored; derived placements (history states, spare and revision lessons, viaCover, stranded lessons never stored), assessment anchors, conflicts, checkpoints, overflow and absorbed buffers, drafts from her rule, and core finish and HL status (M4); proposals with metrics, never stored; plan chain and revisions saved on accept](16-domain-plan.svg)
+
 ## How to update
 
 If you are Claude, follow the `architecture-visual-docs` skill (`.claude/skills/architecture-visual-docs/SKILL.md`): it says which diagrams a given change touches and what to report. In short:
@@ -116,7 +130,7 @@ If you are Claude, follow the `architecture-visual-docs` skill (`.claude/skills/
 
 `sh docs/design/render.sh --check` re-renders and fails if any committed SVG differs from its source. CI uses it to catch stale diagrams. Rendering is deterministic, so an unchanged source always gives an identical SVG.
 
-Layout: ELK is the default. Diagrams 01, 03, 05, 06, 13 and 14 set `layout-engine: tala` at the top of the file because it gave a more compact result. Diagram 08 sets `layout-engine: elk` because its tala layout changed on every render. Keep each diagram to about twelve nodes; split it if it needs more.
+Layout: ELK is the default. Diagrams 01, 03, 05, 06, 13, 14, 15 and 16 set `layout-engine: tala` at the top of the file because it gave a more compact result. Diagram 08 sets `layout-engine: elk` because its tala layout changed on every render. Keep each diagram to about twelve nodes; split it if it needs more.
 
 ## Screenshots
 

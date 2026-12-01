@@ -1,0 +1,58 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+}
+
+title: |md
+  # Domain model, 2 of 3: the scheme of work
+  Her scheme items, overrides and lists are stored rows that follow a locked pack. Lessons are worked out from them for each group.
+| {near: top-center}
+
+coursenode: "Course\nexam board, revision weeks\n(diagram 5)" {class: win}
+
+pack: "Course pack (locked)" {
+  class: group
+
+  course: "CurriculumPack\nboard, subject, version, units; a JSON\nfile, its SHA-256 hash kept in SQLite" {class: win}
+  chapter: "PackChapter\nnumber, spec points it links,\nhl only, page" {class: win}
+  spec: "SpecPoint\ncode, core or hl-only, unit\n(in scope comes from the unit)" {class: win}
+  speclink: "packRefs\nitem to chapter ids" {class: win}
+}
+
+scheme: "Her scheme and lists (stored rows)" {
+  class: group
+
+  item: "SowItem\norder, kind, track, lessons, provenance;\nprereqs name core topics, no loops;\navailable from (HL, M4)" {class: win}
+  override: "GroupOverride\nlessons for one group" {class: win}
+  assessment: "AssessmentSpec\ndate, type, marks, length,\nwhole slot or in lesson;\nforReport links it to a report" {class: win}
+  rule: "AssessmentRule (M2b)\nwindow, usual marks, her choice\nper report key; skipped drafts;\nstored per course, seeded for IAL" {class: win}
+  extra: "ExtraTimeSettings and list (M2c)\non/off and buffer; the locked list\nof items with priority, cap, reasons;\nsettings seeded for IAL" {class: win}
+  airun: "AiRun and AiItem\nrun outcome; each item waits\nfor her review, with its course" {class: win}
+}
+
+lesson: "Lesson\nitem#n per group; extra lessons\nx:item#n follow it (M2c); no assessments" {class: concept}
+provenance: "Provenance\norigin: engine, AI, teacher, import;\nAI run, sources, review state" {class: ai}
+
+coursenode -> pack.course: "follows" {class: flow}
+pack.course -> scheme.item: "ordered items" {class: flow}
+scheme.item -> pack.speclink: {class: flow}
+pack.speclink -> pack.chapter: {class: flow}
+pack.chapter -> pack.spec: "unmapped in-scope points and\nunchecked units block the lock" {class: flow}
+scheme.assessment -> scheme.item: "assesses" {class: flow}
+scheme.assessment -> scheme.rule: "one of hers counts for a report,\nso nothing is drafted" {class: flow}
+scheme.item -> lesson: "one per lesson" {class: flow}
+scheme.override -> lesson: "changes the count\nfor one group" {class: flow}
+scheme.extra -> lesson: "only a locked list: spare lessons\nbecome extra lessons x:item#n (M2c)" {class: flow}
+provenance -> scheme: "on every stored item" {class: aiflow}
+provenance -> scheme.airun: "review state" {class: aiflow}
+
+vars: {
+  d2-legend: {
+    l1: "Derived by the engine;\nkept only in revision snapshots" {class: concept}
+    l2: "Stored on the Mac" {class: win}
+    l4: "Records AI involvement" {class: ai}
+  }
+}
