@@ -779,7 +779,7 @@ function comparedSpread(summary: SpreadSummary | null): SpreadSummary | null {
  * assessments stay as history (a new plan keeps them), and past checkpoints
  * and the overflow at them are gone.
  * Conflicts that a new plan no longer reports go too: a pin or deadline on a
- * lesson that is now behind her is moot, a frozen assessment whose slot is
+ * lesson that is now behind her is moot, and so is a slot pin whose slot is, a frozen assessment whose slot is
  * past is no longer frozen, and a report with no lesson for a draft is moot
  * once its deadline (read from the head's drafts of that report) is before
  * today. Absorbed buffer lessons are kept as they are: they carry no date, and
@@ -826,6 +826,12 @@ function headAsOf(
         );
       case "pin-frozen":
       case "pin-slot-unavailable":
+      case "pin-lesson-unknown":
+        // a pin whose slot is behind her is moot, as is one on a lesson done
+        return (
+          (c.slotKey !== null && past(c.slotKey)) ||
+          done.has(`${c.groupId}\u0000${c.lessonId}`)
+        );
       case "not-after-missed":
       case "hl-prerequisite":
         return done.has(`${c.groupId}\u0000${c.lessonId}`);

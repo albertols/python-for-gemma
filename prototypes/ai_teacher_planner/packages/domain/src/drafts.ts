@@ -162,15 +162,43 @@ export function linkedItemIds(inputs: PlanInputs): Set<string> {
 const byOrder = (a: SowItem, b: SowItem) =>
   a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** Her undated assessment that is not linked to a report: matched to a report by where it is placed. */
+const isUndatedUnlinked = (i: SowItem): boolean =>
+  i.kind === "assessment" &&
+  i.assessment !== null &&
+  i.assessment.status === "planned" &&
+  i.assessment.date === null &&
+  !isLinked(i);
+
+/**
+ * Her undated, unlinked assessments placed from today on in `s`, by
+ * `${groupId}\u0000${itemId}` (Task 4.2b): report matching dates them.
+ */
+export function undatedPlacements(
+  inputs: PlanInputs,
+  s: PlanSnapshot,
+): Map<string, SlotKey> {
+  const out = new Map<string, SlotKey>();
+  const ids = new Set(inputs.items.filter(isUndatedUnlinked).map((i) => i.id));
+  for (const a of s.assessments)
+    if (ids.has(a.itemId) && slotDate(a.slotKey) >= inputs.today)
+      out.set(`${a.groupId}\u0000${a.itemId}`, a.slotKey);
+  return out;
+}
+
 /**
  * The drafts for one plan run, between the sequencer's two passes. `firstPass`
- * is the plan without drafts: it decides which of her assessments count for
- * each report, and which slots her own assessments and pins already hold.
+ * is the plan without drafts: it says which slots her pins already hold.
+ * `matching` (default `firstPass`) decides which of her assessments count for
+ * each report and which slots they hold: the plan without drafts but with the
+ * plan's extra lessons (Task 4.2b), so a draft never changes it and neither
+ * does an extra lesson passing into history.
  */
 export function draftAssessments(
   inputs: PlanInputs,
   firstPass: PlanSnapshot,
   carried: CarriedDrafts,
+  matching: PlanSnapshot = firstPass,
 ): DraftResult {
   const drafting = inputs.drafting;
   if (drafting === null || !drafting.rule.enabled) return NOTHING;
@@ -195,7 +223,7 @@ export function draftAssessments(
   const rows = reportRows(drafting, groups, firstExam);
   const counted = countsFor({
     items: inputs.items,
-    firstPass,
+    firstPass: matching,
     groupIds: G,
     periods,
   });
@@ -211,10 +239,11 @@ export function draftAssessments(
   const revisionStart =
     firstPass.checkpoints.find((c) => c.id === "cp:revision")?.perGroupDate ??
     {};
-  // Her own assessments and pins in the first pass; her linked items are about to be placed here instead.
+  // Her own assessments (where matching places them: with the plan's extra
+  // lessons) and pins in the first pass; her linked items are about to be placed here instead.
   const hersWhole = new Set<SlotKey>();
   const hersAny = new Set<SlotKey>();
-  for (const a of firstPass.assessments) {
+  for (const a of matching.assessments) {
     if (linkedIds.has(a.itemId)) continue;
     hersAny.add(a.slotKey);
     if (a.slotUse === "whole") hersWhole.add(a.slotKey);
@@ -531,8 +560,10 @@ export function draftCovers(args: {
   firstPass: PlanSnapshot;
   plan: PlanSnapshot;
   drafts: readonly DraftPlacement[];
+  matching?: PlanSnapshot;
 }): DraftPlacement[] {
-  const { inputs, firstPass, plan, drafts } = args;
+  const { inputs, plan, drafts } = args;
+  const firstPass = args.matching ?? args.firstPass;
   const live = drafts.filter((d) => d.state === "planned");
   if (live.length === 0) return [...drafts];
   const trackOf = new Map(inputs.groups.map((g) => [g.id, g.track]));

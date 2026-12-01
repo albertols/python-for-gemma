@@ -1469,4 +1469,291 @@ describe("a plan stays up to date as days pass", () => {
         .filter((d) => !upToDate(later, again, d)),
     ).toEqual([]);
   });
+
+  // Task 4.2b: accepted extras and assessment dates stay settled as days pass.
+  const givenOf = (s: PlanSnapshot) =>
+    Object.fromEntries(
+      (spreadOf(s)?.given ?? []).map((g) => [g.itemId, g.extras]),
+    );
+  const heldOf = (s: PlanSnapshot) =>
+    (spreadOf(s)?.heldBack ?? []).map((h) => [
+      h.itemId,
+      h.count,
+      h.guard.label,
+    ]);
+  /** spreadWorld with every teaching item's lessons from `counts` (in turn). */
+  const withCounts = (w: PlanInputs, counts: number[]): PlanInputs => {
+    let n = 0;
+    return {
+      ...w,
+      items: w.items.map((i) =>
+        i.kind === "assessment"
+          ? i
+          : { ...i, lessons: counts[n++ % counts.length] ?? i.lessons },
+      ),
+    };
+  };
+  const linkedTo = (w: PlanInputs, id: string, report: string): SowItem => ({
+    ...(w.items.find((i) => i.id === "c27") as SowItem),
+    id,
+    kind: "assessment",
+    lessons: 0,
+    title: id,
+    order: 99,
+    assessment: {
+      date: null,
+      type: "Test",
+      marks: 20,
+      durationMinutes: 30,
+      slotUse: "whole",
+      status: "planned",
+      covers: ["c27"],
+      forReport: report as NonNullable<
+        NonNullable<SowItem["assessment"]>["forReport"]
+      >,
+    },
+  });
+  /** The item with its link to a report taken off. */
+  const unlinked = (i: SowItem): SowItem => {
+    const { forReport: _gone, ...rest } = i.assessment as NonNullable<
+      SowItem["assessment"]
+    >;
+    return { ...i, assessment: rest };
+  };
+  const report4Of = (w: PlanInputs) =>
+    Object.keys(w.drafting?.rule.choices ?? {}).find((k) =>
+      k.endsWith("Report 4: Long"),
+    ) as string;
+
+  test("4.2b: with a buffer of 2, the head's extras stay as its buffer spares pass (c31's April extra on 21 Dec)", () => {
+    // the measured case: no Assessment 30, these counts, two lessons cancelled, no revision weeks
+    const base = withCounts(spreadWorld({ a30: null }), [3, 4, 6, 5, 5, 6]);
+    const w = {
+      ...cancel(cancel(base, "13 3|2027-03-02|5"), "13 5|2026-12-10|6"),
+      revisionWeeks: 0,
+    };
+    const head = sequence(w);
+    const all = {
+      c27: 1,
+      c28: 2,
+      c29: 2,
+      c30: 1,
+      c31: 1,
+      c32: 1,
+      c33: 1,
+      c34: 1,
+    };
+    expect(givenOf(head)).toEqual(all);
+    const c31 = (s: PlanSnapshot) =>
+      s.placements
+        .filter((p) => p.lessonId === "x:c31#1")
+        .map((p) => p.slotKey);
+    expect(c31(head)).toEqual([
+      "13 1|2027-04-14|2",
+      "13 3|2027-04-15|3",
+      "13 5|2027-04-15|6",
+    ]);
+    // 21 Dec: her buffer spares are behind her; the extras stay, and 13 3 is named below the buffer
+    const fresh = freshOnHead(on(w, "2026-12-21"), head);
+    expect(givenOf(fresh)).toEqual(all);
+    expect(c31(fresh)).toEqual(c31(head));
+    expect(spreadOf(fresh)?.belowBuffer).toEqual([
+      { groupId: "13 3", spares: 1 },
+    ]);
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  test("4.2b: a real loss still holds back the head's extras that make a group late, lowest priority first, and reads out of date", () => {
+    const w = spreadWorld();
+    const head = sequence(w);
+    expect(givenOf(head)).toEqual({
+      c28: 2,
+      c29: 2,
+      c30: 1,
+      c32: 1,
+      c33: 1,
+      c34: 1,
+    });
+    // on 1 Dec 13 3 loses its first two lessons of February, before Assessment 30 (8 Mar)
+    const keys = w.slots
+      .filter(
+        (s) =>
+          s.groupId === "13 3" &&
+          s.status === "open" &&
+          s.date >= "2027-02-01" &&
+          s.date < "2027-03-08",
+      )
+      .slice(0, 2)
+      .map((s) => s.key);
+    const lost = keys.reduce(cancel, on(w, "2026-12-01"));
+    const fresh = freshOnHead(lost, head);
+    // only the extras that make Assessment 30 late, and the lowest priority
+    // of those first; c32 to c34 come after it and stay
+    expect(heldOf(fresh)).toEqual([
+      ["c29", 1, "Assessment 30"],
+      ["c30", 1, "Assessment 30"],
+    ]);
+    expect(givenOf(fresh)).toEqual({ c28: 2, c29: 1, c32: 1, c33: 1, c34: 1 });
+    expect(isUpToDate({ head, fresh, slots: lost.slots, flexEdits: [] })).toBe(
+      false,
+    );
+  });
+
+  test("4.2b: when content no longer fits before revision, the head's extras are dropped, with no held-back note", () => {
+    const w = spreadWorld({ a30: null });
+    const head = sequence(w);
+    const keys = w.slots
+      .filter(
+        (s) =>
+          ["13 1", "13 3", "13 5"].includes(s.groupId) &&
+          s.status === "open" &&
+          s.date >= "2027-03-22" &&
+          s.date < "2027-05-14",
+      )
+      .filter((_, i) => i % 2 === 0)
+      .slice(0, 24)
+      .map((s) => s.key);
+    const lost = keys.reduce(cancel, on(w, "2026-12-01"));
+    const fresh = freshOnHead(lost, head);
+    expect(givenOf(fresh)).toEqual({ c28: 2, c29: 1 });
+    expect(heldOf(fresh)).toEqual([]);
+    expect(isUpToDate({ head, fresh, slots: lost.slots, flexEdits: [] })).toBe(
+      false,
+    );
+  });
+
+  test("4.2b: her undated quiz counts for the report where the plan's extras put it, so Report 4's drafts do not change on 12 Feb", () => {
+    // the measured case: spreadWorld (no buffer, no Assessment 30) from 11 Jan, a whole quiz after c29
+    const base = withCounts(
+      spreadWorld({ a30: null, buffer: 0 }),
+      [1, 1, 1, 1, 3, 1],
+    );
+    const c29 = base.items.find((i) => i.id === "c29") as SowItem;
+    const quiz: SowItem = {
+      ...c29,
+      id: "q1",
+      kind: "assessment",
+      lessons: 0,
+      title: "q1",
+      assessment: {
+        date: null,
+        type: "Quiz",
+        marks: 10,
+        durationMinutes: 15,
+        slotUse: "whole",
+        status: "planned",
+        covers: ["c29"],
+      },
+    };
+    const items = base.items.filter(
+      (i) => !(i.assessment?.date != null && i.assessment.status === "planned"),
+    );
+    items.splice(items.indexOf(c29) + 1, 0, quiz);
+    const w: PlanInputs = {
+      ...base,
+      today: "2027-01-11",
+      revisionWeeks: 0,
+      items: items.map((i, n) => ({ ...i, order: n + 1 })),
+    };
+    const quizAt = (s: PlanSnapshot) =>
+      s.assessments
+        .filter((a) => a.itemId === "q1")
+        .map((a) => a.slotKey)
+        .sort();
+    // without extras q1 would sit on 4 and 5 Feb, before Report 3 (23 Feb);
+    // the extras put it on 23 to 25 Feb, in Report 4's period: no Report 4 draft
+    expect(quizAt(sequence({ ...w, spread: null }))).toEqual([
+      "13 1|2027-02-05|6",
+      "13 3|2027-02-04|4",
+      "13 5|2027-02-04|6",
+    ]);
+    const head = sequence(w);
+    expect(quizAt(head)).toEqual([
+      "13 1|2027-02-24|2",
+      "13 3|2027-02-25|3",
+      "13 5|2027-02-23|1",
+    ]);
+    expect(draftsOf(head)).toEqual([]);
+    expect(draftsOf(freshOnHead(on(w, "2027-02-12"), head))).toEqual([]);
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+    // a real change still re-dates it: 8 more lessons of c29 push q1 past 12 Mar
+    const more = on(withCount(w, "c29", 8), "2027-02-12");
+    const moved = freshOnHead(more, head);
+    expect(
+      draftsOf(moved)
+        .filter((d) => d.reportKey === report4Of(w))
+        .map((d) => d.groupId),
+    ).toEqual(["13 1", "13 3", "13 5"]);
+    expect(
+      isUpToDate({ head, fresh: moved, slots: more.slots, flexEdits: [] }),
+    ).toBe(false);
+  });
+
+  test("4.2b: a pin whose slot is behind her raises no conflict", () => {
+    // the measured HL case: two pins on p3#1, one of them on 23 Nov, re-checked on 3 Dec
+    const base = ibWorld();
+    const w: PlanInputs = {
+      ...cancel(
+        {
+          ...base,
+          items: base.items.map((i) => ({
+            ...i,
+            lessons: 1,
+            prerequisites: [],
+            availableFrom: null,
+          })),
+        },
+        "IB S|2026-11-25|5",
+      ),
+      pins: [
+        {
+          id: "p0",
+          groupId: "IB H",
+          lessonId: "p3#1",
+          kind: "slot",
+          slotKey: "IB H|2026-12-07|2",
+        },
+        {
+          id: "p1",
+          groupId: "IB H",
+          lessonId: "p3#1",
+          kind: "slot",
+          slotKey: "IB H|2026-11-23|1",
+        },
+      ],
+    };
+    const head = sequence(w);
+    expect(head.conflicts).toEqual([
+      expect.objectContaining({ kind: "pin-slot-unavailable", pinId: "p1" }),
+    ]);
+    const fresh = freshOnHead(on(w, "2026-12-03"), head);
+    expect(fresh.conflicts).toEqual([]);
+    expect(laterDays(w).filter((d) => !upToDate(w, head, d))).toEqual([]);
+  });
+
+  test("4.2b: a kept held-back note whose assessment she deletes or unlinks goes (P7a, P7b)", () => {
+    const base = spreadWorld({ a30: null });
+    const w = {
+      ...base,
+      items: [...base.items, linkedTo(base, "aL", report4Of(base))],
+    };
+    const head = sequence(w);
+    const names = (s: PlanSnapshot) =>
+      (spreadOf(s)?.heldBack ?? []).filter((h) => h.guard.label === "aL");
+    expect(names(head).map((h) => h.itemId)).toContain("c27");
+    for (const items of [
+      // P7a: aL deleted on 1 Dec, when c27 has started
+      base.items,
+      // P7b: aL unlinked
+      [...base.items, unlinked(linkedTo(base, "aL", report4Of(base)))],
+    ]) {
+      const later = { ...on(w, "2026-12-01"), items };
+      const fresh = freshOnHead(later, head);
+      expect(names(fresh)).toEqual([]);
+      const again = accept(fresh);
+      expect(
+        names(freshOnHead({ ...later, today: "2027-03-15" }, again)),
+      ).toEqual([]);
+    }
+  });
 });

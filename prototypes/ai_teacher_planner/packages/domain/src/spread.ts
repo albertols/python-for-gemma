@@ -3,7 +3,7 @@
 // filters, compares and sorts only; the walk that spends the budget is in
 // sequence.ts, which calls `newlyLate` and `spreadSummary`.
 import { type IsoDate, weekdayOf } from "./dates.ts";
-import { draftingOn, linkedItemIds } from "./drafts.ts";
+import { draftingOn, isLinked, linkedItemIds } from "./drafts.ts";
 import {
   type ExtraGiven,
   type ExtraHeldBack,
@@ -240,6 +240,26 @@ const slotBefore = (a: SlotKey, b: SlotKey) =>
 const titleOf = (i: SowItem | undefined, id: string) =>
   i === undefined || i.title === "" ? id : i.title;
 
+/**
+ * Whether the item a held-back entry names is still there: an `assessment`
+ * guard needs an assessment of her scheme with that title, a `report` guard
+ * one still linked to a report. Other guards (block ends, the revision block,
+ * an exam, her buffer lesson) always stand.
+ */
+export function guardStands(
+  guard: LateGuard,
+  items: readonly SowItem[],
+): boolean {
+  if (guard.kind !== "assessment" && guard.kind !== "report") return true;
+  return items.some(
+    (i) =>
+      i.kind === "assessment" &&
+      i.assessment !== null &&
+      titleOf(i, i.id) === guard.label &&
+      (guard.kind === "assessment" || isLinked(i)),
+  );
+}
+
 interface Broken {
   /** The checkpoint index it belongs to, then the rule (checkpoint, buffer, report), then scheme order. */
   at: number;
@@ -443,12 +463,12 @@ export interface HeldTry {
  * at least one, in scheme order, `kept` when it is in `kept`, with its row's
  * reason, else the head's reason, else "extra time". `heldBack`: the walk's held
  * tries grouped by item and guard, and `keptHeld` (the head's held-back entries
- * of started items, which keep the head's decision as they keep its count), in
- * scheme order (then the order found), with the union of the groups.
- * `belowBuffer`: the groups with fewer spare lessons than her buffer in
- * `last` that would meet it without their kept extras still
- * to teach, so only groups the kept extras pushed below it (Contract correction
- * 4); empty when nothing is kept, since then the buffer holds by the budget.
+ * the plan keeps), in scheme order (then the order found), with the union of
+ * the groups. `belowBuffer`: the groups with fewer spare lessons than her
+ * buffer in `last` that would meet it without their extras in `pushing`
+ * (default `kept`; Task 4.2b: every extra kept from the head) still to teach,
+ * so only groups those extras pushed below it (Contract correction 4); empty
+ * when nothing is kept, since then the buffer holds by the budget.
  */
 export function spreadSummary(args: {
   inputs: PlanInputs;
@@ -459,8 +479,11 @@ export function spreadSummary(args: {
   kept: ReadonlyMap<string, number>;
   held: readonly HeldTry[];
   keptHeld?: readonly ExtraHeldBack[];
+  /** The kept extras that can push a group below her buffer (default `kept`). */
+  pushing?: ReadonlyMap<string, number>;
 }): SpreadSummary {
   const { inputs, last, kept } = args;
+  const pushing = args.pushing ?? kept;
   const buffer = inputs.spread?.buffer ?? 0;
   const items = new Map(inputs.items.map((i) => [i.id, i]));
   const rank = (id: string) => items.get(id);
@@ -529,13 +552,13 @@ export function spreadSummary(args: {
   // is named, one with fewer spares than the buffer that would meet it
   // without its kept extras still to teach (planned after the horizon).
   const belowBuffer: SpreadSummary["belowBuffer"] = [];
-  if (kept.size > 0) {
+  if (pushing.size > 0) {
     const spares = spareCounts(last, args.horizonEnd);
     const end = horizonOf(args.horizonEnd);
     const keptAhead = new Map<GroupId, number>();
     for (const p of last.placements) {
       const x = parseLessonId(p.lessonId);
-      if (x.kind !== "extra" || !kept.has(x.itemId)) continue;
+      if (x.kind !== "extra" || !pushing.has(x.itemId)) continue;
       if (p.state !== "planned" || p.slotKey === null) continue;
       if (slotDate(p.slotKey) <= end) continue;
       keptAhead.set(p.groupId, (keptAhead.get(p.groupId) ?? 0) + 1);

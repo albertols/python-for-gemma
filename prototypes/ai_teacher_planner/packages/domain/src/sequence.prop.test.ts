@@ -311,6 +311,12 @@ describe("sequence properties", () => {
         const skipped = unplanned(snap);
         for (const pin of w.pins) {
           if (skipped.has(pin.groupId)) continue;
+          // A slot pin whose slot is behind her is moot (Task 4.2b).
+          if (
+            pin.kind === "slot" &&
+            (pin.slotKey.split("|")[1] ?? "") < w.today
+          )
+            continue;
           const known = expandLessons(w.items, [], pin.groupId, "core").some(
             (l) => l.id === pin.lessonId,
           );

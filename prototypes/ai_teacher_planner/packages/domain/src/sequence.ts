@@ -9,8 +9,10 @@ import {
   type ReportAnchor,
   type ReportOutcome,
   sortDrafts,
+  undatedPlacements,
 } from "./drafts.ts";
 import type { ExternalExam } from "./exams.ts";
+import type { LateGuard } from "./extra-time.ts";
 import { carryHistory, freezeHorizonEnd, slotDate } from "./history.ts";
 import { planHlSet } from "./hl-sequence.ts";
 import {
@@ -43,6 +45,7 @@ import type { SowItem } from "./scheme.ts";
 import { bySlotOrder, type Slot, type SlotKey } from "./slots.ts";
 import {
   fillOrder,
+  guardStands,
   type HeldTry,
   keptExtras,
   newlyLate,
@@ -528,6 +531,8 @@ function prepareGroup(
     .sort(byId);
   for (const pin of slotPins) {
     if (pin.kind !== "slot") continue;
+    // A pin whose slot is behind her is moot (Task 4.2b): no conflict, nothing placed.
+    if (slotDate(pin.slotKey) < today) continue;
     if (!known.has(pin.lessonId)) {
       out.conflicts.push({
         kind: "pin-lesson-unknown",
@@ -1366,10 +1371,16 @@ const NO_EXTRAS: ReadonlyMap<string, number> = new Map();
  * the M2b passes. `p0` is the plan without extras of its own: taught and frozen
  * extras are carried in it like any history. A listed item that has started for
  * any group (declared, history, or frozen from the head) keeps the head's count
- * of extras and its held-back entries; the others are tried one extra lesson
- * at a time in `fillOrder`, each a sequencer pass, and each kept only if no
- * group becomes newly late compared with the plan with only the kept extras
- * (`ref`). A held-back extra spends no budget. The walk stops when the budget is spent.
+ * of extras. Task 4.2b: the head's extras of the other listed items are kept
+ * too (up to her row's cap, and while her buffer is the head's), unless they
+ * make a group late (held back or dropped, lowest priority first). New extras
+ * are then tried one at a time in `fillOrder`, after the head's occurrences,
+ * each a sequencer pass, and each kept only if no group becomes newly late
+ * compared with the plan with every kept extra (`ref`, the plan with only the
+ * started items' extras, when nothing is carried). A held-back extra spends no
+ * budget, the budget counts every kept extra, and the walk stops when it is
+ * spent. The head's held-back entries stay for an item that has started, or
+ * that the walk did not try, while the item that guards them is still hers.
  *
  * Off (no spread, or no locked rows): `p0` as it is, so future extras go and
  * taught and frozen ones stay; its summary names those (kept, with the count
@@ -1429,18 +1440,91 @@ function spreadExtras(
     };
   }
 
-  const { budget } = spreadBudget({ base: p0, inputs, horizonEnd, kept });
   const ref = kept.size === 0 ? p0 : sequencePass(inputs, anchors, kept);
+  const order = fillOrder(rows, inputs.items, started);
+  // The head's extras of items that have not started are kept (4.2b ruling),
+  // up to her row's cap: the first occurrences of each item in `order`. Not
+  // after she changes her buffer: that edit re-walks them, as before.
+  const headBuffer = inputs.previous
+    ? spreadOf(inputs.previous)?.buffer
+    : undefined;
+  const carrying =
+    inputs.previous !== null && headBuffer === (inputs.spread?.buffer ?? 0);
+  const inHead = carrying
+    ? keptExtras(inputs.previous, inScheme)
+    : new Map<string, number>();
+  const carried: string[] = [];
+  const seen = new Map<string, number>();
+  for (const itemId of order) {
+    const n = seen.get(itemId) ?? 0;
+    seen.set(itemId, n + 1);
+    if (n < (inHead.get(itemId) ?? 0)) carried.push(itemId);
+  }
+  const add = (m: Map<string, number>, itemId: string, by: number) => {
+    const n = (m.get(itemId) ?? 0) + by;
+    if (n > 0) m.set(itemId, n);
+    else m.delete(itemId);
+  };
   let given = new Map(kept);
-  let spent = 0;
+  for (const itemId of carried) add(given, itemId, 1);
   let last = ref;
   const held: HeldTry[] = [];
-  for (const itemId of fillOrder(rows, inputs.items, started)) {
+  // Kept unless they make a group late: newly late both against the head (so
+  // only a real change counts, not days passing) and against `ref` (so it is
+  // the extras' doing, not the change's own). All together first; if that is
+  // late, they are added back one at a time in priority order, so lateness
+  // falls on the lowest priority extras that cause it: each held back with the
+  // reason, or dropped when the guard is the final content checkpoint
+  // (content would no longer fit before it).
+  const lateBoth = (p: PlanSnapshot) =>
+    inputs.previous !== null &&
+    newlyLate({ trial: p, ref: inputs.previous, inputs }) !== null
+      ? newlyLate({ trial: p, ref, inputs })
+      : null;
+  if (carried.length > 0) {
+    const all = sequencePass(inputs, anchors, given);
+    if (lateBoth(all) === null) last = all;
+    else {
+      given = new Map(kept);
+      for (const itemId of carried) {
+        const trial = new Map(given);
+        add(trial, itemId, 1);
+        const p = sequencePass(inputs, anchors, trial);
+        const late = lateBoth(p);
+        if (late !== null) {
+          if (!isFinalContent(late, p)) held.push({ itemId, guard: late });
+          continue;
+        }
+        given = trial;
+        last = p;
+      }
+    }
+  }
+  const keptAll = new Map(given);
+  // New extras are judged against the plan with every kept extra, which does
+  // not change as days pass (with no head it is `ref`).
+  const refKept = last;
+  // New extras come only from the budget left after every kept extra.
+  const { budget } = spreadBudget({
+    base: p0,
+    inputs,
+    horizonEnd,
+    kept: keptAll,
+  });
+  let spent = 0;
+  const tried = new Map<string, number>();
+  const walked = new Set<string>();
+  for (const itemId of order) {
+    const n = tried.get(itemId) ?? 0;
+    tried.set(itemId, n + 1);
+    // the head's occurrences were kept, held back or dropped above
+    if (n < (inHead.get(itemId) ?? 0)) continue;
     if (spent >= budget) break;
+    walked.add(itemId);
     const trial = new Map(given);
-    trial.set(itemId, (trial.get(itemId) ?? 0) + 1);
+    add(trial, itemId, 1);
     const p = sequencePass(inputs, anchors, trial);
-    const late = newlyLate({ trial: p, ref, inputs });
+    const late = newlyLate({ trial: p, ref: refKept, inputs });
     if (late) {
       held.push({ itemId, guard: late });
       continue;
@@ -1449,10 +1533,23 @@ function spreadExtras(
     spent += 1;
     last = p;
   }
-  // a started item keeps the head's held-back entries, as it keeps its count
+  // The head's held-back entries stay, while the assessment or report item
+  // that guards them is still hers: a started item's, as it keeps its count,
+  // and a listed item's that this walk did not try (its budget ran out first)
+  // nor held back again.
+  const heldNow = new Set(held.map((h) => h.itemId));
+  const listed = new Set(order);
   const keptHeld = (
     inputs.previous ? (spreadOf(inputs.previous)?.heldBack ?? []) : []
-  ).filter((h) => started.has(h.itemId) && inScheme.has(h.itemId));
+  ).filter(
+    (h) =>
+      inScheme.has(h.itemId) &&
+      guardStands(h.guard, inputs.items) &&
+      (started.has(h.itemId) ||
+        (listed.has(h.itemId) &&
+          !walked.has(h.itemId) &&
+          !heldNow.has(h.itemId))),
+  );
   return {
     ...last,
     spread: spreadSummary({
@@ -1462,10 +1559,23 @@ function spreadExtras(
       budget,
       extras: given,
       kept,
+      pushing: keptAll,
       held,
       keptHeld,
     }),
   };
+}
+
+/** Whether `late` is the final content checkpoint itself (content no longer fits before it). */
+function isFinalContent(late: LateGuard, p: PlanSnapshot): boolean {
+  const checkpoints = [...p.checkpoints].sort(byCheckpointOrder);
+  const cp = checkpoints[finalContentIndex(checkpoints)];
+  return (
+    cp !== undefined &&
+    late.kind === cp.kind &&
+    late.label === cp.label &&
+    late.date === cp.date
+  );
 }
 
 /**
@@ -1538,16 +1648,45 @@ export function explainDrafts(given: PlanInputs): {
     };
   }
   const firstPass = sequencePass(inputs, [], NO_EXTRAS);
-  const result = draftAssessments(inputs, firstPass, carried);
-  const plan = spreadExtras(
-    inputs,
-    result.anchors,
-    sequencePass(inputs, result.anchors, NO_EXTRAS),
-  );
+  // Report matching reads a pass without drafts but with the plan's extra
+  // lessons (Task 4.2b): the head's, or none with no head. When the plan
+  // gives other extras and that moves her undated assessments, the run is
+  // made once more with a matching pass of those extras.
+  const run = (matching: PlanSnapshot) => {
+    const result = draftAssessments(inputs, firstPass, carried, matching);
+    const plan = spreadExtras(
+      inputs,
+      result.anchors,
+      sequencePass(inputs, result.anchors, NO_EXTRAS),
+    );
+    return { result, plan };
+  };
+  const extrasOf = (s: PlanSnapshot | null) =>
+    new Map(
+      (s ? (spreadOf(s)?.given ?? []) : []).map((g) => [g.itemId, g.extras]),
+    );
+  const headExtras = extrasOf(inputs.previous);
+  let matching =
+    headExtras.size === 0 ? firstPass : sequencePass(inputs, [], headExtras);
+  let { result, plan } = run(matching);
+  const planExtras = extrasOf(plan);
+  if (!sameCounts(planExtras, headExtras)) {
+    const next = sequencePass(inputs, [], planExtras);
+    if (
+      !sameCounts(
+        undatedPlacements(inputs, next),
+        undatedPlacements(inputs, matching),
+      )
+    ) {
+      matching = next;
+      ({ result, plan } = run(matching));
+    }
+  }
   const drafts = draftCovers({
     inputs,
     firstPass,
     plan,
+    matching,
     drafts: [
       ...carried.history,
       ...result.anchors.flatMap((a) => (a.draft ? [a.draft] : [])),
@@ -1563,6 +1702,16 @@ export function explainDrafts(given: PlanInputs): {
     },
     reports: result.reports,
   };
+}
+
+/** Whether two maps hold the same keys with the same values. */
+function sameCounts<V>(
+  a: ReadonlyMap<string, V>,
+  b: ReadonlyMap<string, V>,
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
 }
 
 export function sequence(inputs: PlanInputs): PlanSnapshot {

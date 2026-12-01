@@ -146,6 +146,34 @@ const newExtras = (s: PlanSnapshot): Record<string, number> =>
       .map((g) => [g.itemId, g.extras]),
   );
 
+/**
+ * The extras the plan kept from the head (Task 4.2b): a started item's count,
+ * and, while her buffer is the head's, each other item's head count as far as
+ * the plan still gives it (the walk only adds after those).
+ */
+function keptOf(w: PlanInputs, s: PlanSnapshot): Map<string, number> {
+  const started = startedItems(withoutOf(w), w.previous, horizonOf(w));
+  const kept = keptExtras(w.previous, started);
+  const head = w.previous;
+  if (head === null || spreadOf(head)?.buffer !== (w.spread?.buffer ?? 0))
+    return kept;
+  const given = givenMap(s);
+  for (const [id, n] of keptExtras(head, new Set(w.items.map((i) => i.id)))) {
+    if (started.has(id)) continue;
+    const k = Math.min(n, given.get(id) ?? 0);
+    if (k > 0) kept.set(id, k);
+  }
+  return kept;
+}
+/** The extras beyond the kept ones: what the walk gave from the budget. */
+const beyondKept = (w: PlanInputs, s: PlanSnapshot): number => {
+  const kept = keptOf(w, s);
+  let n = 0;
+  for (const [id, extras] of givenMap(s))
+    n += Math.max(0, extras - (kept.get(id) ?? 0));
+  return n;
+};
+
 /** Groups of the course that teach at least one listed item. */
 function teachingListed(w: PlanInputs): string[] {
   const listed = new Set((w.spread?.rows ?? []).map((r) => r.itemId));
@@ -190,6 +218,9 @@ describe("the spread's properties", () => {
     fc.assert(
       fc.property(scenario, (sc) => {
         for (const { w, s } of both(sc)) {
+          // Task 4.2b: kept extras may sit below the buffer (belowBuffer says
+          // so); the buffer holds whenever the walk gives new ones
+          if (w.previous !== null && beyondKept(w, s) === 0) continue;
           const end = horizonOf(w);
           const final = spareCounts(s, end);
           const ref = spareCounts(refOf(w), end);
@@ -251,20 +282,15 @@ describe("the spread's properties", () => {
           if (summary === null) continue;
           const without = withoutOf(w);
           const end = horizonOf(w);
-          const kept = keptExtras(
-            w.previous,
-            startedItems(without, w.previous, end),
-          );
           const { budget } = spreadBudget({
             base: without,
             inputs: w,
             horizonEnd: end,
-            kept,
+            kept: keptOf(w, s),
           });
           if ((w.spread?.rows.length ?? 0) > 0)
             expect(summary.budget).toBe(budget);
-          const spent = Object.values(newExtras(s)).reduce((a, b) => a + b, 0);
-          expect(spent).toBeLessThanOrEqual(summary.budget);
+          expect(beyondKept(w, s)).toBeLessThanOrEqual(summary.budget);
         }
       }),
       run,

@@ -168,12 +168,8 @@ describe("revision properties", () => {
    * after one item, some slots cancelled before the plan is made, other
    * revision weeks, an official exam (paceWorld; ruleWorld has its own), the
    * plan accepted on one of a few days, some later days, and maybe one lesson
-   * of one group set as homework. In ruleWorld the quiz may be linked to
-   * Report 4 (`link`). spreadWorld runs with buffer 0 and its quiz always
-   * linked: two known M2b/M2c interplays are open there (task-4.2a report,
-   * fix round 2). With a buffer, the spread's budget falls as the head's buffer
-   * spares pass and later extras are cut. An unlinked quiz is dated by the
-   * drafting first pass, which moves as extras become history. `change` re-accepts the plan on
+   * of one group set as homework. In ruleWorld and spreadWorld the quiz may be
+   * linked to Report 4 (`link`); spreadWorld runs with a buffer of 0 to 3. `change` re-accepts the plan on
    * one of the later days (`at`), after a real change or none: a slot of ours
    * cancelled ahead, or one more lesson of an item.
    */
@@ -185,6 +181,7 @@ describe("revision properties", () => {
       "spread" as const,
     ),
     homework: fc.option(fc.record({ group: fc.nat(5), item: fc.nat(10) })),
+    buffer: fc.nat(3),
     more: fc.nat(20),
     counts: fc.array(fc.integer({ min: 1, max: 6 }), {
       minLength: 6,
@@ -229,7 +226,7 @@ describe("revision properties", () => {
         : c.base === "rule"
           ? ruleWorld()
           : c.base === "spread"
-            ? spreadWorld({ a30: null, buffer: 0 })
+            ? spreadWorld({ a30: null, buffer: c.buffer })
             : paceWorld();
     const drafting = c.base === "rule" || c.base === "spread";
     const teaching = w.items
@@ -265,10 +262,7 @@ describe("revision properties", () => {
           slotUse: c.quiz.slotUse,
           status: "planned",
           covers: [after.id],
-          // in spreadWorld her quiz is always linked (see the note above)
-          ...((c.quiz.link && drafting) || c.base === "spread"
-            ? { forReport: REPORT_4 }
-            : {}),
+          ...(c.quiz.link && drafting ? { forReport: REPORT_4 } : {}),
         },
       });
     const ours = new Set(w.groups.map((g) => g.id));
@@ -360,32 +354,39 @@ describe("revision properties", () => {
     });
   };
 
-  test("nothing changed: the accepted plan is up to date on every later day, also after re-accepting it for a change", () =>
-    fc.assert(
-      fc.property(timeCases, (c) => {
-        const { world, later } = timeWorld(c);
-        const first = sequence(world);
-        for (const today of later)
-          expect({ today, upToDate: upToDateOn(world, first, today) }).toEqual({
-            today,
-            upToDate: true,
-          });
-        if (!c.change) return;
-        // she accepts a new plan on a later day, as acceptProposal stores it
-        const days = [...new Set(world.slots.map((s) => s.date))]
-          .filter((d) => d > world.today)
-          .sort();
-        const at = days[c.change.at % days.length];
-        if (at === undefined) return;
-        const next = changed(world, c.change, at);
-        const head = copy(freshOnHead(next, first));
-        for (const today of later.filter((d) => d > at))
-          expect({
-            at,
-            today,
-            upToDate: upToDateOn(next, head, today),
-          }).toEqual({ at, today, upToDate: true });
-      }),
-      run,
-    ));
+  test(
+    "nothing changed: the accepted plan is up to date on every later day, also after re-accepting it for a change",
+    () =>
+      fc.assert(
+        fc.property(timeCases, (c) => {
+          const { world, later } = timeWorld(c);
+          const first = sequence(world);
+          for (const today of later)
+            expect({
+              today,
+              upToDate: upToDateOn(world, first, today),
+            }).toEqual({
+              today,
+              upToDate: true,
+            });
+          if (!c.change) return;
+          // she accepts a new plan on a later day, as acceptProposal stores it
+          const days = [...new Set(world.slots.map((s) => s.date))]
+            .filter((d) => d > world.today)
+            .sort();
+          const at = days[c.change.at % days.length];
+          if (at === undefined) return;
+          const next = changed(world, c.change, at);
+          const head = copy(freshOnHead(next, first));
+          for (const today of later.filter((d) => d > at))
+            expect({
+              at,
+              today,
+              upToDate: upToDateOn(next, head, today),
+            }).toEqual({ at, today, upToDate: true });
+        }),
+        run,
+      ),
+    60_000,
+  );
 });
