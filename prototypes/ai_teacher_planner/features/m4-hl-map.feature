@@ -22,10 +22,12 @@ Feature: HL prerequisite map
     And every suggestion is reviewed
     And a new HL topic is added to the scheme
     Then the new topic says "Not reviewed yet" and the map cannot be locked
-    When I press "Needs nothing first" for the new topic
-    Then the map can be locked
     And the page has no serious accessibility violations
     And the page has no serious accessibility violations in the light theme
+    When I reach "Needs nothing first" for the new topic with the keyboard and press Enter
+    Then the map can be locked
+    And focus is on the new topic and the screen says it was saved
+    And the page has no serious accessibility violations
 
   Scenario: Locking
     Given the IB scheme has no prerequisite map yet and I open the map from Setup

@@ -133,6 +133,31 @@ When(
   },
 );
 
+When(
+  'I reach "Needs nothing first" for the new topic with the keyboard and press Enter',
+  async ({ page }) => {
+    const row = topic(page, NEW_TOPIC);
+    const pick = row.getByRole("button", { name: /^Pick prerequisites/ });
+    const nothing = row.getByRole("button", { name: /^Needs nothing first/ });
+    await pick.focus();
+    await page.keyboard.press("Tab");
+    await expect(nothing).toBeFocused();
+    await page.keyboard.press("Enter");
+  },
+);
+
+Then(
+  "focus is on the new topic and the screen says it was saved",
+  async ({ page }) => {
+    await expect(
+      topic(page, NEW_TOPIC).getByRole("heading", { name: NEW_TOPIC }),
+    ).toBeFocused();
+    await expect(page.getByRole("status")).toContainText(
+      `Saved: ${NEW_TOPIC} needs nothing first.`,
+    );
+  },
+);
+
 Then("the map can be locked", async ({ page }) => {
   await expect(lockButton(page)).toBeEnabled();
 });

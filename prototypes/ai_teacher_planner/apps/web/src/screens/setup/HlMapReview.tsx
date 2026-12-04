@@ -239,6 +239,7 @@ function TopicCard({
   coreItems,
   locked,
   timeZone,
+  onSaved,
 }: {
   courseId: string;
   topic: Topic;
@@ -246,9 +247,20 @@ function TopicCard({
   coreItems: readonly CoreItem[];
   locked: boolean;
   timeZone: string;
+  /** Tells the screen's status line what was saved. */
+  onSaved: (message: string) => void;
 }) {
   const save = useSaveHlPrerequisites(courseId);
   const [changing, setChanging] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** The button she pressed is gone once the topic is reviewed: focus goes to the topic's heading. */
+  const saved = (prerequisites: string[]) => {
+    setChanging(false);
+    onSaved(
+      `Saved: ${topic.title} ${needsText(prerequisites, titles).charAt(0).toLowerCase()}${needsText(prerequisites, titles).slice(1)}`,
+    );
+    heading.current?.focus();
+  };
   const s = topic.suggestion;
   const waiting = s?.review === "suggested";
   const notReviewed = !topic.reviewed && !waiting;
@@ -257,7 +269,13 @@ function TopicCard({
       aria-label={topic.title}
       className="rounded-lg border border-border bg-card p-4"
     >
-      <h2 className="text-lg font-semibold">{topicHeading(topic)}</h2>
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="text-lg font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        {topicHeading(topic)}
+      </h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <p>{needsText(topic.prerequisites, titles)}</p>
         <SetBy provenance={topic.prerequisitesProvenance} timeZone={timeZone} />
@@ -296,7 +314,7 @@ function TopicCard({
           onSave={(prerequisites) =>
             save.mutate(
               { itemId: topic.id, prerequisites },
-              { onSuccess: () => setChanging(false) },
+              { onSuccess: () => saved(prerequisites) },
             )
           }
         />
@@ -318,7 +336,10 @@ function TopicCard({
               variant="primary"
               disabled={save.isPending}
               onClick={() =>
-                save.mutate({ itemId: topic.id, prerequisites: [] })
+                save.mutate(
+                  { itemId: topic.id, prerequisites: [] },
+                  { onSuccess: () => saved([]) },
+                )
               }
             >
               Needs nothing first
@@ -400,6 +421,7 @@ function MapBody({
   const unlock = useUnlockHlMap(courseId);
   const [runId, setRunId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
   const job = useJob(runId);
   const asking = propose.isPending || (runId !== null && !job.ended);
   // the suggestions are stored by the job: look again once it has ended
@@ -421,6 +443,7 @@ function MapBody({
   if (asking)
     status = <p>Asking Claude for a map{job.note ? `: ${job.note}` : "..."}</p>;
   else if (failure) status = <p className="text-danger">{failure}</p>;
+  else if (savedNote) status = <p>{savedNote}</p>;
   else if (job.run?.note)
     status = <p className="text-muted-foreground">{job.run.note}</p>;
 
@@ -510,6 +533,7 @@ function MapBody({
             coreItems={map.coreItems}
             locked={locked}
             timeZone={timeZone}
+            onSaved={setSavedNote}
           />
         ))}
       </ul>
