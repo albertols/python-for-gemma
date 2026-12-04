@@ -14,6 +14,93 @@
 
 The index's [Global Constraints](2026-11-24-ai-teacher-planner-v1.md#global-constraints), [Conventions](2026-11-24-ai-teacher-planner-v1.md#conventions) and [Shared contract](2026-11-24-ai-teacher-planner-v1.md#shared-contract) apply to every task here. Start with the check described under "Before starting a milestone" in the index.
 
+## Changed by the M5 pre-flight (4 Dec 2026)
+
+The scan ran on `0c41d21` (M4 and its fixes built) and replayed `paceWorld()` on the real engine. Every date and count this plan asserts reproduces: a1 on `13 1|2026-11-27|6`; c3#1 brought forward; out-of-order list `c1#2 … c2#3`; scenario 9 and the closure on the pinned slot (`pin-slot-unavailable`); 13 3's spare "9 … 8"; the c2 span for 13 3 from 17 to 19 Nov; 22 Dec `W2`, 23 Dec unlabelled. Much of M5 already exists: slot pins, merges and homework as a `decisions` change with preview and undo; a lesson menu; the week view and filter; the AI badge, legend and export warnings. These rulings are plan text and win over the task text below. The index's Shared contract is corrected in the same commit (Later milestones names; the `decisions` change fields; "M5 needs no migration"; M4 row status).
+
+**Everywhere.**
+- API routes use `{courseId}` and GET routes use `guard("lesson-plans","view")`.
+- Feature 09 is `@engine @e2e @e2e-later` until 5.2; feature 13 loses `@e2e-later` in 5.7.
+- The freeze horizon holds for her moves: delete "Her own move may put a lesson into or take it out of the freeze horizon". A frozen lesson cannot move (the `pin-frozen` sentence), and horizon slots are listed as not allowed.
+- No migration (flex edits already live in `plan_decisions`).
+- Diagrams: 5.1 → 14, 16; 5.2 → 03, 04, 12; 5.3 → 04, 09; 5.4 → 03, 04, 14, 16; 5.5 → 03, 04, 13; 5.6 → 03, 04, 13; 5.7 → 04; 5.8 → 10.
+
+**Task 5.1.**
+- Signatures:
+  - `canMove({ head, slots, today, groupId, lessonId })`;
+  - `moveTargets({ head, slots, today, groupId, lessonId })`;
+  - `moveChange({ courseId, groupId, lessonId, toSlotKey, pins })`;
+  - `outOfOrder(candidate, slots, items, groupId, lessonId)`;
+  - `pinRefusal({ head, slots, today, pin, replacing }): string | null`.
+- Movable: state `planned`, slot after the horizon, not an extra (`parseLessonId`), assessment or draft. A merged second lesson answers for its first.
+- A spare lesson moves by moving her edit: `flexEdits` on the target, copying title and purpose, plus `removeFlexEdits` on the old slot. A revision-block target is not allowed.
+- Targets are the group's slots from today, each period of a double on its own. Not allowed, each with its reason:
+  - the horizon;
+  - cancelled;
+  - cover ("You are away for this lesson.");
+  - after the official exam;
+  - a whole-slot assessment ("An assessment is in this lesson");
+  - her edited spare;
+  - another pinned lesson ("You put {title} here. Unpin it first.").
+- `moveChange` gives pin `move:${groupId}:${lessonId}` and `removePinIds` for the lesson's other slot pins.
+- `decisionsFor` keeps one slot pin per slot and per lesson for every caller. The HL helper's `chosen` and "Back to the planned topic" match pins by slot, not by id.
+- Step 4 becomes:
+  - `previewPlanChange` answers 422 `move-not-allowed` when `pinRefusal` refuses a new slot pin.
+  - `applyPlanChange` answers 409 `pin-unavailable` for the same pins, or when the candidate has a pin conflict naming a pin of the change.
+  - The web disables "Record and apply" on such a conflict.
+  - Add a test that the HL helper's choice of a frozen slot gets the 409.
+- Files add `apps/api/src/usecases/preview-change.ts`, `apply-change.ts` and `routes/changes.ts`.
+
+**Task 5.2.**
+- Extract the existing menu from `SlotCell.tsx` into `LessonMenu.tsx`, keeping "A lesson was lost…".
+- Each card has two focus stops: the title button "Open {title}" (Enter opens the drawer, 5.6) and the ⋯ menu. `M` on either opens "Move to…".
+- The menu's items come from one `lessonActions(card)` model that the drawer reuses.
+- `GET /api/plans/{courseId}/move-targets` returns targets with titles.
+- After apply, the board moves `w1` to the lesson's new week if needed, and focuses it.
+- The card says "Pinned by you" (`describeCard` too).
+- Scenario 9's browser steps choose slots after 23 Nov (today 20 Nov).
+
+**Task 5.3.** A slot that can take the lesson shows "Can go here" as well as its outline; dimming is never the only sign.
+
+**Task 5.4.**
+- The `decisions` change gains `flexEdits?: FlexEdit[]`, `removeFlexEdits?: SlotKey[]` and `removeHomework?: { groupId, lessonId }[]`, in `reflow.ts`, `routes/changes.ts` and `decisionsFor`; no change in `apply-change.ts`.
+- A rename or purpose is a previewed change ("No lesson moves", then Apply), never a direct save: a flex edit reserves its slot (ADR-018). `decisionsFor` refuses with 422 `not-a-spare` a slot with no spare in the head.
+- The title field says "No student names." (60 characters). Offer the four `PURPOSE_LABEL`s.
+- Tests:
+  - "a flex edit keeps every lesson on its slot, and the spare shows her title and purpose";
+  - "a flex edit on a slot with no spare any more reserves nothing and is listed as not in the plan".
+- Merges:
+  - Extract `mergeIssues` from `saveMerges`, use it in `decisionsFor`, and delete `saveMerges`.
+  - "Next lesson" = the group's next lesson in scheme order, both movable, neither buffer, extra, pinned or merged. Id `merge:${groupId}:${first}`.
+- "Teach it in class" takes homework back.
+- The pins panel (`GET /api/plans/{courseId}/pins`, read on `freshOnHead`):
+  - lists slot and not-after pins, helper pins labelled;
+  - lists first, with "Remove this pin": conflicts, `not-after-missed`, then edits that reserve nothing.
+- The e2e asserts the spare card as built: purpose on its face, "Spare lesson" button.
+
+**Task 5.5.**
+- Keep `w1=` for every view, with `view=day|week|month|unit` and no `view` for the fortnight. `groups=` works in every view; `course=` is for the unit view only.
+- Reuse `WeekGrid`/`WeekPanel` (no `WeekView.tsx`). The view switch is a radio group.
+- `MonthCell` gains `reason: string | null`. Its counts are open and cover slots.
+- `itemSpans` uses `delivered`, served by `GET /api/plans/{courseId}/spans`. Columns are the groups of each item's track.
+
+**Task 5.6.**
+- `explainPlacement` derives from the snapshot, inputs and slots, never calling `sequence` or `planWindows`. Brought forward = the item is after, in scheme order, the item of the first assessment checkpoint on or after the lesson.
+- Add rules `extra` (`extraWhy`), `revision` (`REVISION_EXPLANATION`), `edited-spare`, `hl-spare`, `hl-in-progress`, `homework` and `declared`, with the sentences in the pre-flight. `hl-eligible` adds "or that needs none first".
+- The spare count names its checkpoint: "before the assessment on 27 November", "before the holiday on 22 December".
+- `GET /api/plans/{courseId}/explain` returns explanation, spec points (`specPointsFor` on the server), log and notes. The drawer reuses `LessonNotes` and `MaterialsList`. Create `WhyPopover.tsx`.
+
+**Task 5.7.**
+- Drop `ai-marking.test.tsx` (it repeats `AiBadge.test.ts`, and rejected has its own mark). The legend is already in every header and the export warning already shows before the download.
+- Keep the small sparkle on the board card; the drawer adds the popover.
+- Build:
+  - the `ActivityDrawer` "Waiting for review" filter, with a test, and a link per item to where it is reviewed;
+  - feature 13's browser steps. Given: reset `m2-planned`, then run the fake lesson-count job. Check the mark in Scheme of work. Export a fortnight holding a lesson of that item and see the warning before the download. In the browser, "not in the workbook" = the AI note names no unreviewed item. Then accept, export again: no warning, and the last row names one AI item with its review date.
+
+**Task 5.8.** The 15-minute measure covers the five planned groups (11D is planned from M6).
+
+**Question for Gemma (asked 4 Dec; built as recommended unless she says otherwise):** does she ever need to move today's or the next teaching day's lesson other than when it is cancelled or she is away? Recommended and built: no in M5 (those two days stay protected; "A lesson was lost" covers the rest). The full scan, with measurements and file:line evidence: `.superpowers/sdd/2026-11-24-ai-teacher-planner-m5-board-editing/preflight.md`.
+
 ## Review Focus
 
 1. **The target slot stopped being available between drawing the board and dropping the lesson.** The preview shows the conflict and cannot be applied. Tasks 5.1 and 5.2.
