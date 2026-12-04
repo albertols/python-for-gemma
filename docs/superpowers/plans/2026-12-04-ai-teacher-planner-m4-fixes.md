@@ -92,6 +92,8 @@ Seen: after building her IB scheme she could not find how to make the first plan
 
 Seen on 4 Dec: under load, `revisions.prop.test.ts` CE1 (fixed in F.1), a `reflow.prop.test.ts` property ("a change scoped to one group never produces a proposal for a plan that group is not in") and two more domain properties timed out at the 5 s default once each, and passed alone. CI runs on slower machines.
 
+Also seen: the browser scenario "Board views: Filtering to one class" failed once in a full `pnpm e2e` run on 4 Dec and passed alone and on a re-run; find why (a wait on a fixed time, a race with a refetch) and fix it the same way.
+
 - [ ] **Step 1:** Run `pnpm test` with Vitest's per-test durations (for example `--reporter=verbose` or a JSON reporter) twice; list every test over 2 s.
 - [ ] **Step 2:** For each, find why it is slow and bring it well inside the limit with the same coverage: split per case (as F.1 did), share an expensive world built once where the test does not mutate it, or reduce property runs only with a reason stated in the test. A longer timeout only for a test whose cost is inherent, with the reason in a comment.
 - [ ] **Step 3:** `pnpm test` twice in a row, both green, no test over 2 s locally. Commit `test(planner): keep every test well inside the time limit`.
