@@ -31,7 +31,7 @@ Feature: HL helper
     And the page has no serious accessibility violations
     And the page has no serious accessibility violations in the light theme
     When I apply the preview
-    Then the IB H lesson on Monday 30 November, period 1 is Exam skills and says it is her choice
+    Then the IB H double on Monday 30 November is Exam skills in both periods and says it is her choice
     And the page has no serious accessibility violations in either theme
 
   Scenario: A choice can be taken back
@@ -39,7 +39,7 @@ Feature: HL helper
     When I open the HL helper
     And I choose Exam skills in Change for the lesson on Monday 30 November
     And I apply the preview
-    And I take back my choice for Monday 30 November, period 1
+    And I take back my choice for Monday 30 November
     Then I see a preview of the change before it is applied
     When I apply the preview
     Then the IB H lesson on Monday 30 November is Paper 3 preparation again, with no choice shown

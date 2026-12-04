@@ -26,7 +26,7 @@ import {
   alsoReady,
   finishByChange,
   lessonCards,
-  slotPinChange,
+  slotPinsChange,
   unchooseChange,
 } from "./hl-helper-model.ts";
 import { StatusLine } from "./StatusLine.tsx";
@@ -57,9 +57,9 @@ function Helper({
     open === null
       ? null
       : open.kind === "slot"
-        ? slotPinChange(courseId, data.hlGroupId, open.slotKey, open.lessonId)
+        ? slotPinsChange(courseId, data.hlGroupId, open.pins)
         : open.kind === "back"
-          ? unchooseChange(courseId, open.slotKey)
+          ? unchooseChange(courseId, open.slotKeys)
           : isIsoDate(open.date)
             ? finishByChange(
                 courseId,
@@ -141,9 +141,11 @@ function Helper({
           setOpen({ kind: "slot", ...choice });
         }}
         onBack={(slotKey) => {
+          const slotKeys = cards.find((c) => c.slotKey === slotKey)
+            ?.chosenKeys ?? [slotKey];
           setDone("");
           flow.reset();
-          setOpen({ kind: "back", slotKey });
+          setOpen({ kind: "back", slotKey, slotKeys });
         }}
         preview={preview("Choose a topic to see what it would change.")}
         also={alsoReady(data.now?.teachable, cards)}

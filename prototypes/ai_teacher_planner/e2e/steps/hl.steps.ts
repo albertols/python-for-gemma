@@ -35,14 +35,15 @@ const card = (page: Page, when: string): Locator =>
     exact: true,
   });
 const MON_30 = "Monday 30 November, periods 1–2";
-const MON_30_P1 = "Monday 30 November, period 1";
-const MON_30_P2 = "Monday 30 November, period 2";
 const MON_7 = "Monday 7 December, periods 1–2";
 const changeButton = (page: Page, when: string): Locator =>
   card(page, when).getByRole("button", { name: `Change ${when}` });
-/** The topic line (bold) and progress line of a card. */
-const topicOf = (c: Locator): Locator => c.locator("p").nth(2);
-const progressOf = (c: Locator): Locator => c.locator("p").nth(3);
+/** The card shows this topic (a line of its own) and, when given, this progress. */
+async function expectTopic(c: Locator, topic: string, progress?: string) {
+  await expect(c.getByText(topic, { exact: true })).toHaveCount(1);
+  if (progress !== undefined)
+    await expect(c.getByText(progress, { exact: true })).toHaveCount(1);
+}
 
 async function openHelperByAddress(page: Page) {
   await page.goto(`/hl/${IB}`);
@@ -132,12 +133,11 @@ Then(
     const first = card(page, MON_30);
     await expect(first).toContainText("Mon 30 Nov");
     await expect(first).toContainText("Periods 1–2");
-    await expect(topicOf(first)).toHaveText("Paper 3 preparation");
-    await expect(progressOf(first)).toHaveText("1–2 of 4");
+    await expectTopic(first, "Paper 3 preparation", "1–2 of 4");
     await expect(first).toContainText("Needs nothing from IB S");
     await expect(changeButton(page, MON_30)).toBeVisible();
     const second = card(page, MON_7);
-    await expect(progressOf(second)).toHaveText("3–4 of 4");
+    await expectTopic(second, "Paper 3 preparation", "3–4 of 4");
     await expect(first).toContainText("Week 1");
     await expect(second).toContainText("Week 2");
   },
@@ -226,38 +226,34 @@ When("I apply the preview", async ({ page }) => {
 });
 
 Then(
-  "the IB H lesson on Monday 30 November, period 1 is Exam skills and says it is her choice",
+  "the IB H double on Monday 30 November is Exam skills in both periods and says it is her choice",
   async ({ page }) => {
-    // Exam skills now holds period 1; period 2 keeps Paper 3 preparation, so the double is two cards
-    const first = card(page, MON_30_P1);
-    await expect(topicOf(first)).toHaveText("Exam skills");
-    await expect(progressOf(first)).toHaveText("1 of 2");
+    // both periods of the double now hold Exam skills: still one card
+    const first = card(page, MON_30);
+    await expectTopic(first, "Exam skills", "1–2 of 2");
     await expect(first).toContainText("Your choice");
-    const second = card(page, MON_30_P2);
-    await expect(topicOf(second)).toHaveText("Paper 3 preparation");
-    await expect(progressOf(second)).toHaveText("1 of 4");
-    await expect(second).not.toContainText("Your choice");
+    await expect(
+      region(page, "Next fortnight").getByRole("listitem", {
+        name: /^Monday 30 November/,
+      }),
+    ).toHaveCount(1);
   },
 );
 
-When(
-  "I take back my choice for Monday 30 November, period 1",
-  async ({ page }) => {
-    await changeButton(page, MON_30_P1).click();
-    await card(page, MON_30_P1)
-      .getByRole("button", {
-        name: `Back to the planned topic on ${MON_30_P1}`,
-      })
-      .click();
-  },
-);
+When("I take back my choice for Monday 30 November", async ({ page }) => {
+  await changeButton(page, MON_30).click();
+  await card(page, MON_30)
+    .getByRole("button", {
+      name: `Back to the planned topic on ${MON_30}`,
+    })
+    .click();
+});
 
 Then(
   "the IB H lesson on Monday 30 November is Paper 3 preparation again, with no choice shown",
   async ({ page }) => {
     const first = card(page, MON_30);
-    await expect(topicOf(first)).toHaveText("Paper 3 preparation");
-    await expect(progressOf(first)).toHaveText("1–2 of 4");
+    await expectTopic(first, "Paper 3 preparation", "1–2 of 4");
     await expect(
       region(page, "Next fortnight").getByText("Your choice"),
     ).toHaveCount(0);
@@ -366,7 +362,7 @@ Then(
   "the IB H lesson on Monday 7 December says nothing is ready to teach",
   async ({ page }) => {
     const row = card(page, MON_7);
-    await expect(topicOf(row)).toHaveText("Spare lesson");
+    await expectTopic(row, "Spare lesson");
     await expect(row).toContainText(
       "Nothing is ready to teach in this lesson yet.",
     );
@@ -374,7 +370,7 @@ Then(
       "A lesson this group has before the next checkpoint that the other groups do not. Use it for exam practice, support activities or independent study.",
     );
     // h3 fills 30 November
-    await expect(topicOf(card(page, MON_30))).toHaveText("Exam skills");
+    await expectTopic(card(page, MON_30), "Exam skills");
   },
 );
 

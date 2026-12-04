@@ -222,8 +222,12 @@ export type ReadyChoice = FortnightLessonData["alternatives"][number];
 
 /** One lesson card of the next fortnight: a lesson, or a double of one topic. */
 export interface LessonCard {
-  /** The first slot's key: where a choice is pinned. */
+  /** The first slot's key: names the card. */
   slotKey: string;
+  /** Every slot of the card, in period order (two for a double). */
+  slotKeys: string[];
+  /** The slots that hold her choice. */
+  chosenKeys: string[];
   date: string;
   week: "W1" | "W2";
   periods: number[];
@@ -312,6 +316,8 @@ function cardOf(lessons: readonly FortnightLessonData[], coreGroupId: string) {
   const plannedWhy = first.alternatives.find((t) => t.itemId === planned)?.why;
   return {
     slotKey: first.slot.key,
+    slotKeys: lessons.map((l) => l.slot.key),
+    chosenKeys: lessons.filter((l) => l.chosen).map((l) => l.slot.key),
     date: first.slot.date,
     week: first.slot.weekLabel,
     periods: lessons.map((l) => l.slot.period),
@@ -367,12 +373,56 @@ export function alsoReady(
     }));
 }
 
-/** Taking her choice for a slot back: removes its slot pin, adds none. */
-export function unchooseChange(courseId: string, slotKey: string): ChangeBody {
+/** Taking her choice back: removes the slot pin of each period that holds one, adds none. */
+export function unchooseChange(
+  courseId: string,
+  slotKeys: readonly string[],
+): ChangeBody {
   return {
     kind: "decisions",
     courseId,
-    removePinIds: [`hl-slot:${slotKey}`],
+    removePinIds: slotKeys.map((k) => `hl-slot:${k}`),
+  };
+}
+
+/**
+ * The slots a choice on a card pins: the first period gets the topic's next
+ * lesson (`lessonId`), a second period the lesson after it. With only one
+ * lesson left, the second period is left as planned.
+ */
+export function doublePins(
+  slotKeys: readonly string[],
+  lessonId: string,
+  lessonsLeft: number,
+): { slotKey: string; lessonId: string }[] {
+  const [first, second] = slotKeys;
+  if (first === undefined) return [];
+  const pins = [{ slotKey: first, lessonId }];
+  const at = lessonId.lastIndexOf("#");
+  if (second !== undefined && lessonsLeft >= 2 && at > 0)
+    pins.push({
+      slotKey: second,
+      lessonId: `${lessonId.slice(0, at)}#${Number(lessonId.slice(at + 1)) + 1}`,
+    });
+  return pins;
+}
+
+/** Choosing a topic for one or two slots: a slot pin each, one per slot, so choosing again replaces it. */
+export function slotPinsChange(
+  courseId: string,
+  hlGroupId: string,
+  pins: readonly { slotKey: string; lessonId: string }[],
+): ChangeBody {
+  return {
+    kind: "decisions",
+    courseId,
+    pins: pins.map((p) => ({
+      id: `hl-slot:${p.slotKey}`,
+      groupId: hlGroupId,
+      lessonId: p.lessonId,
+      kind: "slot" as const,
+      slotKey: p.slotKey,
+    })),
   };
 }
 

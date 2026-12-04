@@ -133,3 +133,19 @@ test("a double with two topics shows both; spare lessons with nothing ready say 
   expect(spare).toContain(SPARE_EXPLANATION);
   expect(spare.match(/aria-expanded/g)).toHaveLength(1);
 });
+
+test("on a double, a topic with one lesson left says period 2 stays as planned", () => {
+  const html = render(
+    [
+      lesson("2026-11-30", 1, "p3#1", "Paper 3 preparation 1 of 4", {
+        alternatives: [
+          alt("p3", "Paper 3 preparation", 4),
+          alt("h3", "Exam skills", 1),
+        ],
+      }),
+      lesson("2026-11-30", 2, "p3#2", "Paper 3 preparation 2 of 4"),
+    ],
+    "IB H|2026-11-30|1",
+  );
+  expect(html).toContain("1 lesson left: period 2 stays as planned");
+});

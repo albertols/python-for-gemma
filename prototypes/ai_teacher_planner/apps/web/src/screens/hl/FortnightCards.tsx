@@ -4,23 +4,24 @@ import { dayHeading, fullDay } from "../../lib/dates.ts";
 import { SPARE_EXPLANATION } from "../../lib/plan-words.ts";
 import { lessonsWord } from "../parity/ParityTable.tsx";
 import {
+  doublePins,
   type LessonCard,
   NOTHING_READY,
   periodsWord,
 } from "./hl-helper-model.ts";
 import { CheckIcon, PinIcon } from "./icons.tsx";
 
-/** A topic chosen for a slot: the lesson a slot pin places there. */
+/** A topic chosen for a card: the lesson each of its slots gets (one pin per slot). */
 export interface SlotChoice {
   slotKey: string;
   itemId: string;
-  lessonId: string;
+  pins: { slotKey: string; lessonId: string }[];
 }
 
 /** What the screen has open in the cards: a choice to preview, or a choice being taken back. */
 export type CardOpen =
   | ({ kind: "slot" } & SlotChoice)
-  | { kind: "back"; slotKey: string };
+  | { kind: "back"; slotKey: string; slotKeys: string[] };
 
 const whenOf = (c: LessonCard) =>
   `${fullDay(c.date)}, ${periodsWord(c.periods).toLowerCase()}`;
@@ -67,6 +68,11 @@ function ChangePanel({
               <span>
                 <span className="font-semibold">{t.title}</span>
                 {` · ${lessonsWord(t.lessonsLeft)} left`}
+                {card.slotKeys.length > 1 && t.lessonsLeft < 2 ? (
+                  <span className="block">
+                    1 lesson left: period 2 stays as planned
+                  </span>
+                ) : null}
                 {t.why.length > 0 ? (
                   <span className="block text-muted-foreground">
                     {t.why.join("; ")}
@@ -88,7 +94,11 @@ function ChangePanel({
                 ? onUse({
                     slotKey: card.slotKey,
                     itemId: choice.itemId,
-                    lessonId: choice.pinLessonId,
+                    pins: doublePins(
+                      card.slotKeys,
+                      choice.pinLessonId,
+                      choice.lessonsLeft,
+                    ),
                   })
                 : undefined
             }
