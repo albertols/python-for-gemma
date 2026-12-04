@@ -87,3 +87,11 @@ Seen: after building her IB scheme she could not find how to make the first plan
 - [ ] **Step 1: Failing tests.** On Scheme of work, a course with saved positions and no plan shows a box "No plan yet" with a "Make the plan" button (the same proposal dialog as "Ask for a plan"). Without positions it says "Say where each group is first" with a link to the positions card. The "out of date" box appears only when a plan exists (as now). The HL helper's no-plan state says the same and links to Scheme of work. Browser: from a fresh course with positions, Scheme of work → Make the plan → Accept; the HL helper then shows the fortnight.
 - [ ] **Step 2–4:** Run (FAIL), implement, run (PASS); axe both themes.
 - [ ] **Step 5:** Commit `feat(web): make the first plan from Scheme of work`.
+
+### Task F.8: Every test well inside its time limit
+
+Seen on 4 Dec: under load, `revisions.prop.test.ts` CE1 (fixed in F.1), a `reflow.prop.test.ts` property ("a change scoped to one group never produces a proposal for a plan that group is not in") and two more domain properties timed out at the 5 s default once each, and passed alone. CI runs on slower machines.
+
+- [ ] **Step 1:** Run `pnpm test` with Vitest's per-test durations (for example `--reporter=verbose` or a JSON reporter) twice; list every test over 2 s.
+- [ ] **Step 2:** For each, find why it is slow and bring it well inside the limit with the same coverage: split per case (as F.1 did), share an expensive world built once where the test does not mutate it, or reduce property runs only with a reason stated in the test. A longer timeout only for a test whose cost is inherent, with the reason in a comment.
+- [ ] **Step 3:** `pnpm test` twice in a row, both green, no test over 2 s locally. Commit `test(planner): keep every test well inside the time limit`.
