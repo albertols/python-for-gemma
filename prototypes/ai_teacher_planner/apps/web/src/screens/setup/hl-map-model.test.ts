@@ -40,10 +40,10 @@ test("what she did with a suggestion, and why the map cannot be locked yet", () 
   );
   expect(reviewedText("rejected")).toBe("You rejected Claude's suggestion.");
   expect(lockBlockText(1)).toBe(
-    "Review every suggestion before you lock the map: 1 suggestion is waiting.",
+    "Review every topic before you lock the map: 1 is waiting.",
   );
   expect(lockBlockText(3)).toBe(
-    "Review every suggestion before you lock the map: 3 suggestions are waiting.",
+    "Review every topic before you lock the map: 3 are waiting.",
   );
 });
 

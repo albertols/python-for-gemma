@@ -71,7 +71,7 @@ Then(
     await expect(
       page.getByRole("button", { name: "Lock the map", exact: true }),
     ).toBeDisabled();
-    await expect(page.getByText("3 suggestions are waiting")).toBeVisible();
+    await expect(page.getByText("3 are waiting")).toBeVisible();
   },
 );
 
@@ -108,9 +108,66 @@ Then(
       await expect(row.getByRole("img", { name: mark })).toBeVisible();
       await expect(row).toContainText(needs);
     }
+  },
+);
+
+const lockButton = (page: Page) =>
+  page.getByRole("button", { name: "Lock the map", exact: true });
+const NEW_TOPIC = "A late HL topic";
+
+Then(
+  "the rejected topic is not reviewed yet, so the map cannot be locked",
+  async ({ page }) => {
+    await expect(topic(page, H1)).toContainText("Not reviewed yet");
+    await expect(lockButton(page)).toBeDisabled();
+    await expect(page.getByText("1 is waiting")).toBeVisible();
+  },
+);
+
+When(
+  /^I press "Needs nothing first" for the (rejected|new) topic$/,
+  async ({ page }, which: string) => {
+    await topic(page, which === "new" ? NEW_TOPIC : H1)
+      .getByRole("button", { name: /^Needs nothing first/ })
+      .click();
+  },
+);
+
+Then("the map can be locked", async ({ page }) => {
+  await expect(lockButton(page)).toBeEnabled();
+});
+
+Given("a new HL topic is added to the scheme", async ({ request, page }) => {
+  const scheme = (await (await request.get(`/api/scheme/${IB}`)).json()) as {
+    items: Record<string, unknown>[];
+    overrides: unknown[];
+  };
+  const h2 = scheme.items.find((i) => i.id === "h2");
+  expect(h2).toBeDefined();
+  const saved = await request.put(`/api/scheme/${IB}`, {
+    data: {
+      items: [
+        ...scheme.items,
+        { ...h2, id: "h9", title: NEW_TOPIC, prerequisites: [] },
+      ],
+      overrides: scheme.overrides,
+    },
+  });
+  expect(saved.ok()).toBe(true);
+  await page.reload();
+  await expect(topics(page).getByRole("listitem")).toHaveCount(4);
+});
+
+Then(
+  'the new topic says "Not reviewed yet" and the map cannot be locked',
+  async ({ page }) => {
+    const row = topic(page, NEW_TOPIC);
+    await expect(row).toContainText("Not reviewed yet");
     await expect(
-      page.getByRole("button", { name: "Lock the map", exact: true }),
-    ).toBeEnabled();
+      row.getByRole("button", { name: /^Pick prerequisites/ }),
+    ).toBeVisible();
+    await expect(lockButton(page)).toBeDisabled();
+    await expect(page.getByText("1 is waiting")).toBeVisible();
   },
 );
 

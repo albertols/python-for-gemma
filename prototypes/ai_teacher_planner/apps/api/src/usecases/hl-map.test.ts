@@ -166,7 +166,8 @@ test("accepting sets the prerequisites and records AI provenance; editing record
   expect(stored(w, "p3").prerequisitesProvenance).toBeUndefined();
 
   const view = hlMapView(w.repos, w.packs, IB_COURSE);
-  expect(view.waiting).toBe(0);
+  // only p3 is left: rejecting Claude's suggestion is not an answer for the topic
+  expect(view.waiting).toBe(1);
   expect(
     view.topics.map((t) => [t.id, t.prerequisites, t.suggestion?.review]),
   ).toEqual([
@@ -227,7 +228,7 @@ test("the map cannot be locked while a suggestion is unreviewed", async () => {
   expect(e.status).toBe(409);
   expect(e.code).toBe("unreviewed");
   expect(e.message).toBe(
-    "Review every suggestion before you lock the map: 3 are waiting.",
+    "Review every topic before you lock the map: 3 are waiting (Invented chapter 6, Invented HL extension, Paper 3 preparation).",
   );
   expect(hlMapView(w.repos, w.packs, IB_COURSE).lockedAt).toBeNull();
 
@@ -235,14 +236,105 @@ test("the map cannot be locked while a suggestion is unreviewed", async () => {
     await reviewItem(w.ctx, TEACHER, itemFor(w, target).id, {
       state: target === "p3" ? "rejected" : "accepted",
     });
+  // a rejected suggestion is not a review of the topic: she sets p3 herself
+  saveHlPrerequisites(w.repos, IB_COURSE, "p3", ["k1"]);
   lockHlMap(w.repos, IB_COURSE, NOW);
   expect(hlMapView(w.repos, w.packs, IB_COURSE).lockedAt).toBe(
     NOW.toISOString(),
   );
 });
 
+test("a topic nobody has reviewed waits: it counts, blocks the lock and is named", async () => {
+  // the seeded scheme has three HL topics and no suggestion at all (as after items are added late)
+  const w = await world();
+  const view = hlMapView(w.repos, w.packs, IB_COURSE);
+  expect(view.topics.map((t) => [t.id, t.reviewed])).toEqual([
+    ["h1", false],
+    ["h2", false],
+    ["p3", false],
+  ]);
+  expect(view.waiting).toBe(3);
+  const e = await refusal(() => lockHlMap(w.repos, IB_COURSE, NOW));
+  expect([e.status, e.code, e.message]).toEqual([
+    409,
+    "unreviewed",
+    "Review every topic before you lock the map: 3 are waiting (Invented chapter 6, Invented HL extension, Paper 3 preparation).",
+  ]);
+  expect(hlMapView(w.repos, w.packs, IB_COURSE).lockedAt).toBeNull();
+});
+
+test("an empty list set by her is a review, and so is an accepted or edited suggestion, even an empty one", async () => {
+  const w = await world([
+    { hlItemId: "h1", prerequisiteItemIds: [], reason: "Nothing." },
+    { hlItemId: "h2", prerequisiteItemIds: ["k1"], reason: "One." },
+  ]);
+  await proposed(w);
+  await reviewItem(w.ctx, TEACHER, itemFor(w, "h1").id, { state: "accepted" });
+  await reviewItem(w.ctx, TEACHER, itemFor(w, "h2").id, {
+    state: "edited",
+    data: {
+      hlItemId: "h2",
+      title: "Invented HL extension",
+      prerequisiteItemIds: [],
+      reason: "",
+    },
+  });
+  // p3 got no suggestion; she says it needs nothing first
+  expect(hlMapView(w.repos, w.packs, IB_COURSE).waiting).toBe(1);
+  saveHlPrerequisites(w.repos, IB_COURSE, "p3", []);
+  const view = hlMapView(w.repos, w.packs, IB_COURSE);
+  expect(view.topics.map((t) => [t.id, t.reviewed])).toEqual([
+    ["h1", true],
+    ["h2", true],
+    ["p3", true],
+  ]);
+  expect(view.topics[2]?.prerequisitesProvenance?.origin).toBe("teacher");
+  expect(view.waiting).toBe(0);
+  lockHlMap(w.repos, IB_COURSE, NOW);
+  expect(hlMapView(w.repos, w.packs, IB_COURSE).lockedAt).not.toBeNull();
+});
+
+test("a rejected suggestion leaves the topic unreviewed until she sets it herself", async () => {
+  const w = await world();
+  await proposed(w);
+  for (const t of ["h1", "h2", "p3"])
+    await reviewItem(w.ctx, TEACHER, itemFor(w, t).id, { state: "rejected" });
+  expect(hlMapView(w.repos, w.packs, IB_COURSE).waiting).toBe(3);
+  await expect(
+    refusal(() => lockHlMap(w.repos, IB_COURSE, NOW)),
+  ).resolves.toMatchObject({
+    code: "unreviewed",
+  });
+  for (const t of ["h1", "h2", "p3"])
+    saveHlPrerequisites(w.repos, IB_COURSE, t, []);
+  expect(hlMapView(w.repos, w.packs, IB_COURSE).waiting).toBe(0);
+});
+
+test("asking again also covers a topic added after the first map", async () => {
+  const w = await world([
+    { hlItemId: "h4", prerequisiteItemIds: ["k1"], reason: "Late." },
+  ]);
+  await proposed(w);
+  const added: SowItem = {
+    ...stored(w, "h2"),
+    id: "h4",
+    title: "A late HL topic",
+  };
+  saveScheme(
+    w.repos,
+    w.packs,
+    IB_COURSE,
+    [...w.repos.scheme.items(IB_COURSE), added],
+    [],
+  );
+  await proposed(w);
+  expect(itemFor(w, "h4").review).toBe("suggested");
+});
+
 test("a locked map refuses edits until unlocked", async () => {
   const w = await world();
+  for (const t of ["h1", "h2", "p3"])
+    saveHlPrerequisites(w.repos, IB_COURSE, t, []);
   lockHlMap(w.repos, IB_COURSE, NOW);
 
   const put = await refusal(() =>
@@ -344,7 +436,9 @@ test("asking again sets the older waiting suggestions aside, so the map cannot l
     await reviewItem(w.ctx, TEACHER, itemFor(w, target).id, {
       state: "rejected",
     });
-  // nothing waits anywhere, so the lock is allowed
+  // no suggestion waits; the rejected topics still need her own answer
+  for (const target of ["h1", "h2", "p3"])
+    saveHlPrerequisites(w.repos, IB_COURSE, target, []);
   expect(hlMapView(w.repos, w.packs, IB_COURSE).waiting).toBe(0);
   lockHlMap(w.repos, IB_COURSE, NOW);
   expect(hlMapView(w.repos, w.packs, IB_COURSE).lockedAt).not.toBeNull();
@@ -374,6 +468,6 @@ test("the lock counts every waiting map suggestion of the course, even one whose
   expect([e.status, e.code, e.message]).toEqual([
     409,
     "unreviewed",
-    "Review every suggestion before you lock the map: 1 is waiting.",
+    "Review every topic before you lock the map: 1 is waiting.",
   ]);
 });

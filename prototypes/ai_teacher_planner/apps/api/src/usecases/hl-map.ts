@@ -62,6 +62,12 @@ export interface HlMapTopic extends MapTopic {
   /** Who set the prerequisites; null when they are hers or the import's. */
   prerequisitesProvenance: Provenance | null;
   suggestion: HlMapSuggestion | null;
+  /**
+   * Whether she has answered for this topic: she set its prerequisites (an empty list too), or
+   * she accepted or edited Claude's suggestion, and no newer suggestion waits. A topic added
+   * after the map, or one whose suggestion she rejected, is not reviewed yet.
+   */
+  reviewed: boolean;
 }
 
 /** GET /api/hl-map/{courseId}. */
@@ -76,8 +82,9 @@ export interface HlMapView {
   /** What a prerequisite may name: the core topics, in her order. */
   coreItems: MapTopic[];
   /**
-   * Map suggestions of the course still waiting for her review: every one, including one for a
-   * topic no longer on the map (she reviews that one in the AI activity). The lock needs 0.
+   * What still waits for her before the lock: each topic on the map not reviewed yet (this
+   * includes a topic with a suggestion waiting), plus every waiting suggestion for a topic no
+   * longer on the map (she reviews that one in the AI activity). The lock needs 0.
    */
   waiting: number;
 }
@@ -123,8 +130,31 @@ function pendingOf(repos: Repos, courseId: CourseId): AiItem[] {
     .filter((i) => i.kind === HL_MAP_KIND && i.courseId === courseId);
 }
 
+/** Reviewed: hers (any list, even empty) or an accepted or edited suggestion, with none newer waiting. */
+function isReviewed(item: SowItem, newest: AiItem | undefined): boolean {
+  if (newest?.review === "suggested") return false;
+  const p = item.prerequisitesProvenance;
+  if (p?.origin === "teacher") return true;
+  return (
+    p?.origin === "ai" &&
+    (p.ai?.review === "accepted" || p.ai?.review === "edited")
+  );
+}
+
 const isData = (d: unknown): d is Partial<HlMapItemData> =>
   typeof d === "object" && d !== null;
+
+/** The HL topics not reviewed yet, and how many waiting suggestions are for a topic off the map. */
+function whatWaits(repos: Repos, courseId: CourseId) {
+  const newest = newestSuggestions(repos, courseId);
+  const hl = hlTopicsOf(repos.scheme.items(courseId));
+  const onMap = new Set(hl.map((i) => i.id));
+  return {
+    topics: hl.filter((i) => !isReviewed(i, newest.get(i.id))),
+    offMap: pendingOf(repos, courseId).filter((i) => !onMap.has(i.target))
+      .length,
+  };
+}
 
 // ---- the view ----
 
@@ -144,6 +174,7 @@ export function hlMapView(
       ...topicOf(code)(i),
       prerequisites: i.prerequisites,
       prerequisitesProvenance: i.prerequisitesProvenance ?? null,
+      reviewed: isReviewed(i, item),
       suggestion: item
         ? {
             id: item.id,
@@ -165,7 +196,9 @@ export function hlMapView(
     lockedAt: repos.scheme.hlMapLockedAt(courseId),
     topics,
     coreItems: coreTopicsOf(items).map(topicOf(code)),
-    waiting: pendingOf(repos, courseId).length,
+    waiting:
+      topics.filter((t) => !t.reviewed).length +
+      whatWaits(repos, courseId).offMap,
   };
 }
 
@@ -176,16 +209,22 @@ function refuseWhileLocked(repos: Repos, courseId: CourseId): void {
     throw new ApiError(409, "map-locked", MAP_LOCKED);
 }
 
-/** Locks the map. Refused (409) while a suggestion waits for her review. Locking twice keeps the first time. */
+/**
+ * Locks the map. Refused (409) while a topic is not reviewed or a suggestion waits for her
+ * review; the message names the topics. Locking twice keeps the first time.
+ */
 export function lockHlMap(repos: Repos, courseId: CourseId, now: Date): void {
   courseOrThrow(repos, courseId);
-  const waiting = pendingOf(repos, courseId).length;
-  if (waiting > 0)
+  const { topics, offMap } = whatWaits(repos, courseId);
+  const waiting = topics.length + offMap;
+  if (waiting > 0) {
+    const names = topics.map((t) => t.title);
     throw new ApiError(
       409,
       "unreviewed",
-      `Review every suggestion before you lock the map: ${waiting === 1 ? "1 is" : `${waiting} are`} waiting.`,
+      `Review every topic before you lock the map: ${waiting === 1 ? "1 is" : `${waiting} are`} waiting${names.length > 0 ? ` (${names.join(", ")})` : ""}.`,
     );
+  }
   repos.scheme.lockHlMap(courseId, now.toISOString());
 }
 

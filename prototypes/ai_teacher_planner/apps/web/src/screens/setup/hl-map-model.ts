@@ -31,10 +31,10 @@ export function reviewedText(
   }[review];
 }
 
-/** Why "Lock the map" waits. */
+/** Why "Lock the map" waits: topics not reviewed yet, and suggestions for them. */
 export function lockBlockText(waiting: number): string {
-  return `Review every suggestion before you lock the map: ${
-    waiting === 1 ? "1 suggestion is" : `${waiting} suggestions are`
+  return `Review every topic before you lock the map: ${
+    waiting === 1 ? "1 is" : `${waiting} are`
   } waiting.`;
 }
 

@@ -13,6 +13,19 @@ Feature: HL prerequisite map
     Then each HL topic shows what it needs, a reason, and the AI badge
     When I accept one, edit one and reject one
     Then each shows its own mark, and the rejected topic has no prerequisites
+    And the rejected topic is not reviewed yet, so the map cannot be locked
+    When I press "Needs nothing first" for the rejected topic
+    Then the map can be locked
+
+  Scenario: A topic added after the map must be reviewed before the lock
+    Given the IB scheme has no prerequisite map yet and I open the map from Setup
+    And every suggestion is reviewed
+    And a new HL topic is added to the scheme
+    Then the new topic says "Not reviewed yet" and the map cannot be locked
+    When I press "Needs nothing first" for the new topic
+    Then the map can be locked
+    And the page has no serious accessibility violations
+    And the page has no serious accessibility violations in the light theme
 
   Scenario: Locking
     Given the IB scheme has no prerequisite map yet and I open the map from Setup

@@ -135,6 +135,20 @@ test("her own edit, the lock and the unlock; a locked map refuses changes, and t
       .status,
   ).toBe(422);
 
+  // h1 and p3 were never reviewed: the lock refuses and names them; h2 (hers) is fine
+  const early = await send(app, "POST", `/api/hl-map/${IB}/lock`);
+  expect([early.status, early.body.error.code]).toEqual([409, "unreviewed"]);
+  expect(early.body.error.message).toBe(
+    "Review every topic before you lock the map: 2 are waiting (Invented chapter 6, Paper 3 preparation).",
+  );
+  for (const id of ["h1", "p3"])
+    expect(
+      (
+        await send(app, "PUT", `/api/hl-map/${IB}/${id}`, {
+          prerequisites: [],
+        })
+      ).status,
+    ).toBe(200);
   const locked = await send(app, "POST", `/api/hl-map/${IB}/lock`);
   expect(locked.status).toBe(200);
   expect(locked.body.lockedAt).toBe("2026-11-24T10:00:00.000Z");

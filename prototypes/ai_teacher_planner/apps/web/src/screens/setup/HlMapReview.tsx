@@ -251,6 +251,7 @@ function TopicCard({
   const [changing, setChanging] = useState(false);
   const s = topic.suggestion;
   const waiting = s?.review === "suggested";
+  const notReviewed = !topic.reviewed && !waiting;
   return (
     <li
       aria-label={topic.title}
@@ -281,6 +282,9 @@ function TopicCard({
           </p>
         </div>
       ) : null}
+      {notReviewed && !locked ? (
+        <p className="mt-2 font-medium">Not reviewed yet</p>
+      ) : null}
       {locked || waiting ? null : changing ? (
         <NeedsForm
           legend={`${topic.title}: needs first`}
@@ -297,16 +301,31 @@ function TopicCard({
           }
         />
       ) : (
-        <Button
-          type="button"
-          className="mt-2"
-          onClick={() => {
-            save.reset();
-            setChanging(true);
-          }}
-        >
-          Change<span className="sr-only"> what {topic.title} needs</span>
-        </Button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            onClick={() => {
+              save.reset();
+              setChanging(true);
+            }}
+          >
+            {notReviewed ? "Pick prerequisites" : "Change"}
+            <span className="sr-only"> what {topic.title} needs</span>
+          </Button>
+          {notReviewed ? (
+            <Button
+              type="button"
+              variant="primary"
+              disabled={save.isPending}
+              onClick={() =>
+                save.mutate({ itemId: topic.id, prerequisites: [] })
+              }
+            >
+              Needs nothing first
+              <span className="sr-only">: {topic.title}</span>
+            </Button>
+          ) : null}
+        </div>
       )}
       {save.error ? <Failure error={save.error} /> : null}
     </li>
@@ -390,9 +409,7 @@ function MapBody({
   }, [job.ended, qc, courseId]);
   const failure = job.run?.failure ?? null;
   const locked = map.lockedAt !== null;
-  const shownWaiting = map.topics.filter(
-    (t) => t.suggestion?.review === "suggested",
-  ).length;
+  const shownWaiting = map.topics.filter((t) => !t.reviewed).length;
   const titles = new Map(
     [...map.coreItems, ...map.topics].map((t) => [t.id, t.title]),
   );

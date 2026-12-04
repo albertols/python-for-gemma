@@ -97,7 +97,9 @@ const lock = createRoute({
   responses: {
     200: { description: "The map, locked", content: json(view) },
     404: errorResponse("There is no such course"),
-    409: errorResponse("A suggestion still waits for her review (unreviewed)"),
+    409: errorResponse(
+      "A topic is not reviewed yet, or a suggestion still waits for her review (unreviewed); the message names the topics",
+    ),
   },
 });
 const unlock = createRoute({
