@@ -57,9 +57,9 @@ function Helper({
     open === null
       ? null
       : open.kind === "slot"
-        ? slotPinsChange(courseId, data.hlGroupId, open.pins)
+        ? slotPinsChange(courseId, data.hlGroupId, open.pins, open.replacing)
         : open.kind === "back"
-          ? unchooseChange(courseId, open.slotKeys)
+          ? unchooseChange(courseId, open.pinIds)
           : isIsoDate(open.date)
             ? finishByChange(
                 courseId,
@@ -141,11 +141,11 @@ function Helper({
           setOpen({ kind: "slot", ...choice });
         }}
         onBack={(slotKey) => {
-          const slotKeys = cards.find((c) => c.slotKey === slotKey)
-            ?.chosenKeys ?? [slotKey];
+          const pinIds =
+            cards.find((c) => c.slotKey === slotKey)?.chosenPinIds ?? [];
           setDone("");
           flow.reset();
-          setOpen({ kind: "back", slotKey, slotKeys });
+          setOpen({ kind: "back", slotKey, pinIds });
         }}
         preview={preview("Choose a topic to see what it would change.")}
         also={alsoReady(data.now?.teachable, cards)}

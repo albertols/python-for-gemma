@@ -1,6 +1,7 @@
 import {
   type CoverChoice,
   disruptionsOf,
+  moveChange,
   type PlanChange,
   previewChange,
   sequence,
@@ -15,8 +16,11 @@ import {
   type ChangeFlow,
   ChangeFlowView,
   ChangePreviewPanel,
+  changeFlowOf,
   hitSentence,
   outcomeSentence,
+  PIN_BLOCKED,
+  pinIdsOf,
   STALE_CHANGE,
 } from "./ChangePreviewPanel.tsx";
 
@@ -165,6 +169,7 @@ const flowOf = (over: Partial<ChangeFlow>): ChangeFlow => ({
   busy: false,
   saving: false,
   stale: false,
+  blocked: false,
   error: null,
   reset: () => {},
   recompute: () => {},
@@ -226,4 +231,85 @@ test("the sentence after a store says whether a plan changed", () => {
   expect(outcomeSentence("record-only", { accepted: [] })).toBe(
     "No plan is changed yet: the plan's notice lists the lessons that need a decision.",
   );
+});
+
+/** paceWorld with 13 1's lesson on 25 November cancelled, and her move of c3#1 onto it, as the preview answers it. */
+function unhonouredMovePreview(): {
+  change: PlanChange;
+  preview: ChangePreviewData;
+} {
+  const change = moveChange({
+    courseId: IAL,
+    groupId: "13 1",
+    lessonId: "c3#1",
+    toSlotKey: "13 1|2026-11-25|2",
+    pins: [],
+  });
+  const closed = {
+    ...paceWorld(),
+    slots: paceWorld().slots.map((s) =>
+      s.key === "13 1|2026-11-25|2"
+        ? { ...s, status: "cancelled" as const }
+        : s,
+    ),
+  };
+  const preview = previewChange({
+    change,
+    plans: [
+      {
+        planId: IAL,
+        baseRevisionId: "r1",
+        head: sequence(closed),
+        inputsBefore: closed,
+        inputsAfter: {
+          ...closed,
+          pins: change.kind === "decisions" ? (change.pins ?? []) : [],
+        },
+      },
+    ],
+  });
+  return {
+    change,
+    preview: {
+      ...preview,
+      proposals: preview.proposals.map((p) => ({ ...p, candidateKey: "k1" })),
+    },
+  };
+}
+
+test("a preview where a pin of the change cannot be honoured cannot be applied, and says why", () => {
+  const { change, preview } = unhonouredMovePreview();
+  expect(preview.proposals[0]?.conflicts).toContainEqual(
+    expect.objectContaining({
+      kind: "pin-slot-unavailable",
+      pinId: "move:13 1:c3#1",
+    }),
+  );
+  expect(pinIdsOf(change)).toEqual(["move:13 1:c3#1"]);
+  const sink = {
+    isPending: false,
+    error: null,
+    reset: () => {},
+    store: () => {},
+  };
+  const source = {
+    data: preview,
+    isPlaceholderData: false,
+    isFetching: false,
+    error: null,
+    refetch: () => {},
+  };
+  const flow = changeFlowOf(true, source, sink, pinIdsOf(change));
+  expect(flow.blocked).toBe(true);
+  // the same preview for a change that does not add that pin is not blocked
+  expect(changeFlowOf(true, source, sink, ["other"]).blocked).toBe(false);
+  expect(changeFlowOf(true, source, sink).blocked).toBe(false);
+
+  const out = flowHtml(flowOf({ shown: preview, blocked: true }));
+  expect(out).toContain(PIN_BLOCKED);
+  expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Record and apply/);
+  expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Record, decide later/);
+  const open = flowHtml(flowOf({ shown: preview }));
+  expect(open).not.toContain(PIN_BLOCKED);
+  expect(open).not.toMatch(/<button[^>]*disabled=""[^>]*>Record and apply/);
 });

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { HORIZON_TARGET } from "@planner/domain";
 import { afterAll, expect, test } from "vitest";
 import { buildTestApp } from "../test-support.ts";
 
@@ -336,4 +337,98 @@ test("the Paper 3 mock is the next planned HL assessment, with the IB H lessons 
 test("a student may not read the helper", async () => {
   const app = await planner("m4-ib", "student");
   expect((await send(app, "GET", `/api/hl/${IB}`)).status).toBe(403);
+});
+
+test("the helper's choice of a frozen lesson is refused: 422 at preview, 409 at apply, with its sentence", async () => {
+  const app = await planner();
+  // today is Friday 20 November: Monday 23 November is the next teaching day
+  const change = slotPin("h3#1", "IB H|2026-11-23|1");
+  const preview = await send(app, "POST", "/api/changes/preview", change);
+  expect(preview.status).toBe(422);
+  expect(preview.body.error).toMatchObject({
+    code: "move-not-allowed",
+    message: HORIZON_TARGET,
+  });
+  const applied = await send(app, "POST", "/api/changes/apply", {
+    change,
+    mode: "apply",
+    accept: [],
+  });
+  expect(applied.status).toBe(409);
+  expect(applied.body.error).toMatchObject({
+    code: "pin-unavailable",
+    message: HORIZON_TARGET,
+  });
+  expect((await helper(app)).nextFortnight.map((l: Json) => l.chosen)).toEqual([
+    false,
+    false,
+    false,
+    false,
+  ]);
+});
+
+test("a slot holding any pin of hers is chosen, and the helper lists its pins so taking it back removes them", async () => {
+  const app = await planner();
+  const key = "IB H|2026-11-30|1";
+  // her move on the board, not the helper's own pin id
+  const change = {
+    kind: "decisions",
+    courseId: IB,
+    pins: [
+      {
+        id: "move:IB H:h3#1",
+        groupId: "IB H",
+        lessonId: "h3#1",
+        kind: "slot",
+        slotKey: key,
+      },
+    ],
+  };
+  const apply = async (body: Json) => {
+    const preview = await send(app, "POST", "/api/changes/preview", body);
+    expect(preview.status).toBe(200);
+    const applied = await send(app, "POST", "/api/changes/apply", {
+      change: body,
+      mode: "apply",
+      accept: preview.body.proposals.map((p: Json) => ({
+        planId: p.planId,
+        baseRevisionId: p.baseRevisionId,
+        candidateKey: p.candidateKey,
+      })),
+    });
+    expect(applied.status).toBe(200);
+  };
+  await apply(change);
+  const [first] = (await helper(app)).nextFortnight;
+  expect(first).toMatchObject({
+    lessonId: "h3#1",
+    chosen: true,
+    chosenPinIds: ["move:IB H:h3#1"],
+  });
+  // the lesson pinned here is the one a choice here would pin again
+  expect(
+    first.alternatives.find((t: Json) => t.itemId === "h3")?.pinLessonId,
+  ).toBe("h3#1");
+  // choosing again on that slot must take her move away: the helper sends the slot's pins to remove
+  const refused = await send(
+    app,
+    "POST",
+    "/api/changes/preview",
+    slotPin("p3#1", key),
+  );
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.message).toBe(
+    "You put Exam skills 1 of 2 here. Unpin it first.",
+  );
+  await apply({ ...slotPin("p3#1", key), removePinIds: first.chosenPinIds });
+  const again = (await helper(app)).nextFortnight[0];
+  expect(again.chosenPinIds).toEqual([`hl-slot:${key}`]);
+  await apply({
+    kind: "decisions",
+    courseId: IB,
+    removePinIds: again.chosenPinIds,
+  });
+  const back = (await helper(app)).nextFortnight;
+  expect(back.map((l: Json) => l.chosen)).toEqual([false, false, false, false]);
+  expect(back[0].lessonId).toBe("p3#1");
 });

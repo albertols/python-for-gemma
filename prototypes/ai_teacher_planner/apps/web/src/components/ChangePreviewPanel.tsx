@@ -1,4 +1,8 @@
-import type { AffectedLesson, CorrectionEntry } from "@planner/domain";
+import {
+  type AffectedLesson,
+  type CorrectionEntry,
+  changePinConflicts,
+} from "@planner/domain";
 import { useId } from "react";
 import { ApiError } from "../api/client.ts";
 import {
@@ -15,6 +19,22 @@ import { Button } from "./ui/button.tsx";
 
 export const STALE_CHANGE =
   "A plan changed while this was open. Nothing was stored.";
+
+/** Said when a pin of the change cannot be honoured (the conflict is listed above): it cannot be stored. */
+export const PIN_BLOCKED =
+  "A lesson you placed cannot go there, as the conflict above says, so this cannot be recorded. Cancel and choose another lesson.";
+
+/** The ids of the pins a change adds (a `decisions` change's pins); none for any other change. */
+export function pinIdsOf(
+  change: {
+    kind: string;
+    pins?: readonly { id: string }[] | undefined;
+  } | null,
+): string[] {
+  return change?.kind === "decisions"
+    ? (change.pins ?? []).map((p) => p.id)
+    : [];
+}
 
 /** The planner's own words for a refusal, or that it could not be reached. */
 function messageOf(error: unknown): string {
@@ -52,15 +72,23 @@ export interface StoreSink {
  * or a calendar re-import). `active`: there is a change to preview. "apply"
  * accepts every proposal of the preview, "record-only" none. A refusal
  * because a plan changed meanwhile is `stale`; `recompute` asks for the new
- * preview.
+ * preview. `blocked`: a proposal has a conflict naming one of `pinIds` (the
+ * pins the change adds), which the planner would refuse to store (409
+ * `pin-unavailable`), so neither way to record it is offered.
  */
 export function changeFlowOf(
   active: boolean,
   preview: PreviewSource,
   sink: StoreSink,
+  pinIds: readonly string[] = [],
 ) {
   const stale =
     sink.error instanceof ApiError && sink.error.code === "stale-proposal";
+  const blocked =
+    active &&
+    (preview.data?.proposals ?? []).some(
+      (p) => changePinConflicts(pinIds, p.conflicts).length > 0,
+    );
   const failure = preview.error ?? (stale ? null : sink.error);
   return {
     /** There is a change to preview: she has filled in enough. */
@@ -72,6 +100,7 @@ export function changeFlowOf(
     busy: preview.isFetching || preview.isPlaceholderData,
     saving: sink.isPending,
     stale,
+    blocked,
     error: failure ? messageOf(failure) : null,
     reset: () => sink.reset(),
     recompute: () => {
@@ -109,18 +138,23 @@ export function useChangeFlow(
 ): ChangeFlow {
   const preview = useChangePreview(change);
   const apply = useApplyChange();
-  return changeFlowOf(change !== null, preview, {
-    isPending: apply.isPending,
-    error: apply.error,
-    reset: () => apply.reset(),
-    store: (mode, accept) => {
-      if (stored === null) return;
-      apply.mutate(
-        { change: stored, mode, accept },
-        { onSuccess: (result) => onStored(mode, result) },
-      );
+  return changeFlowOf(
+    change !== null,
+    preview,
+    {
+      isPending: apply.isPending,
+      error: apply.error,
+      reset: () => apply.reset(),
+      store: (mode, accept) => {
+        if (stored === null) return;
+        apply.mutate(
+          { change: stored, mode, accept },
+          { onSuccess: (result) => onStored(mode, result) },
+        );
+      },
     },
-  });
+    pinIdsOf(stored),
+  );
 }
 
 export type ChangeFlow = ReturnType<typeof changeFlowOf>;
@@ -171,6 +205,7 @@ export function ChangeFlowView({
           busy={flow.busy}
           saving={flow.saving}
           disabled={disabled}
+          blocked={flow.blocked}
           stale={flow.stale}
           error={flow.error}
           onRecompute={flow.recompute}
@@ -243,6 +278,7 @@ export function ChangePreviewPanel({
   busy = false,
   saving = false,
   disabled = false,
+  blocked = false,
   stale = false,
   error = null,
   onRecompute,
@@ -260,6 +296,8 @@ export function ChangePreviewPanel({
   saving?: boolean;
   /** The change cannot be stored as it stands (nothing chosen yet, nothing hit). */
   disabled?: boolean;
+  /** A pin of the change cannot be honoured (`changeFlowOf`): it cannot be stored, and the panel says why. */
+  blocked?: boolean;
   /** The store was refused: a plan changed after this preview. */
   stale?: boolean;
   /** Why the store was refused, other than staleness. */
@@ -373,12 +411,17 @@ export function ChangePreviewPanel({
           {error}
         </p>
       ) : null}
+      {blocked ? (
+        <p className="rounded-md border-l-4 border-danger bg-muted p-3 font-medium">
+          {PIN_BLOCKED}
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap gap-3">
         <Button
           type="button"
           variant="primary"
-          disabled={off || disabled || stale}
+          disabled={off || disabled || stale || blocked}
           onClick={onApply}
         >
           Record and apply
@@ -386,7 +429,7 @@ export function ChangePreviewPanel({
         {decideLater ? (
           <Button
             type="button"
-            disabled={off || disabled || stale}
+            disabled={off || disabled || stale || blocked}
             onClick={onRecordOnly}
           >
             Record, decide later

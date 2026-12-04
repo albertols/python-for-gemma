@@ -11,17 +11,18 @@ import {
 } from "./hl-helper-model.ts";
 import { CheckIcon, PinIcon } from "./icons.tsx";
 
-/** A topic chosen for a card: the lesson each of its slots gets (one pin per slot). */
+/** A topic chosen for a card: the lesson each of its slots gets (one pin per slot), and the pins there it replaces. */
 export interface SlotChoice {
   slotKey: string;
   itemId: string;
   pins: { slotKey: string; lessonId: string }[];
+  replacing: string[];
 }
 
-/** What the screen has open in the cards: a choice to preview, or a choice being taken back. */
+/** What the screen has open in the cards: a choice to preview, or a choice being taken back (the pins it removes). */
 export type CardOpen =
   | ({ kind: "slot" } & SlotChoice)
-  | { kind: "back"; slotKey: string; slotKeys: string[] };
+  | { kind: "back"; slotKey: string; pinIds: string[] };
 
 const whenOf = (c: LessonCard) =>
   `${fullDay(c.date)}, ${periodsWord(c.periods).toLowerCase()}`;
@@ -99,6 +100,7 @@ function ChangePanel({
                       choice.pinLessonId,
                       choice.lessonsLeft,
                     ),
+                    replacing: card.chosenPinIds,
                   })
                 : undefined
             }

@@ -14,6 +14,7 @@ import { type LessonId, parseLessonId } from "./lessons.ts";
 import {
   type CoverChoice,
   draftsOf,
+  type FlexEdit,
   type HomeworkMode,
   type LessonLogEntry,
   type Merge,
@@ -62,6 +63,10 @@ export type PlanChange =
       holds?: PaceHold[] | undefined;
       removePinIds?: string[] | undefined;
       removeMergeIds?: string[] | undefined;
+      /** Her spare-lesson edits, added or replaced by slot (M5: a spare lesson moves by moving her edit). */
+      flexEdits?: FlexEdit[] | undefined;
+      /** The slots whose edit is removed; an edit in `flexEdits` on the same slot wins. */
+      removeFlexEdits?: SlotKey[] | undefined;
     };
 
 /**

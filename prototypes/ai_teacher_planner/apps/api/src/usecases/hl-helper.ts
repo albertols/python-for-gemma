@@ -45,8 +45,10 @@ export interface FortnightLesson {
   title: string;
   /** A spare lesson (`flex:` id). */
   spare: boolean;
-  /** True when this slot holds her choice (a slot pin `hl-slot:<slotKey>`), which she can take back. */
+  /** True when this slot holds her choice: any slot pin of hers on it (the helper's `hl-slot:<slotKey>` or her move), which she can take back. */
   chosen: boolean;
+  /** The ids of the slot pins on this slot, sorted: "Back to the planned topic" removes them. Empty when not chosen. */
+  chosenPinIds: string[];
   /** Ready to teach there (`teachableAt`), best first. */
   alternatives: Choice<Teachable>[];
   /** Not ready yet there (`notReadyAt`), in her HL order. */
@@ -97,7 +99,7 @@ const byOrder = (a: SowItem, b: SowItem) =>
   a.order - b.order || cmp(a.id, b.id);
 const usable = (s: Slot) => s.status === "open" || s.status === "cover";
 
-/** The slot pin the helper makes for a slot: one per slot, so choosing again replaces it. */
+/** The slot pin the helper makes for a slot: choosing again replaces it (and any other slot pin there, `decisionsFor`). */
 export const hlSlotPinId = (slotKey: SlotKey) => `hl-slot:${slotKey}`;
 
 /**
@@ -167,7 +169,7 @@ export function hlHelperFor(
           (p) =>
             p.kind === "slot" &&
             p.groupId === hlGroupId &&
-            p.id !== hlSlotPinId(slotKey),
+            p.slotKey !== slotKey,
         )
         .map((p) => p.lessonId),
     );
@@ -221,14 +223,22 @@ export function hlHelperFor(
     [fortnight.w1, fortnight.w2].some(
       (monday) => monday !== null && d >= monday && d <= addDays(monday, 6),
     );
+  /** Her slot pins on one of the HL group's slots, whoever made them (one per slot from M5; older data may hold more). */
+  const pinIdsOn = (slotKey: SlotKey) =>
+    inputs.pins
+      .filter(
+        (p) =>
+          p.kind === "slot" && p.groupId === hlGroupId && p.slotKey === slotKey,
+      )
+      .map((p) => p.id)
+      .sort();
   const nextLessons: FortnightLesson[] = hlSlots
     .filter((s) => inFortnight(s.date))
     .map((slot) => ({
       slot,
       ...plannedOn(slot),
-      chosen: inputs.pins.some(
-        (p) => p.kind === "slot" && p.id === hlSlotPinId(slot.key),
-      ),
+      chosen: pinIdsOn(slot.key).length > 0,
+      chosenPinIds: pinIdsOn(slot.key),
       alternatives: teachableAt({ ...args, slotKey: slot.key }).map((t) => ({
         ...t,
         pinLessonId: pinLessonOf(t.itemId, slot.key),

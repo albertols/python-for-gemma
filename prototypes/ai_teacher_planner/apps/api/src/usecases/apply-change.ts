@@ -3,8 +3,13 @@ import {
   type ChangePlan,
   changeCorrections,
   changeLabel,
+  changePinConflicts,
+  freshOnHead,
   type IsoDate,
   type PlanChange,
+  type PlanInputs,
+  type PlanRevision,
+  pinConflictReason,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type {
@@ -19,6 +24,7 @@ import { acceptPlan } from "./accept-plan.ts";
 import { loadPlanInputs } from "./plan-inputs.ts";
 import {
   headsToPlan,
+  pinRefusalOf,
   type ResolvedChange,
   requireChangeAccess,
   resolveChange,
@@ -98,6 +104,35 @@ function withRowsAfter(
 }
 
 /**
+ * Refuses (409 `pin-unavailable`, in both modes) a `decisions` change whose
+ * own new pin the engine cannot honour on the plan as stored now: a pin
+ * conflict naming one of its pins in the plan sequenced from the stored
+ * inputs, the change included, on top of the head. Called once the change is
+ * stored, inside the transaction, so the refusal stores nothing.
+ */
+function refuseUnhonouredPins(
+  repos: Repos,
+  packs: PackStore,
+  change: PlanChange,
+  before: readonly { head: PlanRevision; inputs: PlanInputs }[],
+  today: IsoDate,
+): void {
+  if (change.kind !== "decisions" || !change.pins?.length) return;
+  const plan = before.find((b) => b.head.planId === change.courseId);
+  if (!plan) return;
+  const candidate = freshOnHead(
+    loadPlanInputs(repos, packs, change.courseId, today),
+    plan.head.snapshot,
+  );
+  const [conflict] = changePinConflicts(
+    change.pins.map((p) => p.id),
+    candidate.conflicts,
+  );
+  if (conflict)
+    throw new ApiError(409, "pin-unavailable", pinConflictReason(conflict));
+}
+
+/**
  * Records a change she previewed, in one transaction (spec 10.8): the fact or
  * decision is stored, with what it does to the log of past lessons (in both
  * modes: it is part of the fact; see `changeCorrections`). In "apply" mode each listed
@@ -105,6 +140,8 @@ function withRowsAfter(
  * does, keeping with each new revision the decision rows of its course that the
  * change replaced, so undo can put them back (`undoPlan`); if any is stale (the
  * head moved on, or the plan is no longer the one she saw), the answer is 409 and nothing is stored, not even the fact.
+ * A `decisions` change whose new slot pin is refused (`pinRefusalOf`, as the
+ * preview refuses it) or not honoured is 409 `pin-unavailable`, in both modes.
  */
 export function applyPlanChange(
   repos: Repos,
@@ -150,12 +187,15 @@ export function applyResolved(
     );
   return repos.transaction(() => {
     const resolved = resolve();
+    const refused = pinRefusalOf(repos, packs, body.change, today);
+    if (refused !== null) throw new ApiError(409, "pin-unavailable", refused);
     const before = headsToPlan(repos, packs).map((head) => ({
       head,
       inputs: loadPlanInputs(repos, packs, head.planId, today),
     }));
     const replacing = decisionsBefore(repos, resolved);
     storeChange(repos, resolved, now);
+    refuseUnhonouredPins(repos, packs, body.change, before, today);
     const replaced = withRowsAfter(repos, replacing);
     let corrections = 0;
     for (const { head, inputs } of before) {

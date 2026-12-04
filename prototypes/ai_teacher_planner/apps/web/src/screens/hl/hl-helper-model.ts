@@ -226,8 +226,8 @@ export interface LessonCard {
   slotKey: string;
   /** Every slot of the card, in period order (two for a double). */
   slotKeys: string[];
-  /** The slots that hold her choice. */
-  chosenKeys: string[];
+  /** The ids of the pins that hold her choice on the card's slots, whoever made them, sorted: taking it back removes them. */
+  chosenPinIds: string[];
   date: string;
   week: "W1" | "W2";
   periods: number[];
@@ -317,7 +317,7 @@ function cardOf(lessons: readonly FortnightLessonData[], coreGroupId: string) {
   return {
     slotKey: first.slot.key,
     slotKeys: lessons.map((l) => l.slot.key),
-    chosenKeys: lessons.filter((l) => l.chosen).map((l) => l.slot.key),
+    chosenPinIds: [...new Set(lessons.flatMap((l) => l.chosenPinIds))].sort(),
     date: first.slot.date,
     week: first.slot.weekLabel,
     periods: lessons.map((l) => l.slot.period),
@@ -373,16 +373,12 @@ export function alsoReady(
     }));
 }
 
-/** Taking her choice back: removes the slot pin of each period that holds one, adds none. */
+/** Taking her choice back: removes the pins the helper lists on the card's slots (the helper's or her move), adds none. */
 export function unchooseChange(
   courseId: string,
-  slotKeys: readonly string[],
+  pinIds: readonly string[],
 ): ChangeBody {
-  return {
-    kind: "decisions",
-    courseId,
-    removePinIds: slotKeys.map((k) => `hl-slot:${k}`),
-  };
+  return { kind: "decisions", courseId, removePinIds: [...pinIds] };
 }
 
 /**
@@ -407,12 +403,20 @@ export function doublePins(
   return pins;
 }
 
-/** Choosing a topic for one or two slots: a slot pin each, one per slot, so choosing again replaces it. */
+/**
+ * Choosing a topic for one or two slots: a slot pin each, one per slot, so
+ * choosing again replaces it. `replacing` are the pins on the card's slots
+ * (the card's `chosenPinIds`): any not re-sent here is removed, so a choice
+ * over her move on the board replaces it instead of being refused.
+ */
 export function slotPinsChange(
   courseId: string,
   hlGroupId: string,
   pins: readonly { slotKey: string; lessonId: string }[],
+  replacing: readonly string[] = [],
 ): ChangeBody {
+  const ids = new Set(pins.map((p) => `hl-slot:${p.slotKey}`));
+  const removePinIds = replacing.filter((id) => !ids.has(id));
   return {
     kind: "decisions",
     courseId,
@@ -423,6 +427,7 @@ export function slotPinsChange(
       kind: "slot" as const,
       slotKey: p.slotKey,
     })),
+    ...(removePinIds.length > 0 ? { removePinIds } : {}),
   };
 }
 

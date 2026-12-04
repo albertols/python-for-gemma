@@ -288,6 +288,7 @@ const lessonAt = (
   title,
   spare: false,
   chosen: false,
+  chosenPinIds: [],
   alternatives: [],
   notReady: [],
   ...extra,
@@ -407,19 +408,50 @@ test("the other teachable topics are chips, leaving out those a card already pla
   expect(alsoReady(undefined, cards)).toEqual([]);
 });
 
-test("taking a choice back removes the slot pin of each period that holds one and adds none", () => {
-  expect(unchooseChange("ib-business", ["IB H|2026-11-30|1"])).toEqual({
+test("taking a choice back removes the pins the helper lists on the card's slots, whoever made them, and adds none", () => {
+  expect(unchooseChange("ib-business", ["hl-slot:IB H|2026-11-30|1"])).toEqual({
     kind: "decisions",
     courseId: "ib-business",
     removePinIds: ["hl-slot:IB H|2026-11-30|1"],
   });
   expect(
-    unchooseChange("ib-business", ["IB H|2026-11-30|1", "IB H|2026-11-30|2"]),
+    unchooseChange("ib-business", [
+      "hl-slot:IB H|2026-11-30|2",
+      "move:IB H:h3#1",
+    ]),
   ).toEqual({
     kind: "decisions",
     courseId: "ib-business",
-    removePinIds: ["hl-slot:IB H|2026-11-30|1", "hl-slot:IB H|2026-11-30|2"],
+    removePinIds: ["hl-slot:IB H|2026-11-30|2", "move:IB H:h3#1"],
   });
+});
+
+test("choosing for a slot that holds her move removes that pin too, never the helper's own new one", () => {
+  const key = "IB H|2026-11-30|1";
+  expect(
+    slotPinsChange(
+      "ib-business",
+      "IB H",
+      [{ slotKey: key, lessonId: "p3#1" }],
+      [`hl-slot:${key}`, "move:IB H:h3#1"],
+    ),
+  ).toEqual({
+    kind: "decisions",
+    courseId: "ib-business",
+    pins: [
+      {
+        id: `hl-slot:${key}`,
+        groupId: "IB H",
+        lessonId: "p3#1",
+        kind: "slot",
+        slotKey: key,
+      },
+    ],
+    removePinIds: ["move:IB H:h3#1"],
+  });
+  expect(
+    slotPinsChange("ib-business", "IB H", [{ slotKey: key, lessonId: "p3#1" }]),
+  ).not.toHaveProperty("removePinIds");
 });
 
 test("a double card's choice pins both periods: the topic's next lesson, then the one after", () => {
@@ -451,16 +483,25 @@ test("a double card's choice pins both periods: the topic's next lesson, then th
   ]);
 });
 
-test("a joined card knows its slot keys and which of them hold her choice", () => {
+test("a joined card knows its slot keys and the pins that hold her choice there", () => {
   const [card] = lessonCards(
     [
-      lessonAt("2026-11-30", 1, "h3#1", "Exam skills 1 of 2", { chosen: true }),
-      lessonAt("2026-11-30", 2, "h3#2", "Exam skills 2 of 2", { chosen: true }),
+      lessonAt("2026-11-30", 1, "h3#1", "Exam skills 1 of 2", {
+        chosen: true,
+        chosenPinIds: ["move:IB H:h3#1"],
+      }),
+      lessonAt("2026-11-30", 2, "h3#2", "Exam skills 2 of 2", {
+        chosen: true,
+        chosenPinIds: ["hl-slot:IB H|2026-11-30|2"],
+      }),
     ],
     "IB S",
   );
   expect(card?.slotKeys).toEqual(["IB H|2026-11-30|1", "IB H|2026-11-30|2"]);
-  expect(card?.chosenKeys).toEqual(card?.slotKeys);
+  expect(card?.chosenPinIds).toEqual([
+    "hl-slot:IB H|2026-11-30|2",
+    "move:IB H:h3#1",
+  ]);
 });
 
 test("Coming up: months, one date pill for topics that unlock the same day, and what they wait for", () => {

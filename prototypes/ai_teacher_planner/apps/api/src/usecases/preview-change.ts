@@ -5,9 +5,16 @@ import {
   type CoverChoice,
   can,
   type EventClassification,
+  type GroupId,
   type IsoDate,
+  type LessonId,
+  lessonsFor,
+  type Pin,
   type PlanChange,
+  type PlanInputs,
   type PlanRevision,
+  parseLessonId,
+  pinRefusal,
   previewChange,
   type Term,
   type TimetableVersion,
@@ -150,10 +157,42 @@ function coverChoicesByCourse(
   }
 }
 
+type DecisionsChange = Extract<PlanChange, { kind: "decisions" }>;
+
+/**
+ * The course's stored pins a change names as replaced or removed: those in
+ * `removePinIds`, and those with the id of one of its pins. Not the slot pins
+ * the one-per-slot rule drops (`clashes`): a lesson she pinned on the target
+ * is refused unless the change itself takes that pin away.
+ */
+function replacedPins(stored: readonly Pin[], change: DecisionsChange): Pin[] {
+  const ids = new Set([
+    ...(change.removePinIds ?? []),
+    ...(change.pins ?? []).map((p) => p.id),
+  ]);
+  return stored.filter((p) => ids.has(p.id));
+}
+
+/**
+ * One slot pin per slot and per lesson, whoever made it (pre-flight finding
+ * 6): a stored slot pin under another id is dropped when the change adds a
+ * slot pin of the same group on the same slot or for the same lesson.
+ */
+function clashes(stored: Pin, change: DecisionsChange): boolean {
+  if (stored.kind !== "slot") return false;
+  return (change.pins ?? []).some(
+    (p) =>
+      p.kind === "slot" &&
+      p.id !== stored.id &&
+      p.groupId === stored.groupId &&
+      (p.slotKey === stored.slotKey || p.lessonId === stored.lessonId),
+  );
+}
+
 /** The new decision lists for a `decisions` change: added or replaced by key, and pins or merges removed by id. */
 function decisionsFor(
   repos: Repos,
-  change: Extract<PlanChange, { kind: "decisions" }>,
+  change: DecisionsChange,
 ): Partial<Decisions> {
   courseOrThrow(repos, change.courseId);
   const mine = new Set(
@@ -163,12 +202,16 @@ function decisionsFor(
       .map((g) => g.id),
   );
   const outside = [
-    ...(change.pins ?? []),
-    ...(change.merges ?? []),
-    ...(change.homework ?? []),
-  ]
-    .map((d) => d.groupId)
-    .filter((g) => !mine.has(g));
+    ...[
+      ...(change.pins ?? []),
+      ...(change.merges ?? []),
+      ...(change.homework ?? []),
+    ].map((d) => d.groupId),
+    ...[
+      ...(change.flexEdits ?? []).map((e) => e.slotKey),
+      ...(change.removeFlexEdits ?? []),
+    ].map((k) => k.split("|")[0] ?? ""),
+  ].filter((g) => !mine.has(g));
   if (outside.length > 0)
     throw new ApiError(
       422,
@@ -179,9 +222,18 @@ function decisionsFor(
   const out: Partial<Decisions> = {};
   if (change.pins || change.removePinIds) {
     const gone = new Set(change.removePinIds ?? []);
-    out.pins = byKey("pins", [...stored.pins, ...(change.pins ?? [])]).filter(
-      (p) => !gone.has(p.id),
-    );
+    out.pins = byKey("pins", [
+      ...stored.pins.filter((p) => !clashes(p, change)),
+      ...(change.pins ?? []),
+    ]).filter((p) => !gone.has(p.id));
+  }
+  if (change.flexEdits || change.removeFlexEdits) {
+    // removed first, so a move's edit on the same slot is kept
+    const gone = new Set(change.removeFlexEdits ?? []);
+    out.flexEdits = byKey("flexEdits", [
+      ...stored.flexEdits.filter((e) => !gone.has(e.slotKey)),
+      ...(change.flexEdits ?? []),
+    ]);
   }
   if (change.merges || change.removeMergeIds) {
     const gone = new Set(change.removeMergeIds ?? []);
@@ -195,6 +247,61 @@ function decisionsFor(
   if (change.holds)
     out.holds = byKey("holds", [...stored.holds, ...change.holds]);
   return out;
+}
+
+/** A lesson's title as the HL helper words it: "Markets 2 of 4", "Markets, extra lesson 1", else its id. */
+function lessonTitle(
+  inputs: PlanInputs,
+  groupId: GroupId,
+): (lessonId: LessonId) => string {
+  const itemOf = new Map(inputs.items.map((i) => [i.id, i]));
+  return (lessonId) => {
+    const id = parseLessonId(lessonId);
+    const item =
+      id.kind === "lesson" || id.kind === "extra"
+        ? itemOf.get(id.itemId)
+        : undefined;
+    if (!item || (id.kind !== "lesson" && id.kind !== "extra")) return lessonId;
+    return id.kind === "extra"
+      ? `${item.title}, extra lesson ${id.n}`
+      : `${item.title} ${id.n} of ${lessonsFor(item, inputs.overrides, groupId)}`;
+  };
+}
+
+/**
+ * Why the new slot pins of a `decisions` change are refused (pre-flight
+ * finding 3): the first `pinRefusal` on the head of the change's course, with
+ * the pins the change replaces or removes as `replacing`. Null for any other
+ * change, for one with no slot pin, or for a course with no plan.
+ */
+export function pinRefusalOf(
+  repos: Repos,
+  packs: PackStore,
+  change: PlanChange,
+  today: IsoDate,
+): string | null {
+  if (change.kind !== "decisions") return null;
+  const pins = (change.pins ?? []).filter((p) => p.kind === "slot");
+  if (pins.length === 0) return null;
+  const head = headsToPlan(repos, packs).find(
+    (h) => h.planId === change.courseId,
+  );
+  if (!head) return null;
+  const inputs = loadPlanInputs(repos, packs, change.courseId, today);
+  const replacing = replacedPins(inputs.pins, change);
+  for (const pin of pins) {
+    const reason = pinRefusal({
+      head: head.snapshot,
+      slots: inputs.slots,
+      today,
+      pin,
+      replacing,
+      exams: inputs.exams,
+      titleOf: lessonTitle(inputs, pin.groupId),
+    });
+    if (reason !== null) return reason;
+  }
+  return null;
 }
 
 /** A new or changed timetable version, checked as Setup checks a grid. */
@@ -397,13 +504,10 @@ export function previewPlanChange(
   now: Date,
 ): ChangePreviewResult {
   requireChangeAccess(principal, change);
-  return previewResolved(
-    repos,
-    packs,
-    principal,
-    resolveChange(repos, change, now, "preview"),
-    today,
-  );
+  const resolved = resolveChange(repos, change, now, "preview");
+  const refused = pinRefusalOf(repos, packs, change, today);
+  if (refused !== null) throw new ApiError(422, "move-not-allowed", refused);
+  return previewResolved(repos, packs, principal, resolved, today);
 }
 
 /** `previewPlanChange` for a change already resolved (a re-import, whose import its use case reads). */

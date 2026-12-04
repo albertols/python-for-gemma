@@ -44,6 +44,15 @@ const pin = z.discriminatedUnion("kind", [
   }),
 ]);
 
+/** Her edit of a spare lesson (packages/domain plan.ts `FlexEdit`), keyed by its slot. */
+const flexEdit = z.object({
+  slotKey: z.string(),
+  title: z.string().max(60).nullable(),
+  purpose: z
+    .enum(["exam-practice", "support", "independent-study", "revision"])
+    .nullable(),
+});
+
 /** A `PlanChange` (packages/domain reflow.ts). Her confirmations carry their id; their provenance is always "teacher". */
 export const planChange = z.discriminatedUnion("kind", [
   z.object({
@@ -92,6 +101,9 @@ export const planChange = z.discriminatedUnion("kind", [
       .optional(),
     removePinIds: z.array(z.string()).optional(),
     removeMergeIds: z.array(z.string()).optional(),
+    // M5: a spare lesson moves by moving her edit (Task 5.1)
+    flexEdits: z.array(flexEdit).optional(),
+    removeFlexEdits: z.array(z.string()).optional(),
   }),
 ]);
 
@@ -122,7 +134,9 @@ const preview = createRoute({
     ),
     404: errorResponse("There is no such cancellation or course"),
     409: errorResponse("A confirmation id or date is already taken"),
-    422: errorResponse("The change makes no sense; the reason says why"),
+    422: errorResponse(
+      "The change makes no sense; the reason says why. move-not-allowed: a new slot pin goes where a lesson cannot be moved to (pinRefusal), with the reason",
+    ),
   },
 });
 const apply = createRoute({
@@ -166,7 +180,7 @@ const apply = createRoute({
     ),
     404: errorResponse("There is no such cancellation or course"),
     409: errorResponse(
-      "stale-proposal: a plan changed after the preview; nothing is stored, not even the fact",
+      "stale-proposal: a plan changed after the preview; nothing is stored, not even the fact. pin-unavailable: a new slot pin is refused (as the preview refuses it) or the plan cannot honour a pin of the change; nothing is stored",
     ),
     422: errorResponse("The change makes no sense; the reason says why"),
   },

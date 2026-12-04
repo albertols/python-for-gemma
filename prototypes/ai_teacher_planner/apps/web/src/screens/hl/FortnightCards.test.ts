@@ -37,6 +37,7 @@ const lesson = (
   title,
   spare: false,
   chosen: false,
+  chosenPinIds: [],
   alternatives: [],
   notReady: [],
   ...extra,
@@ -104,6 +105,7 @@ test("a card holding her choice says so and offers to take it back", () => {
     [
       lesson("2026-11-30", 1, "h3#1", "Exam skills 1 of 2", {
         chosen: true,
+        chosenPinIds: ["hl-slot:IB H|2026-11-30|1"],
         alternatives: [alt("p3", "Paper 3 preparation", 4)],
       }),
     ],
