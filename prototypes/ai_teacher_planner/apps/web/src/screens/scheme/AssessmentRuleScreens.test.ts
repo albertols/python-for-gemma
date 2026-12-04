@@ -63,6 +63,7 @@ const view = (over: Partial<RuleView> = {}): RuleView => ({
     choices: {},
   },
   switchable: true,
+  board: "IAL",
   reports: [row("Report 4: Long")],
   outcomes: [outcome("Report 4: Long")],
   gone: [],

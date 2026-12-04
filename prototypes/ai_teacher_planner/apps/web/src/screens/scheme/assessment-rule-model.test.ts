@@ -91,6 +91,9 @@ test("dates and lengths", () => {
 });
 
 test("what the rule's usual marks work out to", () => {
-  expect(outcomeOnly(20)).toBe("30 minutes, whole lesson");
-  expect(outcomeOnly(10)).toBe("15 minutes, part of a lesson");
+  expect(outcomeOnly(20, "IAL")).toBe("30 minutes, whole lesson");
+  expect(outcomeOnly(10, "IAL")).toBe("15 minutes, part of a lesson");
+  // IB and IGCSE have no default length for a mark, so no minutes
+  expect(outcomeOnly(20, "IB")).toBe("whole lesson");
+  expect(outcomeOnly(20, "IGCSE")).toBe("whole lesson");
 });

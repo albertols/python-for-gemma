@@ -274,7 +274,7 @@ function RuleForm({
           </label>
           <p id={hint} className="pb-1 text-muted-foreground">
             {marksNumber !== null && marksNumber >= 1
-              ? outcomeOnly(marksNumber)
+              ? outcomeOnly(marksNumber, view.board)
               : "Enter a whole number of marks."}
           </p>
         </div>

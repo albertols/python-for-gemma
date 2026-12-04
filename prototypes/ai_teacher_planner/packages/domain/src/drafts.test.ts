@@ -1,6 +1,11 @@
-import { RULE_REPORTS, ruleWorld } from "@planner/fixtures";
+import { ibWorld, RULE_REPORTS, ruleWorld } from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
-import { draftId, type ReportKey, reportKey } from "./assessment-rule.ts";
+import {
+  draftId,
+  type ReportKey,
+  reportKey,
+  ruleDefaultsFor,
+} from "./assessment-rule.ts";
 import {
   type CarriedDrafts,
   type DraftResult,
@@ -612,5 +617,83 @@ describe("names", () => {
     expect(reportNameOf("11/-/Report 2: Long")).toBe("Report 2: Long");
     expect(shortReportName("Report 4: Long")).toBe("Report 4");
     expect(shortReportName("Final report")).toBe("Final report");
+  });
+});
+
+describe("an IB course with the rule on (Task F.6, synthetic, shaped like a real Year 12 IB year)", () => {
+  const ibReport = (
+    id: string,
+    name: string,
+    deadline: string,
+  ): ReportWindow => ({
+    ...rw1,
+    id,
+    yearGroup: 12,
+    programme: "IB",
+    name,
+    dataDeadline: deadline,
+  });
+  const reports = [
+    ibReport("ib1", "Report 1", "2026-10-26"),
+    ibReport("ib2", "Report 2", "2027-03-10"),
+    ibReport("ib3", "Report 3", "2027-04-26"),
+    ibReport("ib4", "Report 4", "2027-06-08"),
+  ];
+  const [k1, k2, k3, k4] = reports.map(reportKey) as [
+    ReportKey,
+    ReportKey,
+    ReportKey,
+    ReportKey,
+  ];
+  const IBC = "ib-business";
+  const unit = (id: string, order: number, date: string): SowItem => ({
+    ...herItem(id, { date }, order),
+    courseId: IBC,
+  });
+  function ib(r4: "class" | "mocks"): PlanInputs {
+    const w = ibWorld();
+    return {
+      ...w,
+      items: [
+        ...w.items,
+        unit("u1-exam", 7, "2026-12-17"),
+        unit("u4-exam", 8, "2027-04-15"),
+      ],
+      drafting: {
+        rule: {
+          courseId: IBC,
+          enabled: true,
+          ...ruleDefaultsFor("IB"),
+          choices: { [k1]: "class", [k2]: "class", [k3]: "class", [k4]: r4 },
+        },
+        board: "IB",
+        reports,
+        skips: [],
+      },
+    };
+  }
+  const result = (w: PlanInputs) =>
+    draftAssessments(w, sequence({ ...w, drafting: null }), NO_CARRIED);
+  const yours = (r: DraftResult, key: ReportKey) =>
+    r.reports.find((x) => x.reportKey === key)?.yours;
+
+  test("her unit assessments cover Reports 2 and 3; Report 4 gets one draft, on IB S only", () => {
+    const r = result(ib("class"));
+    expect(statusOf(r, k1)).toBe("past");
+    expect(yours(r, k2)).toEqual(["u1-exam"]);
+    expect(yours(r, k3)).toEqual(["u4-exam"]);
+    expect(yours(r, k4)).toEqual([]);
+    expect(statusOf(r, k4)).toBe("drafted");
+    expect(
+      r.anchors
+        .filter((a) => a.draft)
+        .map((a) => [a.groupId, a.draft?.reportKey]),
+    ).toEqual([["IB S", k4]]);
+  });
+
+  test("choosing the mocks for Report 4 leaves no draft", () => {
+    const r = result(ib("mocks"));
+    expect(r.anchors.filter((a) => a.draft)).toEqual([]);
+    expect(statusOf(r, k4)).toBe("not-class");
   });
 });

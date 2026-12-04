@@ -14,6 +14,8 @@ import { dayHeading, fullDay, shortDate } from "../../lib/dates.ts";
 export interface RuleView {
   rule: AssessmentRule;
   switchable: boolean;
+  /** The course's board: only IAL has a default length for a mark. */
+  board: "IAL" | "IB" | "IGCSE";
   reports: ReportRow[];
   outcomes: ReportOutcome[] | null;
   gone: { reportKey: string; choice: ReportChoice }[];
@@ -49,9 +51,12 @@ export function lengthText(
   return minutes === null ? use : `${minutes} minutes, ${use}`;
 }
 
-/** What her usual marks come to: the length and how much of a lesson it takes (IAL, 1.5 minutes a mark). */
-export function outcomeOnly(marks: number): string {
-  const minutes = defaultDuration("IAL", marks);
+/** What her usual marks come to: the length and how much of a lesson it takes (IAL, 1.5 minutes a mark; other boards: a whole lesson, no minutes). */
+export function outcomeOnly(
+  marks: number,
+  board: "IAL" | "IB" | "IGCSE",
+): string {
+  const minutes = defaultDuration(board, marks);
   return lengthText(minutes, defaultSlotUse(minutes));
 }
 

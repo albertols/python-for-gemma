@@ -1,5 +1,6 @@
 import {
   type AssessmentRule,
+  type Course,
   type CourseId,
   type DraftingInputs,
   type DraftPlacement,
@@ -36,6 +37,7 @@ export interface AssessmentRuleView {
   rule: AssessmentRule;
   /** Whether the rule can be switched on: for IAL and IB courses in this version. */
   switchable: boolean;
+  board: Course["board"];
   reports: ReportRow[];
   /** What the plan did with each report; null until the course can be planned (no locked pack, or a group with no position). */
   outcomes: ReportOutcome[] | null;
@@ -106,6 +108,7 @@ export function assessmentRuleView(
   return {
     rule,
     switchable: ruleSwitchable(course.board),
+    board: course.board,
     reports,
     outcomes,
     gone,
