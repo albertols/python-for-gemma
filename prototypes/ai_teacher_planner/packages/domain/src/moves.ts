@@ -38,8 +38,9 @@ export const EXTRA_CANNOT_MOVE =
 export const ASSESSMENT_CANNOT_MOVE = "Change its date in the scheme of work.";
 export const DRAFT_CANNOT_MOVE = "Make it mine first.";
 export const NOT_IN_PLAN = "This lesson is not in the plan.";
-const HOMEWORK_CANNOT_MOVE = "You set this as homework, so it takes no lesson.";
-const DECLARED_CANNOT_MOVE =
+export const HOMEWORK_CANNOT_MOVE =
+  "You set this as homework, so it takes no lesson.";
+export const DECLARED_CANNOT_MOVE =
   "You said this was taught before you started using the planner.";
 export const REVISION_BLOCK =
   "The revision block is all spare lessons already.";

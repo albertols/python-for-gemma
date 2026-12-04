@@ -250,7 +250,7 @@ function decisionsFor(
 }
 
 /** A lesson's title as the HL helper words it: "Markets 2 of 4", "Markets, extra lesson 1", else its id. */
-function lessonTitle(
+export function lessonTitle(
   inputs: PlanInputs,
   groupId: GroupId,
 ): (lessonId: LessonId) => string {

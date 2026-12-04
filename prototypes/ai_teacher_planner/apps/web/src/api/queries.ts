@@ -1128,6 +1128,38 @@ export function useUndoPlan(courseId: string) {
   });
 }
 
+export type MoveTargetsData = InferResponseType<
+  (typeof api.api.plans)[":courseId"]["move-targets"]["$get"],
+  200
+>;
+export type MoveTargetData = MoveTargetsData["targets"][number];
+
+/**
+ * Where one lesson can go ("Move to…"). Asked afresh each time the dialog
+ * opens (`enabled`), never served from an older look at the board; under
+ * "board" so any change of the plan drops it.
+ */
+export function useMoveTargets(
+  courseId: string,
+  groupId: string,
+  lessonId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ["board", "move-targets", courseId, groupId, lessonId],
+    enabled,
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: () =>
+      call<MoveTargetsData>(() =>
+        api.api.plans[":courseId"]["move-targets"].$get({
+          param: { courseId },
+          query: { groupId, lessonId },
+        }),
+      ),
+  });
+}
+
 // ---- M3: a change she previews, then records and applies or decides later ----
 
 export type ChangeBody = InferRequestType<

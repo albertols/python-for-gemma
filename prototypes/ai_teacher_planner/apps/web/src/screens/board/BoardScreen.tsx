@@ -1,5 +1,5 @@
 import { addDays, type Fortnight, isIsoDate, mondayOf } from "@planner/domain";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   useBoardDays,
@@ -39,6 +39,12 @@ import { ExportMenu } from "./ExportMenu.tsx";
 import { FortnightGrid, WeekPanel } from "./FortnightGrid.tsx";
 import { GroupFilter } from "./GroupFilter.tsx";
 import { groupsParam, parseGroups, toggleGroup } from "./group-filter.ts";
+import {
+  MoveDialog,
+  type MovedLesson,
+  type MoveRequest,
+  OpenMoveLesson,
+} from "./MoveDialog.tsx";
 
 /** A fortnight is named by its first Monday (Week 1's, or Week 2's when there is no Week 1). */
 const startOf = (f: Fortnight) => f.w1 ?? f.w2 ?? "";
@@ -129,6 +135,25 @@ export function BoardScreen() {
     setLost(null);
     if (lostFrom.current?.isConnected) lostFrom.current.focus();
   };
+  // "Move to…" from a lesson's menu or its M key; after a move, the lesson to focus in its new place
+  const [move, setMove] = useState<MoveRequest | null>(null);
+  const moveFrom = useRef<HTMLElement | null>(null);
+  const openMove = useMemo(
+    () => ({
+      today: config.data?.today ?? "",
+      open: (request: MoveRequest, returnTo: HTMLElement | null) => {
+        moveFrom.current = returnTo;
+        setMove(request);
+      },
+    }),
+    [config.data?.today],
+  );
+  const closeMove = () => {
+    setMove(null);
+    if (moveFrom.current?.isConnected) moveFrom.current.focus();
+    moveFrom.current = null;
+  };
+  const [moved, setMoved] = useState<MovedLesson | null>(null);
   const plan = useMemo(() => {
     if (!placements.data) return null;
     const counts = new Map(
@@ -148,6 +173,35 @@ export function BoardScreen() {
       declared: declaredFor(placements.data.declared),
     };
   }, [placements.data, clips.data, stranded]);
+
+  // Once the plan shows the lesson in its new slot (the board may first have to move to that week), the focus goes to it.
+  useEffect(() => {
+    if (!moved) return;
+    const card = plan?.cards.get(moved.slotKey);
+    if (!card?.lessonIds.includes(moved.lessonId)) return;
+    const date = moved.slotKey.split("|")[1] ?? "";
+    for (const cell of document.querySelectorAll<HTMLElement>(
+      `td[data-date="${date}"]`,
+    )) {
+      if (
+        cell.dataset.group !== moved.groupId ||
+        !(cell.dataset.lessons ?? "").split(" ").includes(moved.lessonId)
+      )
+        continue;
+      const stop =
+        cell.querySelector<HTMLElement>("[data-title-stop]") ??
+        cell.querySelector<HTMLElement>("[data-lesson-menu] button");
+      if (!stop) continue;
+      stop.focus();
+      setMoved(null);
+      return;
+    }
+  });
+  useEffect(() => {
+    if (!moved) return;
+    const t = setTimeout(() => setMoved(null), 10_000);
+    return () => clearTimeout(t);
+  }, [moved]);
 
   const failed = [config, fortnights, timetable, days, slots, events].find(
     (q) => q.isError,
@@ -181,6 +235,14 @@ export function BoardScreen() {
     setParams(next);
   };
   const open = (f: Fortnight | undefined | null) => openAt(f && startOf(f));
+  /** The lesson was moved: the board goes to its new week when that is not on screen, then focuses it (the effect above). */
+  const onMoved = (m: MovedLesson) => {
+    moveFrom.current = null;
+    setMove(null);
+    const date = m.slotKey.split("|")[1] ?? "";
+    if (!range || date < range.from || date > range.to) openAt(date);
+    setMoved(m);
+  };
   const setView = (view: "fortnight" | "week") => {
     const next = new URLSearchParams(params);
     if (view === "week") next.set("view", "week");
@@ -371,20 +433,23 @@ export function BoardScreen() {
       </div>
       <div className="mt-6">
         <OpenLostLesson.Provider value={openLost}>
-          {oneWeek ? (
-            <WeekPanel week={oneWeek} colours={colours} />
-          ) : board && current ? (
-            <FortnightGrid
-              w1={board.w1}
-              w2={board.w2}
-              breakBefore={current.breakBefore}
-              colours={colours}
-            />
-          ) : noFortnight ? null : (
-            <Loading what="the fortnight" />
-          )}
+          <OpenMoveLesson.Provider value={openMove}>
+            {oneWeek ? (
+              <WeekPanel week={oneWeek} colours={colours} />
+            ) : board && current ? (
+              <FortnightGrid
+                w1={board.w1}
+                w2={board.w2}
+                breakBefore={current.breakBefore}
+                colours={colours}
+              />
+            ) : noFortnight ? null : (
+              <Loading what="the fortnight" />
+            )}
+          </OpenMoveLesson.Provider>
         </OpenLostLesson.Provider>
       </div>
+      <MoveDialog request={move} onClose={closeMove} onMoved={onMoved} />
       {config.data ? (
         <CancelLessonsDialog
           open={lost !== null}

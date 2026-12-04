@@ -1,5 +1,5 @@
 import type { PlacementState, SlotStatus } from "@planner/domain";
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import {
   DRAFT_LABEL,
   PURPOSE_LABEL,
@@ -82,6 +82,7 @@ export function LessonCard({
   status,
   popoverOnLeft = false,
   defaultOpen = false,
+  onOpen,
 }: {
   card: CardModel;
   status: SlotStatus;
@@ -89,6 +90,8 @@ export function LessonCard({
   defaultOpen?: boolean;
   /** The spare lesson's panel opens leftwards, for the last days of the week. */
   popoverOnLeft?: boolean;
+  /** The title is a button, a focus stop of its own ("Open {title}"), that does this. */
+  onOpen?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined;
 }) {
   const ai = card.provenance.origin === "ai" ? card.provenance.ai : null;
   // an assessment card says "Assessment" on its second line, so its first is the title alone
@@ -118,12 +121,25 @@ export function LessonCard({
           </Disclosure>
         </span>
       ) : (
-        <span
-          aria-hidden="true"
-          className={`${SMALL} truncate font-medium ${card.state === "skipped" ? "line-through" : ""}`}
-        >
-          {card.extra ? card.title : line}
-        </span>
+        (() => {
+          const face = `${SMALL} truncate font-medium ${card.state === "skipped" ? "line-through" : ""}`;
+          const words = card.extra ? card.title : line;
+          return onOpen ? (
+            <button
+              type="button"
+              data-title-stop
+              aria-label={`Open ${words}`}
+              onClick={onOpen}
+              className={`${face} w-full rounded-sm text-left`}
+            >
+              {words}
+            </button>
+          ) : (
+            <span aria-hidden="true" className={face}>
+              {words}
+            </span>
+          );
+        })()
       )}
       {card.extra ? (
         // "3 of 3 · extra" is too long to share the title's line in a narrow cell
@@ -153,7 +169,25 @@ export function LessonCard({
             {card.assessment.title}
           </span>
         ) : null}
-        {card.pinned ? <span>Pinned</span> : null}
+        {card.pinned ? (
+          <span className="inline-flex items-center gap-0.5" data-pinned>
+            <svg
+              viewBox="0 0 24 24"
+              width="12"
+              height="12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 17v5" />
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+            </svg>
+            Pinned by you
+          </span>
+        ) : null}
         {card.clips ? (
           <span className="inline-flex items-center gap-0.5" data-clips>
             <svg

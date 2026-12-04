@@ -3,8 +3,10 @@ import type { Config } from "../config.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
 import { acceptPlan } from "../usecases/accept-plan.ts";
+import { moveTargetsFor } from "../usecases/move-targets.ts";
 import { placementsIn } from "../usecases/placements.ts";
 import { courseOrThrow, loadPlanInputs } from "../usecases/plan-inputs.ts";
+
 import { savePositions } from "../usecases/positions.ts";
 import { planStatus, proposePlan } from "../usecases/propose-plan.ts";
 import { undoPlan } from "../usecases/undo-plan.ts";
@@ -172,6 +174,45 @@ const placements = createRoute({
   },
 });
 
+const moveTargetsRoute = createRoute({
+  method: "get",
+  path: "/api/plans/{courseId}/move-targets",
+  ...guard("lesson-plans", "view"),
+  request: {
+    params,
+    query: z.object({
+      groupId: z.string().min(1),
+      lessonId: z.string().min(1),
+    }),
+  },
+  responses: {
+    200: {
+      description:
+        "Where one lesson of a group can go: the group's slots from today in slot order (each period of a double on its own), each with what is there now (`holds`, `holdsTitle`) and whether the lesson can go there, with the reason when it cannot. `movable` false says why the lesson cannot move at all, and every target then repeats it. A merged second lesson answers for its first. Reads only",
+      content: json(
+        z.object({
+          lessonId: z.string(),
+          title: z.string(),
+          movable: z.boolean(),
+          reason: z.string().nullable(),
+          targets: z.array(
+            z.object({
+              slotKey: z.string(),
+              date: isoDate,
+              period: z.number().int(),
+              holds: z.string().nullable(),
+              holdsTitle: z.string().nullable(),
+              allowed: z.boolean(),
+              reason: z.string().nullable(),
+            }),
+          ),
+        }),
+      ),
+    },
+    404: errorResponse("There is no such course, plan or group"),
+  },
+});
+
 export function planRoutes(deps: {
   config: Config;
   repos: Repos;
@@ -224,6 +265,14 @@ export function planRoutes(deps: {
       const { courseId } = c.req.valid("param");
       savePositions(repos, courseId, c.req.valid("json").positions);
       return c.json(repos.facts.positions(courseId), 200);
+    })
+    .openapi(moveTargetsRoute, (c) => {
+      const { courseId } = c.req.valid("param");
+      const { groupId, lessonId } = c.req.valid("query");
+      return c.json(
+        moveTargetsFor(repos, packs, courseId, groupId, lessonId, today()),
+        200,
+      );
     })
     .openapi(placements, (c) => {
       const { from, to } = c.req.valid("query");

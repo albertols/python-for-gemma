@@ -290,7 +290,7 @@ export function describeCard(card: CardModel, status: SlotStatus): string {
         ? `with ${card.assessment.title} in the lesson, ${DRAFT_LABEL}: ${card.rule.reason}`
         : `with ${card.assessment.title} in the lesson`,
     );
-  if (card.pinned) parts.push("pinned");
+  if (card.pinned) parts.push("pinned by you");
   if (card.clips)
     parts.push(
       `${card.clips === 1 ? "1 file" : `${card.clips} files`} attached`,

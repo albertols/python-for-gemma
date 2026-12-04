@@ -500,8 +500,15 @@ When(
       name: /^Lesson menu, 13 3, Thursday 26 November/,
     });
     await expect(panel).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(panel.getByRole("button", { name: action })).toBeFocused();
+    // the menu lists "Move to…" first, then the action asked for
+    const wanted = panel.getByRole("button", { name: action });
+    for (
+      let tabs = 0;
+      tabs < 3 && !(await wanted.evaluate((b) => b === document.activeElement));
+      tabs++
+    )
+      await page.keyboard.press("Tab");
+    await expect(wanted).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(dialog(page)).toBeVisible();
   },

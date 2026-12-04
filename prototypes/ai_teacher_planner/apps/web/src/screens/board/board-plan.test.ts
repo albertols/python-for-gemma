@@ -40,6 +40,7 @@ import {
   describeCard,
   withClips,
 } from "./board-plan.ts";
+import { OpenMoveLesson } from "./MoveDialog.tsx";
 import { prefillOf, SlotCell } from "./SlotCell.tsx";
 
 const days = toCalendarDays(syntheticRows(), SYNTHETIC_TERMS);
@@ -355,6 +356,57 @@ test("on the board a lesson's cell has a menu that opens A lesson was lost; with
   expect(onBoard).toContain('aria-expanded="false"');
   // a picture or a test without the board's dialog draws no menu
   expect(html(cell)).not.toContain("Lesson menu");
+});
+
+test("with the move dialog too, a card has two focus stops: its title as a button and its menu", () => {
+  const cell = cellAt(
+    boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
+      cards: planCards,
+    }),
+    "2026-11-18",
+    2,
+  );
+  if (!cell?.card) throw new Error("no such cell");
+  const out = renderToStaticMarkup(
+    createElement(
+      OpenLostLesson.Provider,
+      { value: () => {} },
+      createElement(
+        OpenMoveLesson.Provider,
+        { value: { today: "2026-11-09", open: () => {} } },
+        createElement(SlotCell, { cell, colour: "g1", reason: null }),
+      ),
+    ),
+  );
+  // its name holds the words it shows, so a voice command by what is on screen works
+  expect(out).toContain(
+    `aria-label="Open ${cell.card.title} · ${cell.card.sub}"`,
+  );
+  expect(out).toContain("data-title-stop");
+  expect(out).toContain("Lesson menu");
+  // the cell says which lessons it holds, so the board can find one again after a move
+  expect(out).toContain(`data-lessons="${cell.card.lessonIds.join(" ")}"`);
+  expect(out).toContain('data-group="13 1"');
+  // without the board's dialogs (Today, a picture) the title is plain text, as before
+  expect(html(cell)).not.toContain("data-title-stop");
+});
+
+test("a lesson she pinned says Pinned by you, drawn and described", () => {
+  const key = "13 1|2026-11-18|2";
+  const card = { ...(planCards.get(key) as CardModel), pinned: true };
+  const out = renderToStaticMarkup(
+    createElement(LessonCard, { card, status: "open" }),
+  );
+  expect(out).toContain("Pinned by you");
+  expect(describeCard(card, "open")).toContain(", pinned by you");
+  expect(
+    renderToStaticMarkup(
+      createElement(LessonCard, {
+        card: { ...card, pinned: false },
+        status: "open",
+      }),
+    ),
+  ).not.toContain("Pinned");
 });
 
 test("the menu fills the dialog with the lesson's group, day and periods (both of a double)", () => {

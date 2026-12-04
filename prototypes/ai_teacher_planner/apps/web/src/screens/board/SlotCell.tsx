@@ -1,8 +1,6 @@
 import { weekdayOf } from "@planner/domain";
-import { useContext, useId, useRef } from "react";
+import { type KeyboardEvent, type MouseEvent, useContext, useId } from "react";
 import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
-import { Button } from "../../components/ui/button.tsx";
-import { Disclosure } from "../../components/ui/disclosure.tsx";
 import { fullDay } from "../../lib/dates.ts";
 import { NEEDS_DECISION } from "../../lib/plan-words.ts";
 import { groupColour } from "../../theme/group-colours.ts";
@@ -12,6 +10,9 @@ import {
 } from "../today/CancelLessonsDialog.tsx";
 import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
+import { LessonMenu } from "./LessonMenu.tsx";
+import { OpenMoveLesson } from "./MoveDialog.tsx";
+import { lessonActions } from "./move-model.ts";
 
 const PERIODS_PER_DAY = 6;
 
@@ -28,56 +29,6 @@ export function prefillOf(
   return { groupId: cell.groupId, date: cell.date, periods };
 }
 
-/**
- * The lesson's own menu on the board: "A lesson was lost…" for this lesson.
- * Choosing it closes the menu and hands over the menu's button, so the focus
- * can go back there when the dialog closes (the panel's own button is gone
- * by then).
- */
-function LessonMenu({
-  name,
-  onLeft,
-  onLost,
-}: {
-  /** "13 3, Thursday 26 November, period 3": the menu's name. */
-  name: string;
-  onLeft: boolean;
-  onLost: (returnTo: HTMLElement | null) => void;
-}) {
-  const root = useRef<HTMLSpanElement>(null);
-  return (
-    <span ref={root} className="float-right">
-      <Disclosure
-        label={`Lesson menu, ${name}`}
-        buttonLabel={
-          <>
-            <span aria-hidden="true">⋯</span>
-            <span className="sr-only">Lesson menu</span>
-          </>
-        }
-        buttonClassName="!px-1 !py-0 !text-xs"
-        panelClassName={`!w-56 font-normal ${onLeft ? "!left-auto right-0" : ""}`}
-      >
-        {(close) => (
-          <Button
-            type="button"
-            className="w-full"
-            onClick={() => {
-              const trigger =
-                root.current?.querySelector<HTMLElement>(
-                  "button[aria-expanded]",
-                ) ?? null;
-              close();
-              onLost(trigger);
-            }}
-          >
-            A lesson was lost…
-          </Button>
-        )}
-      </Disclosure>
-    </span>
-  );
-}
 const base = "border border-border overflow-hidden p-1 text-sm";
 
 /**
@@ -99,6 +50,7 @@ export function SlotCell({
   const when = `${fullDay(cell.date)}, period ${cell.period}`;
   const descriptionId = useId();
   const openLost = useContext(OpenLostLesson);
+  const openMove = useContext(OpenMoveLesson);
   const common = {
     "data-kind": cell.kind,
     "data-date": cell.date,
@@ -143,8 +95,49 @@ export function SlotCell({
       : declared
         ? `Declared: ${declared.join(", ")}`
         : null;
-    const menu =
-      openLost !== null && card !== null && card.kind !== "assessment";
+    // the one model the menu lists (and the lesson drawer will): Move to… and A lesson was lost…
+    const actions =
+      card !== null && card.kind !== "assessment"
+        ? lessonActions(
+            card,
+            { date: cell.date, today: openMove?.today ?? cell.date },
+            { move: openMove !== null, lost: openLost !== null },
+          )
+        : [];
+    const menu = actions.length > 0;
+    /** Enter on the title: the lesson drawer's job (5.6); until it exists the title opens the lesson's menu. */
+    const openMenu = (e: MouseEvent<HTMLButtonElement>) =>
+      e.currentTarget
+        .closest("td")
+        ?.querySelector<HTMLElement>("[data-lesson-menu] button")
+        ?.click();
+    const choose = (id: "move" | "lost", returnTo: HTMLElement | null) => {
+      if (id === "lost" && openLost)
+        openLost(prefillOf({ ...cell, groupId: slot.groupId }), returnTo);
+      if (id === "move" && openMove && card)
+        openMove.open(
+          {
+            groupId: slot.groupId,
+            // a merged pair moves as its first lesson
+            lessonId: card.lessonIds[0] ?? "",
+            title: card.title,
+            unavailable:
+              actions.find((a) => a.id === "move")?.unavailable ?? null,
+          },
+          returnTo,
+        );
+    };
+    // M on a focus stop of the card (its title, its menu button, a spare lesson's own button) opens Move to…
+    const onKeyDown = (e: KeyboardEvent<HTMLTableCellElement>) => {
+      if (e.key.toLowerCase() !== "m" || e.ctrlKey || e.metaKey || e.altKey)
+        return;
+      const target = e.target as HTMLElement;
+      if (target.closest('[role="dialog"]') || !target.matches("button"))
+        return;
+      if (!actions.some((a) => a.id === "move")) return;
+      e.preventDefault();
+      choose("move", target);
+    };
     // a panel (a spare lesson's, a draft's, an extra lesson's, the lesson menu) must not be cut off by the cell
     const clip =
       menu || card?.kind === "flex" || card?.rule || card?.extra
@@ -155,6 +148,9 @@ export function SlotCell({
         {...common}
         data-status={slot.status}
         data-state={card?.state}
+        data-group={slot.groupId}
+        data-lessons={card?.lessonIds.join(" ")}
+        onKeyDown={menu ? onKeyDown : undefined}
         rowSpan={cell.joinsNext ? 2 : 1}
         aria-label={`${slot.groupId}, ${when}${slot.room ? `, room ${slot.room}` : ""}${double}${status}${possible ? `, ${possible}` : ""}`}
         aria-describedby={description ? descriptionId : undefined}
@@ -165,9 +161,8 @@ export function SlotCell({
           <LessonMenu
             name={`${slot.groupId}, ${when}`}
             onLeft={weekdayOf(cell.date) >= 4}
-            onLost={(returnTo) =>
-              openLost(prefillOf({ ...cell, groupId: slot.groupId }), returnTo)
-            }
+            actions={actions}
+            onChoose={choose}
           />
         ) : null}
         <span aria-hidden="true" className="flex items-baseline gap-1">
@@ -184,6 +179,7 @@ export function SlotCell({
             card={card}
             status={slot.status}
             popoverOnLeft={weekdayOf(cell.date) >= 4}
+            onOpen={menu ? openMenu : undefined}
           />
         ) : declared ? (
           <span aria-hidden="true" className="block text-[11px] leading-tight">
