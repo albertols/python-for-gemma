@@ -1,0 +1,389 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, expect, test } from "vitest";
+import { ApiError } from "../errors.ts";
+import { buildTestApp, seededRepos } from "../test-support.ts";
+import { applyPlanChange } from "./apply-change.ts";
+import { proposePlan } from "./propose-plan.ts";
+import { undoPlan } from "./undo-plan.ts";
+
+// Task F.4 (M4 fixes): undo takes back the course's own decision rows the
+// change that made the head stored; facts and school-wide rows stay (spec 10.8).
+
+// biome-ignore lint/suspicious/noExplicitAny: the tests read loose JSON
+type Json = any;
+type App = Awaited<ReturnType<typeof buildTestApp>>;
+
+const COURSE = "ial-business-u4";
+const dirs: string[] = [];
+afterAll(() => {
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+
+const send = async (app: App, method: string, url: string, body?: unknown) => {
+  const res = await app.request(url, {
+    method,
+    headers: { "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: (await res.json()) as Json };
+};
+const get = (app: App, url: string) => send(app, "GET", url);
+
+/** A planner reset to `m2-planned` on a temporary data folder, today 20 November 2026. */
+async function planner() {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-undo-"));
+  dirs.push(dataDir);
+  const app = await buildTestApp({
+    fixedToday: "2026-11-20",
+    dataDir,
+    testRoutes: true,
+  });
+  const res = await app.request("/api/test/reset", {
+    method: "POST",
+    headers: { "x-planner-test": "1", "content-type": "application/json" },
+    body: JSON.stringify({ state: "m2-planned" }),
+  });
+  expect(res.status).toBe(200);
+  return app;
+}
+
+const status = async (app: App) =>
+  (await get(app, `/api/plans/${COURSE}`)).body;
+const undo = (app: App, baseRevisionId: string) =>
+  send(app, "POST", `/api/plans/${COURSE}/undo`, { baseRevisionId });
+const preview = (app: App, change: unknown) =>
+  send(app, "POST", "/api/changes/preview", change);
+const apply = (
+  app: App,
+  change: unknown,
+  mode: "apply" | "record-only",
+  proposals: Json[] = [],
+) =>
+  send(app, "POST", "/api/changes/apply", {
+    change,
+    mode,
+    accept: proposals.map((p) => ({
+      planId: p.planId,
+      baseRevisionId: p.baseRevisionId,
+      candidateKey: p.candidateKey,
+    })),
+  });
+/** Previews the change and applies it, accepting every proposal. */
+async function previewAndApply(app: App, change: unknown) {
+  const p = (await preview(app, change)).body;
+  expect(p.proposals.length).toBeGreaterThan(0);
+  const res = await apply(app, change, "apply", p.proposals);
+  expect(res.status).toBe(200);
+  return res.body;
+}
+/** The course's decision rows, as the engine reads them. */
+async function decisions(app: App) {
+  const i = (await get(app, `/api/plans/${COURSE}/inputs`)).body;
+  return {
+    pins: i.pins,
+    merges: i.merges,
+    flexEdits: i.flexEdits,
+    coverChoices: i.coverChoices,
+    homework: i.homework,
+    holds: i.holds,
+  };
+}
+/** Up to date, and a new proposal would move nothing. */
+async function expectSettled(app: App) {
+  expect((await status(app)).upToDate).toBe(true);
+  const p = await send(app, "POST", `/api/plans/${COURSE}/proposals`);
+  expect(p.status).toBe(200);
+  expect(p.body.diff.entries).toEqual([]);
+}
+
+/** A slot pin for 13 3 (the seed's lessons after the freeze horizon: ch3#4 on 26 Nov P3, ch4#1 and ch4#2 on 3 Dec). */
+const slotPin = (
+  id = "p1",
+  lessonId = "ch4#2",
+  slotKey = "13 3|2026-11-26|3",
+) => ({
+  kind: "decisions",
+  courseId: COURSE,
+  pins: [{ id, groupId: "13 3", lessonId, kind: "slot", slotKey }],
+});
+
+/** She is away Tuesday 24 to Thursday 26 November 2026, with cover. */
+const absence = (coverChoices: Json[] = []) => ({
+  kind: "add-disruption",
+  input: {
+    scope: "teacher",
+    from: "2026-11-24",
+    to: "2026-11-26",
+    periods: null,
+    effect: "cover",
+    reason: "Absent",
+  },
+  coverChoices,
+});
+const ABSENCE_SLOTS = [
+  "13 5|2026-11-24|2",
+  "13 3|2026-11-24|5",
+  "13 1|2026-11-25|2",
+  "13 3|2026-11-26|3",
+  "13 5|2026-11-26|6",
+];
+const LOST = {
+  slotKey: "13 1|2026-11-25|2",
+  choice: "lost",
+  swapLessonId: null,
+};
+
+test("a slot pin accepted, then undone: the pin is gone, the plan is up to date and a new proposal moves nothing", async () => {
+  const app = await planner();
+  const before = await status(app);
+  const d0 = await decisions(app);
+  await expectSettled(app);
+  await previewAndApply(app, slotPin());
+  const after = await status(app);
+  expect(after.head.label).toBe("Plan decisions");
+  expect((await decisions(app)).pins).toHaveLength(1);
+
+  const res = await undo(app, after.head.id);
+  expect(res.status).toBe(200);
+  expect(res.body.head).toEqual(before.head);
+  expect(res.body.upToDate).toBe(true);
+  expect(await decisions(app)).toEqual(d0);
+  await expectSettled(app);
+});
+
+/** 13 3 loses lessons until it is one short before the ch3 assessment, and she re-plans, so the plan is up to date. */
+async function shortAndReplanned(app: App) {
+  for (const [date, periods] of [
+    ["2026-11-24", [5]],
+    ["2026-11-26", [3, 4]],
+    ["2026-12-03", [3, 4]],
+    ["2026-12-10", [3]],
+  ] as const) {
+    const saved = await send(app, "POST", "/api/disruptions", {
+      scope: "groups",
+      groupIds: ["13 3"],
+      from: date,
+      to: date,
+      periods,
+      reason: "Trip",
+    });
+    expect(saved.status).toBe(201);
+  }
+  const p = (await send(app, "POST", `/api/plans/${COURSE}/proposals`)).body;
+  const accepted = await send(app, "POST", `/api/plans/${COURSE}/accept`, {
+    baseRevisionId: p.baseRevisionId,
+    candidateKey: p.candidateKey,
+  });
+  expect(accepted.status).toBe(200);
+  await expectSettled(app);
+}
+
+test.each([
+  ["condense", "merges"],
+  ["homework", "homework"],
+  ["hold-others", "holds"],
+] as const)(
+  "a catch-up option (%s) accepted, then undone: its %s are as before, up to date, nothing to propose",
+  async (kind, rows) => {
+    const app = await planner();
+    await shortAndReplanned(app);
+    const before = await status(app);
+    const d0 = await decisions(app);
+    const options = (
+      await get(
+        app,
+        `/api/parity/${COURSE}/options?groupId=13%203&checkpointId=cp%3Aa-ch3`,
+      )
+    ).body.options;
+    const option = options.find((o: Json) => o.kind === kind);
+    expect(option.change.kind).toBe("decisions");
+    const applied = await apply(app, option.change, "apply", [option.proposal]);
+    expect(applied.status).toBe(200);
+    expect((await decisions(app))[rows]).not.toEqual(d0[rows]);
+
+    const res = await undo(app, applied.body.accepted[0].revisionId);
+    expect(res.status).toBe(200);
+    expect((await status(app)).head).toEqual(before.head);
+    expect(await decisions(app)).toEqual(d0);
+    await expectSettled(app);
+  },
+);
+
+test("cover choices accepted, then undone: the choice is gone and the plan is the absence's plan again, up to date", async () => {
+  const app = await planner();
+  await previewAndApply(app, absence());
+  const withAbsence = await status(app);
+  await expectSettled(app);
+  const d0 = await decisions(app);
+  await previewAndApply(app, {
+    kind: "set-cover-choices",
+    coverChoices: [LOST],
+  });
+  const after = await status(app);
+  expect((await decisions(app)).coverChoices).toEqual([LOST]);
+
+  expect((await undo(app, after.head.id)).status).toBe(200);
+  expect((await status(app)).head).toEqual(withAbsence.head);
+  expect(await decisions(app)).toEqual(d0);
+  await expectSettled(app);
+});
+
+test("an absence with a cover choice, undone: the absence stays and its lessons are stranded again; its cover choice goes", async () => {
+  const app = await planner();
+  const before = await status(app);
+  await previewAndApply(app, absence([LOST]));
+  expect((await decisions(app)).coverChoices).toEqual([LOST]);
+  const after = await status(app);
+
+  expect((await undo(app, after.head.id)).status).toBe(200);
+  const now = await status(app);
+  expect(now.head).toEqual(before.head);
+  expect((await get(app, "/api/disruptions")).body).toHaveLength(1);
+  expect((await decisions(app)).coverChoices).toEqual([]);
+  expect(now.stranded.map((x: Json) => x.slotKey)).toEqual(ABSENCE_SLOTS);
+  expect(now.upToDate).toBe(false);
+});
+
+test("two changes, two undos: each restores what it replaced, in order", async () => {
+  const app = await planner();
+  const first = await status(app);
+  const d0 = await decisions(app);
+  await previewAndApply(app, slotPin());
+  const second = await status(app);
+  const d1 = await decisions(app);
+  await previewAndApply(app, {
+    kind: "decisions",
+    courseId: COURSE,
+    homework: [{ groupId: "13 3", lessonId: "ch4#2" }],
+  });
+  const third = await status(app);
+  expect((await decisions(app)).homework).toHaveLength(1);
+
+  expect((await undo(app, third.head.id)).status).toBe(200);
+  expect((await status(app)).head).toEqual(second.head);
+  expect(await decisions(app)).toEqual(d1);
+  await expectSettled(app);
+
+  expect((await undo(app, second.head.id)).status).toBe(200);
+  expect((await status(app)).head).toEqual(first.head);
+  expect(await decisions(app)).toEqual(d0);
+  await expectSettled(app);
+});
+
+test("an undo of a plan that is no longer the head is refused, and nothing is stored", async () => {
+  const app = await planner();
+  const first = await status(app);
+  await previewAndApply(app, slotPin());
+  const head = (await status(app)).head;
+  const d1 = await decisions(app);
+
+  const res = await undo(app, first.head.id);
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe("stale-undo");
+  expect((await status(app)).head).toEqual(head);
+  expect(await decisions(app)).toEqual(d1);
+});
+
+test("a decision changed after the change is never wiped: undo is refused, naming it, and nothing is stored", async () => {
+  const app = await planner();
+  await previewAndApply(app, slotPin("p1"));
+  const head = (await status(app)).head;
+  // decided later: a second pin, recorded without a plan
+  const later = slotPin("p2", "ch4#1", "13 3|2026-12-10|3");
+  expect((await apply(app, later, "record-only")).status).toBe(200);
+  const d2 = await decisions(app);
+
+  const res = await undo(app, head.id);
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe("decisions-changed");
+  expect(res.body.error.message).toBe(
+    'You changed pin 13 3 ch4#1 after "Plan decisions", so undo would lose it: change it back first, or keep this plan.',
+  );
+  expect(res.body.error.issues).toEqual(["pin 13 3 ch4#1"]);
+  expect((await status(app)).head).toEqual(head);
+  expect(await decisions(app)).toEqual(d2);
+});
+
+test("a first plan cannot be undone", async () => {
+  const app = await planner();
+  const first = await status(app);
+  expect(first.canUndo).toBe(false);
+  const res = await undo(app, first.head.id);
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe("nothing-to-undo");
+  expect((await status(app)).head).toEqual(first.head);
+});
+
+// ---- revisions stored before migration 0016 keep no record of what they replaced ----
+
+test("a revision from before 0016 made by a change that may have stored decisions cannot be undone; one that could not have stored any can", async () => {
+  const { db, repos, packs, dataDir } = await seededRepos("m2-planned");
+  dirs.push(dataDir);
+  const today = "2026-11-20";
+  const at = new Date("2026-11-20T09:00:00Z");
+  const first = repos.plans.head(COURSE);
+  const p = applyPlanChange(
+    repos,
+    packs,
+    { role: "teacher" },
+    {
+      change: {
+        kind: "decisions",
+        courseId: COURSE,
+        homework: [{ groupId: "13 3", lessonId: "ch4#2" }],
+      },
+      mode: "record-only",
+      accept: [],
+    },
+    today,
+    at,
+  );
+  expect(p.accepted).toEqual([]);
+  const proposal = proposePlan(repos, packs, COURSE, today);
+  const applied = applyPlanChange(
+    repos,
+    packs,
+    { role: "teacher" },
+    {
+      change: {
+        kind: "decisions",
+        courseId: COURSE,
+        homework: [{ groupId: "13 3", lessonId: "ch4#2" }],
+      },
+      mode: "apply",
+      accept: [
+        {
+          planId: COURSE,
+          baseRevisionId: proposal.baseRevisionId,
+          candidateKey: proposal.candidateKey,
+        },
+      ],
+    },
+    today,
+    at,
+  );
+  const id = applied.accepted[0]?.revisionId as string;
+  // as a revision written before the migration reads
+  db.prepare("update plan_revisions set decisions = null where id = ?").run(id);
+  const homework = repos.decisions.forCourse(COURSE).homework;
+
+  expect(() => undoPlan(repos, COURSE, id)).toThrow(ApiError);
+  try {
+    undoPlan(repos, COURSE, id);
+  } catch (err) {
+    expect((err as ApiError).status).toBe(409);
+    expect((err as ApiError).code).toBe("undo-unknown");
+  }
+  expect(repos.plans.head(COURSE)?.id).toBe(id);
+  expect(repos.decisions.forCourse(COURSE).homework).toEqual(homework);
+
+  // a plain accept (a re-plan) never stores a decision: undo moves the head and leaves the rows
+  db.prepare(
+    "update plan_revisions set label = 'Re-plan on 20 November' where id = ?",
+  ).run(id);
+  undoPlan(repos, COURSE, id);
+  expect(repos.plans.head(COURSE)?.id).toBe(first?.id);
+  expect(repos.decisions.forCourse(COURSE).homework).toEqual(homework);
+});

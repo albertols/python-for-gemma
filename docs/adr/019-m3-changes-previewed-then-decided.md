@@ -30,3 +30,17 @@ Milestone 3 lets Gemma tell the planner that lessons are lost: an absence, a clo
 - Parity needs one extra sequencing run per view. It is the same run the "up to date?" check already makes.
 - A group's slack can read as a negative number. That is intended: it is how many lessons she is short.
 - Adding a state or a table later (for example to store catch-up choices separately) would need a migration; M3 chose not to.
+
+## Amendment (4 Dec 2026, M4 fixes Task F.4): undo takes back the decisions the change stored
+
+**Seen at the M4 gate.** She accepted a "Teach instead" choice (a slot pin), then undid it. The head went back to its parent, but the pin stayed in the stored decisions, so the plan read out of date and the next proposal put the choice back.
+
+**Decision.** Undo puts back the **course's own decision rows** (pins, merges, homework, holds, cover choices) as they were before the change that made the head, and moves the head to its parent, in one transaction. **Facts stay**, as spec 10.8, appendix B and ADR-010 say: an absence, a closure, calendar rows and the log entries a change wrote are never deleted by undo, so the lessons on a lost slot show as stranded again and the plan reads out of date until she re-plans or removes the fact with its own preview. **School-wide rows stay** too (confirmed calendar events, the timetable, the terms): other plans were accepted with them, and a change to one course never alters another course's plan.
+
+- **The before-rows are kept with each revision, once, when it is written** (migration `0016_revision_decisions`, column `plan_revisions.decisions`: for each decision kind the change replaced in that course, the rows before and the rows it stored). A plain accept stores `{}`. Revisions stay immutable; nothing is replayed.
+- **Undo names the head she sees** (`baseRevisionId`). If the head moved, it answers 409 `stale-undo` and stores nothing. If a row it would put back was changed after the change (for example a pin recorded to decide later), it answers 409 `decisions-changed`, naming each row, and stores nothing, so a later choice is never wiped silently.
+- **Revisions stored before 0016** have no record. One whose label is a change that may store decisions ("Plan decisions", "Cover choices", an absence or a cancellation) answers 409 `undo-unknown` with a sentence telling her to change those choices where she made them. Any other (a re-plan, a calendar confirmation, a timetable, terms or re-import change) stored no course decisions, so undo moves the head as before.
+
+**Alternatives considered.** A snapshot of every decision row per revision: simpler to restore, but her revisions from before the migration have no snapshot, and restoring a whole snapshot would silently wipe a choice she recorded after the change. Undo deleting facts as well: against spec 10.8, and a school-wide absence accepted on several plans would change the other courses' inputs.
+
+**Consequences.** After undoing a decision change or cover choices, the plan reads up to date and a new proposal moves nothing. After undoing an absence or a closure, the absence stays and its cover choices go, so the lessons are stranded again (as before). A choice recorded with "decide later" and accepted later through a plain accept is not taken back by undo: that accept stored no decision.

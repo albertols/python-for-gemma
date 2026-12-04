@@ -13,7 +13,7 @@ vars: {
 
 title: |md
   # Changes: see it first, then record it
-  A fact or decision is previewed across every plan it touches and stored only when Gemma records it; the head moves only for the proposals she accepts.
+  A fact or decision is previewed across every plan it touches and stored only when Gemma records it; the head moves only for the proposals she accepts, and undo takes back the decisions the change stored, never the facts.
 | {near: top-center}
 
 direction: right
@@ -26,13 +26,14 @@ loader: "loadPlanInputs\nthe same loader before\nand after the change" {class: c
 preview: "previewChange\none proposal per plan touched (cover\nchoices that settle waiting lessons too);\nlessons and drafts hit, teacher-led\nlessons lost, log entries to write" {class: concept}
 corrections: "Past lessons it hits\nlogged cover or skipped (marked as the\nplanner's), re-set or deleted by a later\nchange; her own answers left alone" {class: concept}
 gate: "Her choice\nRecord and apply · Record,\ndecide later · Cancel (nothing stored)" {class: warn}
-apply: "One transaction\nstore the change and its log entries;\nre-make each accepted plan and\ncompare its key, else 409: nothing kept;\na re-import whose file changed: 409" {class: warn}
+apply: "One transaction\nstore the change and its log entries;\nre-make each accepted plan and\ncompare its key, else 409: nothing kept;\na re-import whose file changed: 409;\neach new revision keeps the decision\nrows of its course the change replaced" {class: warn}
 log: "Lesson log\nher answers are\nnever rewritten" {class: win}
-head: "Head revision\nmoves only for accepted\nproposals; undo = parent" {
+head: "Head revision\nmoves only for accepted\nproposals" {
   class: win
   shape: cylinder
 }
 direct: "Direct saves\ntimetable, terms, cancellation,\ncalendar import: record now,\ndecide later" {class: warn}
+undo: "Undo (the head she sees)\none transaction: the course's pins, merges,\nhomework, holds and cover choices put back;\nfacts and school-wide rows stay; 409 if\nthe head moved or a row changed since" {class: warn}
 stranded: "Stranded lessons\nderived: head lessons whose slot is\ncancelled, gone or not yet covered;\nthe plan is out of date" {class: concept}
 
 change -> overlay: "preview\n(stores nothing)" {class: flow}
@@ -50,3 +51,5 @@ apply -> head: "apply only" {class: flow}
 direct -> stored: {class: flow}
 stored -> stranded: "decided later" {class: flow}
 head -> stranded: {class: flow}
+undo -> head: "back to the parent" {class: flow}
+undo -> stored: "decisions only" {class: flow}

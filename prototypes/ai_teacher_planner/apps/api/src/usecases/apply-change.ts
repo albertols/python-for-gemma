@@ -11,6 +11,7 @@ import type {
   Decisions,
   PackStore,
   Repos,
+  RevisionDecisions,
   StoredDisruption,
 } from "../repos/ports.ts";
 import type { Principal } from "../routes/require-access.ts";
@@ -58,13 +59,52 @@ function storeChange(repos: Repos, r: ResolvedChange, now: Date): void {
     }
 }
 
+/** For each course the change stores decisions for, its rows of each kind it replaces, before the change. */
+function decisionsBefore(
+  repos: Repos,
+  r: ResolvedChange,
+): Map<string, Partial<Decisions>> {
+  const out = new Map<string, Partial<Decisions>>();
+  for (const [courseId, decisions] of r.decisions) {
+    const stored = repos.decisions.forCourse(courseId);
+    const kinds = Object.keys(decisions) as (keyof Decisions)[];
+    out.set(
+      courseId,
+      Object.fromEntries(
+        kinds.map((k) => [k, stored[k]]),
+      ) as Partial<Decisions>,
+    );
+  }
+  return out;
+}
+
+/** The rows before beside the rows as stored, listed as the repository lists them so undo can compare. */
+function withRowsAfter(
+  repos: Repos,
+  before: Map<string, Partial<Decisions>>,
+): Map<string, RevisionDecisions> {
+  const out = new Map<string, RevisionDecisions>();
+  for (const [courseId, rows] of before) {
+    const stored = repos.decisions.forCourse(courseId);
+    const kinds = Object.keys(rows) as (keyof Decisions)[];
+    out.set(
+      courseId,
+      Object.fromEntries(
+        kinds.map((k) => [k, { before: rows[k], after: stored[k] }]),
+      ) as RevisionDecisions,
+    );
+  }
+  return out;
+}
+
 /**
  * Records a change she previewed, in one transaction (spec 10.8): the fact or
  * decision is stored, with what it does to the log of past lessons (in both
  * modes: it is part of the fact; see `changeCorrections`). In "apply" mode each listed
  * proposal is then made again from the database and accepted as `acceptPlan`
- * does; if any is stale (the head moved on, or the plan is no longer the one
- * she saw), the answer is 409 and nothing is stored, not even the fact.
+ * does, keeping with each new revision the decision rows of its course that the
+ * change replaced, so undo can put them back (`undoPlan`); if any is stale (the
+ * head moved on, or the plan is no longer the one she saw), the answer is 409 and nothing is stored, not even the fact.
  */
 export function applyPlanChange(
   repos: Repos,
@@ -114,7 +154,9 @@ export function applyResolved(
       head,
       inputs: loadPlanInputs(repos, packs, head.planId, today),
     }));
+    const replacing = decisionsBefore(repos, resolved);
     storeChange(repos, resolved, now);
+    const replaced = withRowsAfter(repos, replacing);
     let corrections = 0;
     for (const { head, inputs } of before) {
       const plan: ChangePlan = {
@@ -146,6 +188,7 @@ export function applyResolved(
         { baseRevisionId: a.baseRevisionId, candidateKey: a.candidateKey },
         { id: newId(), createdAt: now.toISOString() },
         label,
+        replaced.get(a.planId) ?? {},
       );
       return { planId: a.planId, revisionId: revision.id };
     });

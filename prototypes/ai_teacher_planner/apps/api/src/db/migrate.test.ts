@@ -35,6 +35,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0013_extra_time",
     "0014_unit_totals",
     "0015_hl_map",
+    "0016_revision_decisions",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -75,6 +76,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0013_extra_time" },
     { version: "0014_unit_totals" },
     { version: "0015_hl_map" },
+    { version: "0016_revision_decisions" },
   ]);
 });
 
@@ -159,6 +161,7 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     "0013_extra_time",
     "0014_unit_totals",
     "0015_hl_map",
+    "0016_revision_decisions",
   ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
@@ -166,4 +169,27 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     { kind: "flex-edit", key: "13 1|2026-11-09|5" },
     { kind: "pin", key: "p1" },
   ]);
+});
+
+test("0016: a revision stored before it keeps its snapshot and has no record of the decisions it replaced", () => {
+  const upTo15 = tmp();
+  for (const f of fs.readdirSync(realDir).filter((n) => n < "0016"))
+    fs.copyFileSync(path.join(realDir, f), path.join(upTo15, f));
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: upTo15, beforeMigrating: () => {} });
+  db.prepare(
+    "insert into courses (id, title, board, revision_weeks) values ('c', 'C', 'IAL', 2)",
+  ).run();
+  db.prepare(
+    "insert into plans (id, course_id, head_id) values ('c', 'c', 'r1')",
+  ).run();
+  db.prepare(
+    "insert into plan_revisions (id, plan_id, parent_id, label, created_at, snapshot) values ('r1', 'c', null, 'First plan', 't', '{}')",
+  ).run();
+  expect(
+    migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
+  ).toEqual(["0016_revision_decisions"]);
+  expect(
+    db.prepare("select id, snapshot, decisions from plan_revisions").all(),
+  ).toEqual([{ id: "r1", snapshot: "{}", decisions: null }]);
 });

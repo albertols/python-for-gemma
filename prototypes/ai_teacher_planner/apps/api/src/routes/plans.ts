@@ -98,14 +98,28 @@ const undo = createRoute({
   method: "post",
   path: "/api/plans/{courseId}/undo",
   ...guard("lesson-plans", "edit"),
-  request: { params },
+  request: {
+    params,
+    body: {
+      content: json(
+        z.object({
+          /** The head she sees: undo takes back that revision only. */
+          baseRevisionId: z.string().min(1),
+        }),
+      ),
+      required: true,
+    },
+  },
   responses: {
     200: {
-      description: "The head is its parent again",
+      description:
+        "The head is its parent again, and the course's decisions (pins, merges, homework, holds, cover choices) are as they were before the change that made the head. Facts (disruptions, the calendar, the log) and school-wide rows (confirmed events, timetable, terms) stay",
       content: json(planStatusSchema),
     },
     404: noCourse,
-    409: errorResponse("nothing-to-undo"),
+    409: errorResponse(
+      "nothing-to-undo (a first plan); stale-undo (the head is no longer baseRevisionId); decisions-changed (a decision the change stored was changed since; `issues` names each); undo-unknown (a revision stored before migration 0016 by a change that may have stored decisions). Nothing is stored",
+    ),
   },
 });
 const getPositions = createRoute({
@@ -194,7 +208,7 @@ export function planRoutes(deps: {
     })
     .openapi(undo, (c) => {
       const { courseId } = c.req.valid("param");
-      undoPlan(repos, courseId);
+      undoPlan(repos, courseId, c.req.valid("json").baseRevisionId);
       return c.json(statusOf(courseId), 200);
     })
     .openapi(getPositions, (c) => {

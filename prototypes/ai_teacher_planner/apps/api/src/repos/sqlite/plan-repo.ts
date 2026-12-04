@@ -1,6 +1,6 @@
 import type { PlanRevision, PlanSnapshot } from "@planner/domain";
 import type { Database } from "../../db/connection.ts";
-import type { PlanRepo } from "../ports.ts";
+import type { PlanRepo, RevisionDecisions } from "../ports.ts";
 
 interface Record_ {
   id: string;
@@ -45,13 +45,13 @@ export function createPlanRepo(db: Database): PlanRepo {
           .all() as Record_[]
       ).map(toRevision);
     },
-    insertHead(revision, courseId) {
+    insertHead(revision, courseId, decisions) {
       db.transaction(() => {
         db.prepare(
           "insert into plans (id, course_id, head_id) values (?, ?, null) on conflict (id) do nothing",
         ).run(revision.planId, courseId);
         db.prepare(
-          "insert into plan_revisions (id, plan_id, parent_id, label, created_at, snapshot) values (?, ?, ?, ?, ?, ?)",
+          "insert into plan_revisions (id, plan_id, parent_id, label, created_at, snapshot, decisions) values (?, ?, ?, ?, ?, ?, ?)",
         ).run(
           revision.id,
           revision.planId,
@@ -59,12 +59,21 @@ export function createPlanRepo(db: Database): PlanRepo {
           revision.label,
           revision.createdAt,
           JSON.stringify(revision.snapshot),
+          JSON.stringify(decisions),
         );
         db.prepare("update plans set head_id = ? where id = ?").run(
           revision.id,
           revision.planId,
         );
       })();
+    },
+    decisionsOf(revisionId) {
+      const r = db
+        .prepare("select decisions from plan_revisions where id = ?")
+        .get(revisionId) as { decisions: string | null } | undefined;
+      return r?.decisions
+        ? (JSON.parse(r.decisions) as RevisionDecisions)
+        : null;
     },
     setHead(planId, revisionId) {
       const r = get(revisionId);

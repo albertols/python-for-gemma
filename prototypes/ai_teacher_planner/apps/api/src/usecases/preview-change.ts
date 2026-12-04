@@ -80,7 +80,7 @@ export function reimportChange(imported: CalendarImport): ResolvedChange {
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Each kind sorted by its key, as the decision repository lists them. */
-const DECISION_KEY: {
+export const DECISION_KEY: {
   [K in keyof Decisions]: (row: Decisions[K][number]) => string;
 } = {
   pins: (r) => r.id,

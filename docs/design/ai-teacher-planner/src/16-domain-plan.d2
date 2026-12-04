@@ -38,7 +38,7 @@ derived: "Derived by the engine" {
 }
 
 proposal: "Proposal\ncandidate, diff, PlanMetrics\nbefore and after; not stored" {class: concept}
-revision: "PlanChain and PlanRevision\nimmutable snapshots (JSON), each points\nto its parent; head; undo = parent" {
+revision: "PlanChain and PlanRevision\nimmutable snapshots (JSON), each points\nto its parent and keeps the decisions its\nchange replaced; undo = parent, those put back" {
   class: win
   shape: cylinder
 }

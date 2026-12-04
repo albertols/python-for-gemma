@@ -1094,13 +1094,20 @@ export function useAcceptPlan(courseId: string) {
   });
 }
 
-/** The plan goes back to its parent. Facts (cancelled lessons, the log) stay. */
+/**
+ * The plan she sees (`baseRevisionId`, the head) goes back to its parent, and
+ * the decisions its change stored go with it. Facts (cancelled lessons, the
+ * log) stay. Refused if the head moved or she changed one of those decisions since.
+ */
 export function useUndoPlan(courseId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (baseRevisionId: string) =>
       call<PlanStatusData>(() =>
-        api.api.plans[":courseId"].undo.$post({ param: { courseId } }),
+        api.api.plans[":courseId"].undo.$post({
+          param: { courseId },
+          json: { baseRevisionId },
+        }),
       ),
     onSuccess: () => invalidatePlan(qc, courseId),
   });

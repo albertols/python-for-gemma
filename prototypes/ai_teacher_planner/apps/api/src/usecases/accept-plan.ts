@@ -6,7 +6,7 @@ import {
   type PlanRevision,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
-import type { PackStore, Repos } from "../repos/ports.ts";
+import type { PackStore, Repos, RevisionDecisions } from "../repos/ports.ts";
 import { courseOrThrow } from "./plan-inputs.ts";
 import { proposePlan } from "./propose-plan.ts";
 
@@ -19,8 +19,10 @@ const STALE =
  * scheme, positions or calendar changed), nothing is stored. All of it runs
  * synchronously in one transaction, so nothing can change in between.
  * `label` names the revision (a change's apply passes the change's own name);
- * without it, the proposal's ("Re-plan on …"). Called inside a change's
- * transaction, its refusal rolls the change back too.
+ * without it, the proposal's ("Re-plan on …"). `decisions` is what the change
+ * replaced in the course's decisions, kept with the revision for undo; a plain
+ * accept stores none. Called inside a change's transaction, its refusal rolls
+ * the change back too.
  */
 export function acceptPlan(
   repos: Repos,
@@ -30,6 +32,7 @@ export function acceptPlan(
   body: { baseRevisionId: string | null; candidateKey: string },
   meta: { id: string; createdAt: string },
   label?: string,
+  decisions: RevisionDecisions = {},
 ): PlanRevision {
   courseOrThrow(repos, courseId);
   return repos.transaction(() => {
@@ -51,7 +54,7 @@ export function acceptPlan(
     );
     if (!out.ok) throw new ApiError(409, "stale-proposal", STALE);
     const revision = out.chain.revisions[meta.id] as PlanRevision;
-    repos.plans.insertHead(revision, courseId);
+    repos.plans.insertHead(revision, courseId, decisions);
     return revision;
   });
 }

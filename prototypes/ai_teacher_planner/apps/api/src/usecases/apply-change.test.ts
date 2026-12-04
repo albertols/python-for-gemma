@@ -191,9 +191,14 @@ test("undo after apply returns the plan to its parent and keeps the disruption, 
   const before = await status(app);
   const p = (await preview(app, absence())).body;
   expect((await apply(app, absence(), "apply", p.proposals)).status).toBe(200);
-  expect((await send(app, "POST", `/api/plans/${COURSE}/undo`)).status).toBe(
-    200,
-  );
+  const applied = (await status(app)).head;
+  expect(
+    (
+      await send(app, "POST", `/api/plans/${COURSE}/undo`, {
+        baseRevisionId: applied.id,
+      })
+    ).status,
+  ).toBe(200);
   const now = await status(app);
   expect(now.head).toEqual(before.head);
   expect((await get(app, "/api/disruptions")).body).toHaveLength(1);

@@ -159,12 +159,16 @@ test("undo restores the previous head exactly, and a second undo with nothing le
   expect(after.canUndo).toBe(true);
   expect(after.head.snapshot).not.toEqual(before.head.snapshot);
 
-  const undone = await send(app, "POST", `/api/plans/${COURSE}/undo`);
+  const undone = await send(app, "POST", `/api/plans/${COURSE}/undo`, {
+    baseRevisionId: after.head.id,
+  });
   expect(undone.status).toBe(200);
   const back = await status(app);
   expect(back.head).toEqual(before.head);
   expect(back.canUndo).toBe(false);
-  const again = await send(app, "POST", `/api/plans/${COURSE}/undo`);
+  const again = await send(app, "POST", `/api/plans/${COURSE}/undo`, {
+    baseRevisionId: back.head.id,
+  });
   expect(again.status).toBe(409);
   expect(again.body.error.code).toBe("nothing-to-undo");
   expect((await status(app)).head).toEqual(before.head);
@@ -887,7 +891,7 @@ test("every course-scoped route answers 404 for a course that does not exist", a
       "/api/plans/nope/accept",
       { baseRevisionId: null, candidateKey: "k" },
     ],
-    ["POST", "/api/plans/nope/undo"],
+    ["POST", "/api/plans/nope/undo", { baseRevisionId: "r:any" }],
   ];
   const answers: string[] = [];
   for (const [method, url, body] of calls) {

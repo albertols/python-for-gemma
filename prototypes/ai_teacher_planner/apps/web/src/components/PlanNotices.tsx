@@ -27,7 +27,7 @@ export const OUT_OF_DATE =
   "something changed after this plan was accepted (the calendar or the timetable, a cancellation or your absence, the scheme or where the groups are). Nothing moves until you accept a new plan.";
 export const STATUS_FAILED = "Could not load the plan status.";
 export const undone = (label: string) =>
-  `Undid: ${label}. It stays in the plan's history; cancelled lessons and what you logged are kept.`;
+  `Undid: ${label}. It stays in the plan's history; the choices it stored are taken back, and cancelled lessons and what you logged are kept.`;
 
 /**
  * A line that says what just happened and takes the focus, so the keyboard
@@ -240,10 +240,13 @@ function OutOfDate({
 
 function UndoButton({
   course,
+  headId,
   label,
   onUndone,
 }: {
   course: CourseRow;
+  /** The head she sees: undo takes back that revision only. */
+  headId: string;
   /** The head's label: what undo takes back. */
   label: string;
   onUndone: (label: string) => void;
@@ -255,7 +258,7 @@ function UndoButton({
         type="button"
         disabled={undo.isPending}
         onClick={() =>
-          undo.mutate(undefined, { onSuccess: () => onUndone(label) })
+          undo.mutate(headId, { onSuccess: () => onUndone(label) })
         }
       >
         Undo last change
@@ -296,14 +299,17 @@ export function PlanArea({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         {withUndo
-          ? undoable.map((p) => (
-              <UndoButton
-                key={p.course.id}
-                course={p.course}
-                label={p.status?.head?.label ?? ""}
-                onUndone={(label) => announce.say(undone(label))}
-              />
-            ))
+          ? undoable.map((p) =>
+              p.status?.head ? (
+                <UndoButton
+                  key={p.course.id}
+                  course={p.course}
+                  headId={p.status.head.id}
+                  label={p.status.head.label}
+                  onUndone={(label) => announce.say(undone(label))}
+                />
+              ) : null,
+            )
           : null}
         <StatusLine
           announce={announce}

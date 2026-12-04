@@ -396,13 +396,28 @@ export interface LessonNoteRepo {
 }
 
 /** Accepted plans: one per course (the plan id is the course id), as immutable revisions. */
+/**
+ * What the change that made a revision replaced in its course's decisions, for
+ * undo (M4 fixes, F.4): for each kind it replaced, the rows before and the rows
+ * it stored, as `DecisionRepo.forCourse` lists them. Empty when it replaced none.
+ */
+export type RevisionDecisions = {
+  [K in keyof Decisions]?: { before: Decisions[K]; after: Decisions[K] };
+};
+
 export interface PlanRepo {
   head(planId: string): PlanRevision | null;
   get(revisionId: string): PlanRevision | null;
   /** Every plan with a head, by plan id. */
   heads(): PlanRevision[];
-  /** Stores a new revision and makes it the head, together. */
-  insertHead(revision: PlanRevision, courseId: CourseId): void;
+  /** Stores a new revision, with the decisions its change replaced, and makes it the head, together. */
+  insertHead(
+    revision: PlanRevision,
+    courseId: CourseId,
+    decisions: RevisionDecisions,
+  ): void;
+  /** What the revision's change replaced; null for no such revision, or one stored before migration 0016. */
+  decisionsOf(revisionId: string): RevisionDecisions | null;
   /** Moves the head to a revision already stored. */
   setHead(planId: string, revisionId: string): void;
 }
