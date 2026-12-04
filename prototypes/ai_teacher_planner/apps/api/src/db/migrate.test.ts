@@ -36,6 +36,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0014_unit_totals",
     "0015_hl_map",
     "0016_revision_decisions",
+    "0017_course_end",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -77,6 +78,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0014_unit_totals" },
     { version: "0015_hl_map" },
     { version: "0016_revision_decisions" },
+    { version: "0017_course_end" },
   ]);
 });
 
@@ -162,6 +164,7 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     "0014_unit_totals",
     "0015_hl_map",
     "0016_revision_decisions",
+    "0017_course_end",
   ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
@@ -188,7 +191,7 @@ test("0016: a revision stored before it keeps its snapshot and has no record of 
   ).run();
   expect(
     migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
-  ).toEqual(["0016_revision_decisions"]);
+  ).toEqual(["0016_revision_decisions", "0017_course_end"]);
   expect(
     db.prepare("select id, snapshot, decisions from plan_revisions").all(),
   ).toEqual([{ id: "r1", snapshot: "{}", decisions: null }]);

@@ -47,6 +47,15 @@ Feature: Scheme of work
     When I add 200 lessons to the chapter "Prices"
     Then each group's total shows how many lessons do not fit
 
+  Scenario: A course that runs into next year is not a warning
+    Given the planner holds a planned scheme of work
+    When I set the course end to 31 May 2099 and save it
+    And I add 200 lessons to the chapter "Prices"
+    Then each group's total says its lessons continue after this school year, in May 2099, and is not a warning
+    And the page has no serious accessibility violations
+    When I switch to the light theme and reload
+    Then the page has no serious accessibility violations
+
   Scenario: Reordering by keyboard, and saving what I changed
     Given the planner holds a planned scheme of work
     When I move the chapter "Prices" up with the keyboard

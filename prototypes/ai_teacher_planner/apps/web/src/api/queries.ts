@@ -790,6 +790,20 @@ export function useSaveScheme(courseId: string) {
   });
 }
 
+export function useSetCourseEnd(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (endsOn: string | null) =>
+      call<unknown>(() =>
+        api.api.courses[":courseId"].$put({
+          param: { courseId },
+          json: { endsOn },
+        }),
+      ),
+    onSuccess: () => invalidateScheme(qc, courseId),
+  });
+}
+
 export function useSetRevisionWeeks(courseId: string) {
   const qc = useQueryClient();
   return useMutation({

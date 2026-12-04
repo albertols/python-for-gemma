@@ -319,6 +319,36 @@ Then(
 );
 
 When(
+  "I set the course end to 31 May 2099 and save it",
+  async ({ page, request }) => {
+    await page.getByLabel("Course ends").fill("2099-05-31");
+    await page.getByRole("button", { name: "Save course end" }).click();
+    await expect(
+      page.getByRole("button", { name: "Save course end" }),
+    ).toBeDisabled();
+    const courses = (await (await request.get("/api/courses")).json()) as {
+      id: string;
+      endsOn: string | null;
+    }[];
+    expect(courses.find((c) => c.id === COURSE)?.endsOn).toBe("2099-05-31");
+  },
+);
+
+Then(
+  "each group's total says its lessons continue after this school year, in May 2099, and is not a warning",
+  async ({ page }) => {
+    const items = totalsOf(page).getByRole("listitem");
+    expect(await items.count()).toBeGreaterThan(0);
+    for (const item of await items.all()) {
+      await expect(item).toContainText(
+        /\d+ lessons continue after this school year \(the course ends May 2099\)/,
+      );
+      await expect(item).not.toContainText("do not fit");
+    }
+  },
+);
+
+When(
   "I move the chapter {string} up with the keyboard",
   async ({ page }, title: string) => {
     const button = page.getByRole("button", { name: `Move up ${title}` });

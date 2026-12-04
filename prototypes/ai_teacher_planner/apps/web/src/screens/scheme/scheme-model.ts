@@ -341,3 +341,29 @@ export function askedStatus(
   ].filter((p) => p !== "");
   return parts.length === 0 ? null : { text: parts.join(" "), problem: false };
 }
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "May 2028" for 2028-05-31, read from the text so no time zone can move it. */
+export function courseEndMonth(isoDate: string): string {
+  const [year, month] = isoDate.split("-");
+  return `${MONTH_NAMES[Number(month) - 1] ?? month} ${year}`;
+}
+
+/** What a group's lessons that do not fit this year come to when the course runs on: not a warning. */
+export function continuesText(n: number, endsOn: string): string {
+  return `${n === 1 ? "1 lesson continues" : `${n} lessons continue`} after this school year (the course ends ${courseEndMonth(endsOn)})`;
+}

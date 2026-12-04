@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils.ts";
-import type { GroupTotals } from "./scheme-model.ts";
+import { continuesText, type GroupTotals } from "./scheme-model.ts";
 
 const lessons = (n: number) => (n === 1 ? "1 lesson" : `${n} lessons`);
 
@@ -21,9 +21,14 @@ function sumOf(t: GroupTotals): string {
  */
 export function SchemeTotals({
   totals,
+  endsOn = null,
+  continuesAfter = false,
   spread,
 }: {
   totals: GroupTotals[];
+  /** When the course runs past this school year, its end date: lessons over are not a warning. */
+  endsOn?: string | null;
+  continuesAfter?: boolean;
   /** The extra-time line and its sentences, under the groups. */
   spread?: ReactNode;
 }) {
@@ -36,33 +41,40 @@ export function SchemeTotals({
         Totals for each group
       </h2>
       <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {totals.map((t) => (
-          <li
-            key={t.groupId}
-            className={cn(
-              "rounded-md border p-3",
-              t.fits ? "border-border" : "border-2 border-danger",
-            )}
-          >
-            <p>
-              <strong>
-                {t.groupId}
-                {t.track === "hl" ? " (HL only)" : ""}:
-              </strong>{" "}
-              {sumOf(t)}
-            </p>
-            <p className="text-muted-foreground">
-              {lessons(t.lessonsLeft)} to place in {t.slotsLeft} slots left
-            </p>
-            {t.fits ? null : (
-              <p className="mt-1 font-semibold text-danger">
-                {t.over === 1
-                  ? "1 lesson does not fit"
-                  : `${t.over} lessons do not fit`}
+        {totals.map((t) => {
+          const runsOn = !t.fits && continuesAfter && endsOn !== null;
+          return (
+            <li
+              key={t.groupId}
+              className={cn(
+                "rounded-md border p-3",
+                t.fits || runsOn ? "border-border" : "border-2 border-danger",
+              )}
+            >
+              <p>
+                <strong>
+                  {t.groupId}
+                  {t.track === "hl" ? " (HL only)" : ""}:
+                </strong>{" "}
+                {sumOf(t)}
               </p>
-            )}
-          </li>
-        ))}
+              <p className="text-muted-foreground">
+                {lessons(t.lessonsLeft)} to place in {t.slotsLeft} slots left
+              </p>
+              {t.fits ? null : runsOn ? (
+                <p className="mt-1 font-semibold">
+                  {continuesText(t.over, endsOn)}
+                </p>
+              ) : (
+                <p className="mt-1 font-semibold text-danger">
+                  {t.over === 1
+                    ? "1 lesson does not fit"
+                    : `${t.over} lessons do not fit`}
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {spread}
     </section>

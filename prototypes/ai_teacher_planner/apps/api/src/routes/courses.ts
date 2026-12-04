@@ -1,11 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { ApiError } from "../errors.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { packState } from "../usecases/packs.ts";
 import { courseOrThrow, groupsOf } from "../usecases/plan-inputs.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
-import { course, errorResponse, group } from "./schemas.ts";
+import { course, errorResponse, group, isoDate } from "./schemas.ts";
 
 const json = <T extends z.ZodType>(schema: T) => ({
   "application/json": { schema },
@@ -40,9 +39,13 @@ const put = createRoute({
     body: {
       content: json(
         z.object({
-          revisionWeeks: z.number().int().nonnegative().openapi({
+          revisionWeeks: z.number().int().nonnegative().optional().openapi({
             description:
-              "Weeks of revision before the official exam; 0 turns it off",
+              "Weeks of revision before the official exam; 0 turns it off. Left out, it stays as it is",
+          }),
+          endsOn: isoDate.nullable().optional().openapi({
+            description:
+              "The day the course ends when it runs past this school year; null says it ends with this year. Left out, it stays as it is",
           }),
         }),
       ),
@@ -52,7 +55,9 @@ const put = createRoute({
   responses: {
     200: { description: "The stored course", content: json(course) },
     404: errorResponse("There is no such course"),
-    422: errorResponse("Not a whole number of weeks, 0 or more"),
+    422: errorResponse(
+      "Not a whole number of weeks, 0 or more, or not a real date",
+    ),
   },
 });
 
@@ -63,6 +68,7 @@ export function courseRoutes(deps: { repos: Repos; packs: PackStore }) {
       c.json(
         repos.courses.list().map((x) => ({
           ...x,
+          endsOn: x.endsOn ?? null,
           groups: groupsOf(repos, x.id),
           pack: packState(packs, x.id),
           hasPlan: repos.plans.head(x.id) !== null,
@@ -73,13 +79,11 @@ export function courseRoutes(deps: { repos: Repos; packs: PackStore }) {
     .openapi(put, (c) => {
       const { courseId } = c.req.valid("param");
       courseOrThrow(repos, courseId);
-      if (
-        !repos.courses.setRevisionWeeks(
-          courseId,
-          c.req.valid("json").revisionWeeks,
-        )
-      )
-        throw new ApiError(404, "not-found", "There is no such course.");
-      return c.json(courseOrThrow(repos, courseId), 200);
+      const { revisionWeeks, endsOn } = c.req.valid("json");
+      if (revisionWeeks !== undefined)
+        repos.courses.setRevisionWeeks(courseId, revisionWeeks);
+      if (endsOn !== undefined) repos.courses.setEndsOn(courseId, endsOn);
+      const stored = courseOrThrow(repos, courseId);
+      return c.json({ ...stored, endsOn: stored.endsOn ?? null }, 200);
     });
 }

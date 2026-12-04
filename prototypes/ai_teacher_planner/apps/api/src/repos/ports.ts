@@ -233,6 +233,8 @@ export interface CourseRepo {
   seed(courses: readonly Course[]): void;
   /** False when there is no such course. */
   setRevisionWeeks(id: CourseId, weeks: number): boolean;
+  /** Sets or clears (null) the day the course ends. False when there is no such course. */
+  setEndsOn(id: CourseId, endsOn: string | null): boolean;
 }
 
 /** Her assessment rule for a course, the choice for each report, and the drafts she skipped. */

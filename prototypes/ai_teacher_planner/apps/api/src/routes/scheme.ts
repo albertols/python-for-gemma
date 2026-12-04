@@ -6,6 +6,7 @@ import { ApiError } from "../errors.ts";
 import type { ResourceGateway } from "../gateway/resource-gateway.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
+import { continuesAfter } from "../usecases/course-end.ts";
 import {
   buildFromPack,
   importScheme,
@@ -16,6 +17,7 @@ import {
   loadPlanInputs,
   requireLockedPack,
 } from "../usecases/plan-inputs.ts";
+import { loadPlanning } from "../usecases/planning.ts";
 import { saveScheme, saveUnitTotals } from "../usecases/scheme.ts";
 import { suggestCounts } from "../usecases/suggest-counts.ts";
 import { guard } from "./require-access.ts";
@@ -37,6 +39,10 @@ const fit = z.object({
   lessonsLeft: z.number().int(),
   fits: z.boolean(),
   over: z.number().int(),
+  continuesAfter: z.boolean().openapi({
+    description:
+      "True when the course ends after the imported calendar's last day, so lessons that do not fit this school year continue next year",
+  }),
 });
 
 const get = createRoute({
@@ -266,7 +272,15 @@ export function schemeRoutes(deps: {
   return createRouter()
     .openapi(get, (c) => {
       const { courseId } = c.req.valid("param");
-      courseOrThrow(repos, courseId);
+      const course = courseOrThrow(repos, courseId);
+      const days = loadPlanning(repos).days;
+      const continues = continuesAfter(
+        course.endsOn,
+        days.reduce<string | null>(
+          (last, d) => (last === null || d.date > last ? d.date : last),
+          null,
+        ),
+      );
       const totals: Record<string, z.infer<typeof fit>> = {};
       const slotsLeft: Record<string, number> = {};
       if (packs.locked(courseId) !== null)
@@ -277,6 +291,7 @@ export function schemeRoutes(deps: {
             lessonsLeft: f.lessonsLeft,
             fits: f.fits,
             over: f.over,
+            continuesAfter: continues,
           };
           slotsLeft[f.groupId] = f.slotsLeft;
         }

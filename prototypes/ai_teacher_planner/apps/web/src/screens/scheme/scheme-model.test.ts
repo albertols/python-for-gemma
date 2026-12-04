@@ -16,6 +16,8 @@ import { expect, test } from "vitest";
 import {
   addItem,
   askedStatus,
+  continuesText,
+  courseEndMonth,
   differenceText,
   editItem,
   lessonsPerFortnight,
@@ -367,5 +369,16 @@ test("an HL topic's lessons count toward its unit's HL total, kept apart from th
   expect(unitLessons(items, pack)).toEqual({ u1: 11, "u1:hl": 2 });
   expect(totalKeyOf(items.find((i) => i.id === "ch4") as SowItem, pack)).toBe(
     "u1:hl",
+  );
+});
+
+test("a course that continues says how many lessons continue and when it ends", () => {
+  expect(courseEndMonth("2028-05-31")).toBe("May 2028");
+  expect(courseEndMonth("2027-12-01")).toBe("December 2027");
+  expect(continuesText(67, "2028-05-31")).toBe(
+    "67 lessons continue after this school year (the course ends May 2028)",
+  );
+  expect(continuesText(1, "2028-05-31")).toBe(
+    "1 lesson continues after this school year (the course ends May 2028)",
   );
 });

@@ -469,6 +469,45 @@ test("revisionWeeks comes from the course and reaches the engine", async () => {
   ).toBe(404);
 });
 
+test("a course end after the calendar's last day is stored, shown as continuesAfter, and cleared", async () => {
+  // PUT /api/courses/{id} { endsOn }: GET /api/scheme/{id} totals say continuesAfter (M4 fixes, F.5)
+  const { app } = await planner("m2-planned");
+  const continues = async () =>
+    Object.values((await get(app, `/api/scheme/${COURSE}`)).body.totals).map(
+      (t) => (t as Json).continuesAfter,
+    );
+  expect((await continues()).every((c) => c === false)).toBe(true);
+  const put = await send(app, "PUT", `/api/courses/${COURSE}`, {
+    endsOn: "2099-05-31",
+  });
+  expect(put.status).toBe(200);
+  expect(put.body).toMatchObject({ id: COURSE, endsOn: "2099-05-31" });
+  expect(put.body.revisionWeeks).toBeGreaterThanOrEqual(0);
+  expect(
+    (await get(app, "/api/courses")).body.find((c: Json) => c.id === COURSE)
+      .endsOn,
+  ).toBe("2099-05-31");
+  const after = await continues();
+  expect(after.length).toBeGreaterThan(0);
+  expect(after.every((c) => c === true)).toBe(true);
+  // a course that ends inside this school year does not continue
+  await send(app, "PUT", `/api/courses/${COURSE}`, { endsOn: "2000-01-01" });
+  expect((await continues()).every((c) => c === false)).toBe(true);
+  // null clears it, and an end date alone leaves the revision weeks as they were
+  const cleared = await send(app, "PUT", `/api/courses/${COURSE}`, {
+    endsOn: null,
+  });
+  expect(cleared.body.endsOn).toBeNull();
+  expect(
+    (await send(app, "PUT", `/api/courses/${COURSE}`, { endsOn: "May 2028" }))
+      .status,
+  ).toBe(422);
+  expect(
+    (await send(app, "PUT", "/api/courses/nope", { endsOn: "2028-05-31" }))
+      .status,
+  ).toBe(404);
+});
+
 test("the reset takes a state and the default stays m1b", async () => {
   // reset { state: 'm2-planned' } then reset with no body: M2 tables empty, data/packs and data/materials empty
   const { app, dataDir } = await planner("m2-planned");
@@ -707,6 +746,7 @@ test("the fit rule is one function: GET /api/scheme totals equal fitFor on GET /
         lessonsLeft: f.lessonsLeft,
         fits: f.fits,
         over: f.over,
+        continuesAfter: false,
       });
       expect(scheme.slotsLeft[f.groupId]).toBe(f.slotsLeft);
     }

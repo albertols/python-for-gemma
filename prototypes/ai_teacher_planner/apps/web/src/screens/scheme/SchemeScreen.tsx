@@ -32,6 +32,7 @@ import {
   usePlanInputs,
   useSaveScheme,
   useScheme,
+  useSetCourseEnd,
   useSetRevisionWeeks,
   useSuggestCounts,
   useTimetable,
@@ -114,6 +115,43 @@ function RevisionWeeks({ course }: { course: CourseRow }) {
         disabled={!valid || n === course.revisionWeeks || save.isPending}
       >
         Save revision weeks
+      </Button>
+      {save.error ? (
+        <span role="alert" className="text-danger">
+          {messageOf(save.error)}
+        </span>
+      ) : null}
+    </form>
+  );
+}
+
+/**
+ * The day the course ends, for a course that runs past this school year (IB:
+ * May of the second year). Left empty it ends with this year. Saved on its own.
+ */
+function CourseEnd({ course }: { course: CourseRow }) {
+  const save = useSetCourseEnd(course.id);
+  const [text, setText] = useState(course.endsOn ?? "");
+  const stored = course.endsOn ?? "";
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(text === "" ? null : text);
+      }}
+    >
+      <label className="flex flex-col text-sm">
+        Course ends
+        <input
+          type="date"
+          value={text}
+          className={`${FIELD} w-44`}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <Button type="submit" disabled={text === stored || save.isPending}>
+        Save course end
       </Button>
       {save.error ? (
         <span role="alert" className="text-danger">
@@ -414,7 +452,10 @@ function SchemeEditor({
   return (
     <div className="mt-6 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <RevisionWeeks key={course.revisionWeeks} course={course} />
+        <div className="flex flex-wrap items-end gap-4">
+          <RevisionWeeks key={course.revisionWeeks} course={course} />
+          <CourseEnd key={course.endsOn ?? ""} course={course} />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -477,6 +518,10 @@ function SchemeEditor({
 
       <SchemeTotals
         totals={totals}
+        endsOn={course.endsOn ?? null}
+        continuesAfter={Object.values(scheme.totals).some(
+          (t) => t.continuesAfter,
+        )}
         spread={
           extra.data ? (
             <SpreadLines view={extra.data} labels={labels} titles={titles} />

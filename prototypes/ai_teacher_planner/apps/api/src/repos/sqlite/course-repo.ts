@@ -7,12 +7,14 @@ interface Record_ {
   title: string;
   board: Course["board"];
   revision_weeks: number;
+  ends_on: string | null;
 }
 const toCourse = (r: Record_): Course => ({
   id: r.id,
   title: r.title,
   board: r.board,
   revisionWeeks: r.revision_weeks,
+  endsOn: r.ends_on,
 });
 
 export function createCourseRepo(db: Database): CourseRepo {
@@ -42,6 +44,13 @@ export function createCourseRepo(db: Database): CourseRepo {
         db
           .prepare("update courses set revision_weeks = ? where id = ?")
           .run(weeks, id).changes > 0
+      );
+    },
+    setEndsOn(id, endsOn) {
+      return (
+        db
+          .prepare("update courses set ends_on = ? where id = ?")
+          .run(endsOn, id).changes > 0
       );
     },
   };

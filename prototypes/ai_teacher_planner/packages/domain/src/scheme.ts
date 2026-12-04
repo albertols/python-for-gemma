@@ -52,6 +52,12 @@ export interface Course {
   title: string;
   board: "IAL" | "IB" | "IGCSE";
   revisionWeeks: number;
+  /**
+   * The day the course ends, when it runs past this school year (IB: May of the
+   * second year); null or absent when it ends with this year. Never read from a
+   * clock: the API compares it with the calendar's last day.
+   */
+  endsOn?: IsoDate | null;
 }
 
 /** One group teaches an item for a different number of lessons. 0 removes it for that group. */

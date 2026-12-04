@@ -94,18 +94,21 @@ test("first run seeds the three courses, and a planner seeded before courses exi
       title: "IAL Business Unit 4",
       board: "IAL",
       revisionWeeks: 2,
+      endsOn: null,
     },
     {
       id: "ib-business",
       title: "IB Business Management",
       board: "IB",
       revisionWeeks: 2,
+      endsOn: null,
     },
     {
       id: "igcse-business",
       title: "International GCSE Business",
       board: "IGCSE",
       revisionWeeks: 2,
+      endsOn: null,
     },
   ]);
   repos.courses.setRevisionWeeks("ib-business", 3);

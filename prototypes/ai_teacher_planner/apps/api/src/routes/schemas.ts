@@ -359,6 +359,10 @@ export const course = z.object({
   title: z.string(),
   board: z.enum(["IAL", "IB", "IGCSE"]),
   revisionWeeks: z.number().int().nonnegative(),
+  endsOn: isoDate.nullable().openapi({
+    description:
+      "The day the course ends when it runs past this school year (IB: May of the second year); null when it ends with this year",
+  }),
 });
 
 const wholeCount = z.number().int();

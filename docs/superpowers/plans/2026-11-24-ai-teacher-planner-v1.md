@@ -330,7 +330,7 @@ export interface AssessmentSpec { date: IsoDate | null; type: string; marks: num
 export interface SowItem { id: string; courseId: CourseId; order: number; kind: ItemKind; title: string; lessons: number; track: "core" | "hl"; packRefs: string[]; prerequisites: string[]; prerequisitesProvenance?: Provenance /* M4: who set the prerequisites (AI map review or her); absent = hers or the import */; availableFrom: IsoDate | null /* used from M4 */; note: string | null; assessment: AssessmentSpec | null; provenance: Provenance }
 export interface GroupOverride { groupId: GroupId; itemId: string; lessons: number }
 // There is no course record in M1b: courses exist only as Group.courseId. Task 2.12 adds one:
-export interface Course { id: CourseId; title: string; board: "IAL" | "IB" | "IGCSE"; revisionWeeks: number }   // seeded from fixtures/courses.2026-27.json by firstRun, like groups; stored in 0009_scheme_plans.sql. `board` is the exam board; Group.programme stays as it is
+export interface Course { id: CourseId; title: string; board: "IAL" | "IB" | "IGCSE"; revisionWeeks: number; endsOn?: IsoDate | null /* M4 fixes F.5, migration 0017: the day a course ends when it runs past this school year (IB: May of year 2); null/absent = ends with this year. `GET /api/scheme` totals carry continuesAfter = endsOn is after the calendar's last day; the engine never reads it */ }   // seeded from fixtures/courses.2026-27.json by firstRun, like groups; stored in 0009_scheme_plans.sql. `board` is the exam board; Group.programme stays as it is
 
 // lessons.ts
 export type LessonId = string;
