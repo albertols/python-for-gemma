@@ -26,8 +26,11 @@ export const ACCEPTED = "Plan accepted.";
 export const OUT_OF_DATE =
   "something changed after this plan was accepted (the calendar or the timetable, a cancellation or your absence, the scheme or where the groups are). Nothing moves until you accept a new plan.";
 export const STATUS_FAILED = "Could not load the plan status.";
-export const undone = (label: string) =>
-  `Undid: ${label}. It stays in the plan's history; the choices it stored are taken back, and cancelled lessons and what you logged are kept.`;
+/** What an undo did: the choices it put back are named only when there were some (a re-plan stores none). */
+export const undone = (label: string, restored: number) =>
+  restored === 0
+    ? `Undid: ${label}. It stays in the plan's history; cancelled lessons and what you logged are kept.`
+    : `Undid: ${label}. It stays in the plan's history; ${restored === 1 ? "the choice it stored is" : `the ${restored} choices it stored are`} taken back, and cancelled lessons and what you logged are kept.`;
 
 /**
  * A line that says what just happened and takes the focus, so the keyboard
@@ -249,7 +252,7 @@ function UndoButton({
   headId: string;
   /** The head's label: what undo takes back. */
   label: string;
-  onUndone: (label: string) => void;
+  onUndone: (label: string, restored: number) => void;
 }) {
   const undo = useUndoPlan(course.id);
   return (
@@ -258,7 +261,9 @@ function UndoButton({
         type="button"
         disabled={undo.isPending}
         onClick={() =>
-          undo.mutate(headId, { onSuccess: () => onUndone(label) })
+          undo.mutate(headId, {
+            onSuccess: (data) => onUndone(label, data.restored),
+          })
         }
       >
         Undo last change
@@ -306,7 +311,9 @@ export function PlanArea({
                   course={p.course}
                   headId={p.status.head.id}
                   label={p.status.head.label}
-                  onUndone={(label) => announce.say(undone(label))}
+                  onUndone={(label, restored) =>
+                    announce.say(undone(label, restored))
+                  }
                 />
               ) : null,
             )

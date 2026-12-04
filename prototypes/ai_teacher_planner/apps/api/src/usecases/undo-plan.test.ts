@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { PlanRevision } from "@planner/domain";
 import { afterAll, expect, test } from "vitest";
 import { ApiError } from "../errors.ts";
 import { buildTestApp, seededRepos } from "../test-support.ts";
@@ -149,6 +150,8 @@ test("a slot pin accepted, then undone: the pin is gone, the plan is up to date 
   expect(res.status).toBe(200);
   expect(res.body.head).toEqual(before.head);
   expect(res.body.upToDate).toBe(true);
+  // one row put back: the pin
+  expect(res.body.restored).toBe(1);
   expect(await decisions(app)).toEqual(d0);
   await expectSettled(app);
 });
@@ -224,7 +227,9 @@ test("cover choices accepted, then undone: the choice is gone and the plan is th
   const after = await status(app);
   expect((await decisions(app)).coverChoices).toEqual([LOST]);
 
-  expect((await undo(app, after.head.id)).status).toBe(200);
+  const res = await undo(app, after.head.id);
+  expect(res.status).toBe(200);
+  expect(res.body.restored).toBe(1);
   expect((await status(app)).head).toEqual(withAbsence.head);
   expect(await decisions(app)).toEqual(d0);
   await expectSettled(app);
@@ -304,6 +309,19 @@ test("a decision changed after the change is never wiped: undo is refused, namin
   expect(res.body.error.issues).toEqual(["pin 13 3 ch4#1"]);
   expect((await status(app)).head).toEqual(head);
   expect(await decisions(app)).toEqual(d2);
+});
+
+test("undoing a plain re-plan puts back no decision, and says so", async () => {
+  const app = await planner();
+  const first = await status(app);
+  await shortAndReplanned(app);
+  const replanned = await status(app);
+  const d = await decisions(app);
+  const res = await undo(app, replanned.head.id);
+  expect(res.status).toBe(200);
+  expect(res.body.restored).toBe(0);
+  expect(res.body.head).toEqual(first.head);
+  expect(await decisions(app)).toEqual(d);
 });
 
 test("a first plan cannot be undone", async () => {
@@ -387,3 +405,74 @@ test("a revision from before 0016 made by a change that may have stored decision
   expect(repos.plans.head(COURSE)?.id).toBe(first?.id);
   expect(repos.decisions.forCourse(COURSE).homework).toEqual(homework);
 });
+
+/**
+ * A revision as one stored before 0016 sits in the database: its label as
+ * written then, and no `decisions` record. Made the head, on top of `parent`.
+ */
+function rawPre0016Head(
+  db: Awaited<ReturnType<typeof seededRepos>>["db"],
+  parent: PlanRevision,
+  id: string,
+  label: string,
+) {
+  db.prepare(
+    "insert into plan_revisions (id, plan_id, parent_id, label, created_at, snapshot) values (?, ?, ?, ?, ?, ?)",
+  ).run(
+    id,
+    parent.planId,
+    parent.id,
+    label,
+    "2026-12-04T10:00:00.000Z",
+    JSON.stringify(parent.snapshot),
+  );
+  db.prepare("update plans set head_id = ? where id = ?").run(
+    id,
+    parent.planId,
+  );
+}
+
+test.each([
+  "Plan decisions",
+  "Cover choices",
+  "Absent 24 Nov to 26 Nov",
+  "Lessons cancelled 3 Dec",
+])(
+  "a raw pre-0016 row labelled %s, with no record, is refused with a sentence and nothing moves",
+  async (label) => {
+    const { db, repos, dataDir } = await seededRepos("m2-planned");
+    dirs.push(dataDir);
+    const first = repos.plans.head(COURSE) as PlanRevision;
+    rawPre0016Head(db, first, "r:legacy", label);
+    expect(repos.plans.decisionsOf("r:legacy")).toBeNull();
+    let refused: ApiError | null = null;
+    try {
+      undoPlan(repos, COURSE, "r:legacy");
+    } catch (err) {
+      refused = err as ApiError;
+    }
+    expect(refused?.status).toBe(409);
+    expect(refused?.code).toBe("undo-unknown");
+    expect(refused?.message).toBe(
+      `"${label}" was accepted before the planner kept what a change replaced, so undo cannot put its choices back. Change those choices where you made them instead.`,
+    );
+    expect(repos.plans.head(COURSE)?.id).toBe("r:legacy");
+  },
+);
+
+test.each([
+  "Re-plan on 2026-12-04",
+  "Calendar events confirmed",
+  "Calendar re-imported",
+  "Cancellation removed",
+])(
+  "a raw pre-0016 row labelled %s, with no record, is undone as before: the head goes back, nothing put back",
+  async (label) => {
+    const { db, repos, dataDir } = await seededRepos("m2-planned");
+    dirs.push(dataDir);
+    const first = repos.plans.head(COURSE) as PlanRevision;
+    rawPre0016Head(db, first, "r:legacy", label);
+    expect(undoPlan(repos, COURSE, "r:legacy")).toBe(0);
+    expect(repos.plans.head(COURSE)?.id).toBe(first.id);
+  },
+);

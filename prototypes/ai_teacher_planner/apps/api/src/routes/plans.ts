@@ -113,8 +113,8 @@ const undo = createRoute({
   responses: {
     200: {
       description:
-        "The head is its parent again, and the course's decisions (pins, merges, homework, holds, cover choices) are as they were before the change that made the head. Facts (disruptions, the calendar, the log) and school-wide rows (confirmed events, timetable, terms) stay",
-      content: json(planStatusSchema),
+        "`restored`: how many of the course's decision rows were put back (0 for a plain re-plan). The head is its parent again, and the course's decisions (pins, merges, homework, holds, cover choices) are as they were before the change that made the head. Facts (disruptions, the calendar, the log) and school-wide rows (confirmed events, timetable, terms) stay",
+      content: json(planStatusSchema.extend({ restored: z.number().int() })),
     },
     404: noCourse,
     409: errorResponse(
@@ -208,8 +208,12 @@ export function planRoutes(deps: {
     })
     .openapi(undo, (c) => {
       const { courseId } = c.req.valid("param");
-      undoPlan(repos, courseId, c.req.valid("json").baseRevisionId);
-      return c.json(statusOf(courseId), 200);
+      const restored = undoPlan(
+        repos,
+        courseId,
+        c.req.valid("json").baseRevisionId,
+      );
+      return c.json({ ...statusOf(courseId), restored }, 200);
     })
     .openapi(getPositions, (c) => {
       const { courseId } = c.req.valid("param");

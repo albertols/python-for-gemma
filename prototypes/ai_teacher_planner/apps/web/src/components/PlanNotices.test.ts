@@ -4,6 +4,7 @@ import {
   OUT_OF_DATE,
   strandedSentence,
   strandedSlotsOf,
+  undone,
 } from "./PlanNotices.tsx";
 
 const stranded = (groupId: string, slotKey: string | null): Placement => ({
@@ -44,4 +45,16 @@ test("the banner's reason fits an absence or a cancellation, not only the calend
   );
   expect(OUT_OF_DATE).toContain("a cancellation or your absence");
   expect(OUT_OF_DATE).toContain("Nothing moves until you accept a new plan.");
+});
+
+test("the undo line says choices were taken back only when undo put some back", () => {
+  expect(undone("Re-plan on 2026-11-20", 0)).toBe(
+    "Undid: Re-plan on 2026-11-20. It stays in the plan's history; cancelled lessons and what you logged are kept.",
+  );
+  expect(undone("Plan decisions", 1)).toBe(
+    "Undid: Plan decisions. It stays in the plan's history; the choice it stored is taken back, and cancelled lessons and what you logged are kept.",
+  );
+  expect(undone("Plan decisions", 3)).toBe(
+    "Undid: Plan decisions. It stays in the plan's history; the 3 choices it stored are taken back, and cancelled lessons and what you logged are kept.",
+  );
 });

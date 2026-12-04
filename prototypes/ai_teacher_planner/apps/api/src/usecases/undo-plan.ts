@@ -1,10 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import {
-  type CourseId,
-  changeLabel,
-  type PlanChain,
-  undo,
-} from "@planner/domain";
+import { type CourseId, type PlanChain, undo } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { Decisions, Repos, RevisionDecisions } from "../repos/ports.ts";
 import { courseOrThrow } from "./plan-inputs.ts";
@@ -31,16 +26,26 @@ const ROW_NAME: {
 };
 
 /**
- * Labels of the changes that may store a course's decisions (`changeLabel`):
- * a revision stored before migration 0016 with one of them has no record of
- * what it replaced. Any other revision (a plain accept, or a change that
- * stores only facts or school-wide rows) replaced none.
+ * Revisions stored before migration 0016 keep no record of what their change
+ * replaced, only their label. These are the labels, exactly as they were
+ * written into her database then, of the changes that may store a course's
+ * decisions: a decisions change, cover choices, an absence or a cancellation
+ * (which carries cover choices). They are historical data: never derive them
+ * from `changeLabel`, whose wording may change while the stored rows do not.
+ * Any other pre-0016 revision (a re-plan, a confirmation, a timetable, terms,
+ * re-import or removal) stored no course decision.
  */
+const PRE_0016_DECISION_LABELS: readonly string[] = [
+  "Plan decisions",
+  "Cover choices",
+];
+const PRE_0016_DECISION_PREFIXES: readonly string[] = [
+  "Absent ",
+  "Lessons cancelled ",
+];
 const mayHaveStoredDecisions = (label: string) =>
-  label === changeLabel({ kind: "decisions", courseId: "" }) ||
-  label === changeLabel({ kind: "set-cover-choices", coverChoices: [] }) ||
-  label.startsWith("Absent ") ||
-  label.startsWith("Lessons cancelled ");
+  PRE_0016_DECISION_LABELS.includes(label) ||
+  PRE_0016_DECISION_PREFIXES.some((p) => label.startsWith(p));
 
 /** "pin p2", for each row of `kind` that differs between the two lists. */
 function differing<K extends keyof Decisions>(
@@ -71,15 +76,16 @@ function differing<K extends keyof Decisions>(
  * revision is kept. All in one transaction; refused with nothing stored when
  * `baseRevisionId` is no longer the head, when a restored row changed after
  * the change (undo would lose a later choice), or when the head was stored
- * before migration 0016 by a change that may have stored decisions.
+ * before migration 0016 by a change that may have stored decisions. Returns
+ * how many decision rows it put back (0 for a plain re-plan).
  */
 export function undoPlan(
   repos: Repos,
   courseId: CourseId,
   baseRevisionId: string,
-): void {
+): number {
   courseOrThrow(repos, courseId);
-  repos.transaction(() => {
+  return repos.transaction(() => {
     const head = repos.plans.head(courseId);
     if (head !== null && head.id !== baseRevisionId)
       throw new ApiError(
@@ -120,8 +126,13 @@ export function undoPlan(
         `You changed ${changed.join(", ")} after "${head.label}", so undo would lose it: change it back first, or keep this plan.`,
         changed,
       );
-    for (const kind of kinds)
-      repos.decisions.replace(courseId, kind, replaced[kind]?.before ?? []);
+    let restored = 0;
+    for (const kind of kinds) {
+      const before = replaced[kind]?.before ?? [];
+      restored += differing(kind, before, replaced[kind]?.after ?? []).length;
+      repos.decisions.replace(courseId, kind, before);
+    }
     repos.plans.setHead(courseId, out.chain.headId);
+    return restored;
   });
 }

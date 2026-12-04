@@ -1112,12 +1112,13 @@ export function useAcceptPlan(courseId: string) {
  * The plan she sees (`baseRevisionId`, the head) goes back to its parent, and
  * the decisions its change stored go with it. Facts (cancelled lessons, the
  * log) stay. Refused if the head moved or she changed one of those decisions since.
+ * The answer says how many decision rows were put back (`restored`).
  */
 export function useUndoPlan(courseId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (baseRevisionId: string) =>
-      call<PlanStatusData>(() =>
+      call<PlanStatusData & { restored: number }>(() =>
         api.api.plans[":courseId"].undo.$post({
           param: { courseId },
           json: { baseRevisionId },

@@ -68,7 +68,7 @@ Then(
   async ({ page }) => {
     const line = page.getByRole("status").filter({ hasText: "Undid" });
     await expect(line).toHaveText(
-      `Undid: ${reflowLabel}. It stays in the plan's history; the choices it stored are taken back, and cancelled lessons and what you logged are kept.`,
+      `Undid: ${reflowLabel}. It stays in the plan's history; cancelled lessons and what you logged are kept.`,
     );
     await expect(line).toBeFocused();
     await expect(
@@ -140,7 +140,7 @@ Then(
   async ({ page, request }) => {
     const line = page.getByRole("status").filter({ hasText: "Undid" });
     await expect(line).toHaveText(
-      `Undid: ${reflowLabel}. It stays in the plan's history; the choices it stored are taken back, and cancelled lessons and what you logged are kept.`,
+      `Undid: ${reflowLabel}. It stays in the plan's history; the choice it stored is taken back, and cancelled lessons and what you logged are kept.`,
     );
     await expect(line).toBeFocused();
     const status = await planStatus(request);
