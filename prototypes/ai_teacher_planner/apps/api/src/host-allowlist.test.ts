@@ -1,8 +1,19 @@
 import { expect, test } from "vitest";
 import { buildTestApp } from "./test-support.ts";
 
+// One app per port, built once: building one (a migrated database and its
+// gateway) costs far more than a request, and these routes only read.
+const apps = new Map<number, ReturnType<typeof buildTestApp>>();
+const appOn = (port: number) => {
+  const known = apps.get(port);
+  if (known) return known;
+  const made = buildTestApp({ port });
+  apps.set(port, made);
+  return made;
+};
+
 const call = async (host: string | null, path = "/api/health", port = 4319) => {
-  const app = await buildTestApp({ port });
+  const app = await appOn(port);
   const res = await app.request(
     path,
     host === null ? {} : { headers: { host } },

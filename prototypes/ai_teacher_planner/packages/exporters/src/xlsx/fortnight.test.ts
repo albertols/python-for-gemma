@@ -161,46 +161,51 @@ test("a double whose other half has no lesson is a single cell", async () => {
   expect(text(w1, "B4")).toBe("13 1\nAlone");
 });
 
-test("every lesson appears in the workbook exactly once, whatever the periods and doubles", () =>
-  fc.assert(
-    fc.asyncProperty(
-      // for each day Mon-Fri and period, whether a lesson is there; and for each
-      // pair (P1+2, P3+4, P5+6) whether the timetable makes it a double
-      fc.array(fc.boolean(), { minLength: 30, maxLength: 30 }),
-      fc.array(fc.boolean(), { minLength: 15, maxLength: 15 }),
-      async (present, doubles) => {
-        const lessons: ExportLesson[] = [];
-        for (let day = 0; day < 5; day++)
-          for (let p = 1; p <= 6; p++) {
-            if (!present[day * 6 + p - 1]) continue;
-            const first = p % 2 === 1;
-            const isDouble = doubles[day * 3 + Math.floor((p - 1) / 2)];
-            lessons.push(
-              lesson({
-                date: `2026-11-${23 + day}`,
-                period: p as 1,
-                doubleWith: isDouble ? ((first ? p + 1 : p - 1) as 2) : null,
-                title: `T${day}-${p}`,
-              }),
-            );
-          }
-        const { wb } = await read({ ...base, w2: null, lessons });
-        const all: string[] = [];
-        for (const ws of wb.worksheets)
-          ws.eachRow((row) => {
-            row.eachCell((cell) => {
-              if (cell.address === cell.master.address)
-                all.push(String(cell.value));
+// Task F.8: 100 runs, each writing and reading a workbook, took about 2 s; three
+// tests of 34 runs each draw their own inputs and stay well inside the limit.
+test.each([1, 2, 3])(
+  "every lesson appears in the workbook exactly once, whatever the periods and doubles (part %i)",
+  () =>
+    fc.assert(
+      fc.asyncProperty(
+        // for each day Mon-Fri and period, whether a lesson is there; and for each
+        // pair (P1+2, P3+4, P5+6) whether the timetable makes it a double
+        fc.array(fc.boolean(), { minLength: 30, maxLength: 30 }),
+        fc.array(fc.boolean(), { minLength: 15, maxLength: 15 }),
+        async (present, doubles) => {
+          const lessons: ExportLesson[] = [];
+          for (let day = 0; day < 5; day++)
+            for (let p = 1; p <= 6; p++) {
+              if (!present[day * 6 + p - 1]) continue;
+              const first = p % 2 === 1;
+              const isDouble = doubles[day * 3 + Math.floor((p - 1) / 2)];
+              lessons.push(
+                lesson({
+                  date: `2026-11-${23 + day}`,
+                  period: p as 1,
+                  doubleWith: isDouble ? ((first ? p + 1 : p - 1) as 2) : null,
+                  title: `T${day}-${p}`,
+                }),
+              );
+            }
+          const { wb } = await read({ ...base, w2: null, lessons });
+          const all: string[] = [];
+          for (const ws of wb.worksheets)
+            ws.eachRow((row) => {
+              row.eachCell((cell) => {
+                if (cell.address === cell.master.address)
+                  all.push(String(cell.value));
+              });
             });
-          });
-        for (const l of lessons)
-          expect(
-            all.filter((t) => t.split("\n").includes(l.title)),
-          ).toHaveLength(1);
-      },
+          for (const l of lessons)
+            expect(
+              all.filter((t) => t.split("\n").includes(l.title)),
+            ).toHaveLength(1);
+        },
+      ),
+      { numRuns: 34 },
     ),
-    { numRuns: 100 },
-  ));
+);
 
 test("the last row of each sheet holds the AI statement when there is one", async () => {
   const { wb, warning } = await read({

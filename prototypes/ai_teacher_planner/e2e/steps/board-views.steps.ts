@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "../support/fixtures.ts";
 
 const MONTHS = [
@@ -16,6 +16,27 @@ const MONTHS = [
   "December",
 ];
 
+/**
+ * The group names on the board's lesson cells. The cells come after the plan
+ * and the slots have loaded, which can be later than the filter buttons, so a
+ * caller waits for them (expect.poll) instead of reading once.
+ */
+const lessonNames = (page: Page) => async () =>
+  page
+    .locator('td[data-kind="lesson"]')
+    .evaluateAll((cells) =>
+      cells.map((c) => (c.getAttribute("aria-label") ?? "").split(", ")[0]),
+    );
+
+/** Waits until the board shows lessons, and all of them are this group's. */
+const expectOnlyGroup = (page: Page, group: string) =>
+  expect
+    .poll(async () => {
+      const names = await lessonNames(page)();
+      return names.length > 0 && names.every((n) => n === group);
+    })
+    .toBe(true);
+
 When("I show only {int} {int} on the board", async ({ page }, a, b) => {
   await page.getByRole("button", { name: `${a} ${b}`, exact: true }).click();
   await expect(
@@ -24,13 +45,7 @@ When("I show only {int} {int} on the board", async ({ page }, a, b) => {
 });
 
 Then("every lesson on the board is {int} {int}", async ({ page }, a, b) => {
-  const names = await page
-    .locator('td[data-kind="lesson"]')
-    .evaluateAll((cells) =>
-      cells.map((c) => (c.getAttribute("aria-label") ?? "").split(", ")[0]),
-    );
-  expect(names.length).toBeGreaterThan(0);
-  expect(names.every((n) => n === `${a} ${b}`)).toBe(true);
+  await expectOnlyGroup(page, `${a} ${b}`);
 });
 
 Then("the address keeps the filter after a reload", async ({ page }) => {
@@ -42,13 +57,7 @@ Then("the address keeps the filter after a reload", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "All", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
-  const names = await page
-    .locator('td[data-kind="lesson"]')
-    .evaluateAll((cells) =>
-      cells.map((c) => (c.getAttribute("aria-label") ?? "").split(", ")[0]),
-    );
-  expect(names.length).toBeGreaterThan(0);
-  expect(names.every((n) => n === "13 1")).toBe(true);
+  await expectOnlyGroup(page, "13 1");
 });
 
 When("I switch the board to Week", async ({ page }) => {

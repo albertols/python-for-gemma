@@ -7,6 +7,7 @@ import type { ExtraTimeRow } from "./extra-time.ts";
 import { freezeHorizonEnd, slotDate } from "./history.ts";
 import { expandLessons, parseLessonId } from "./lessons.ts";
 import { type PlanInputs, type PlanSnapshot, spreadOf } from "./plan.ts";
+import { partRuns, shardedBy } from "./prop-shards.ts";
 import type { SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
 import {
@@ -16,6 +17,8 @@ import {
   spreadBudget,
   startedItems,
 } from "./spread.ts";
+
+const shardedTest = shardedBy(test);
 
 // Task 2c.3: the spread's properties (spec "Tests"; Contract corrections 3 to 5),
 // and the M2 and M2b sequencer properties with the spread on.
@@ -197,7 +200,7 @@ function shuffle<T>(items: readonly T[], seed: number): T[] {
   return out;
 }
 
-const run = { numRuns: 40 };
+const run = partRuns(40);
 const slotBefore = (a: string, b: string) =>
   slotDate(a) < slotDate(b) ||
   (slotDate(a) === slotDate(b) &&
@@ -214,7 +217,7 @@ function both(sc: Scenario): { w: PlanInputs; s: PlanSnapshot }[] {
 }
 
 describe("the spread's properties", () => {
-  test("1. the buffer holds for new extras", () =>
+  shardedTest("1. the buffer holds for new extras", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         for (const { w, s } of both(sc)) {
@@ -232,9 +235,10 @@ describe("the spread's properties", () => {
         }
       }),
       run,
-    ));
+    ),
+  );
 
-  test("2. never in the revision block", () =>
+  shardedTest("2. never in the revision block", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         for (const { s } of both(sc)) {
@@ -249,9 +253,10 @@ describe("the spread's properties", () => {
         }
       }),
       run,
-    ));
+    ),
+  );
 
-  test("3. a started item's extras never change", () =>
+  shardedTest("3. a started item's extras never change", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         const head = sequence(build(sc));
@@ -272,9 +277,10 @@ describe("the spread's properties", () => {
           if (!kept.has(itemId)) expect(now.has(itemId)).toBe(false);
       }),
       run,
-    ));
+    ),
+  );
 
-  test("4. the budget is a ceiling", () =>
+  shardedTest("4. the budget is a ceiling", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         for (const { w, s } of both(sc)) {
@@ -294,9 +300,10 @@ describe("the spread's properties", () => {
         }
       }),
       run,
-    ));
+    ),
+  );
 
-  test("5. lowest priority goes first", () =>
+  shardedTest("5. lowest priority goes first", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         const w = build(sc);
@@ -333,9 +340,10 @@ describe("the spread's properties", () => {
         expect(newExtras(sequence(build(sc, sc.buffer + 1)))).toEqual(expected);
       }),
       run,
-    ));
+    ),
+  );
 
-  test("6. never late", () =>
+  shardedTest("6. never late", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         for (const { w, s } of both(sc)) {
@@ -361,9 +369,10 @@ describe("the spread's properties", () => {
         }
       }),
       run,
-    ));
+    ),
+  );
 
-  test("6b. no new extra passes her report-linked assessment", () =>
+  shardedTest("6b. no new extra passes her report-linked assessment", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         if (!sc.linked) return;
@@ -392,9 +401,10 @@ describe("the spread's properties", () => {
         }
       }),
       run,
-    ));
+    ),
+  );
 
-  test("7. none without lessons", () =>
+  shardedTest("7. none without lessons", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         for (const { s } of both(sc))
@@ -411,117 +421,130 @@ describe("the spread's properties", () => {
             ).toBe(false);
       }),
       run,
-    ));
+    ),
+  );
 });
 
 describe("8. the M2 and M2b sequencer properties hold with the spread on", () => {
   const isSpare = (id: string) => parseLessonId(id).kind === "spare";
 
-  test("each lesson is placed at most once, and a slot holds one lesson unless a merged pair", () =>
-    fc.assert(
-      fc.property(scenario, (sc) => {
-        for (const { s } of both(sc)) {
-          const seen = new Set<string>();
-          for (const p of s.placements) {
-            const k = `${p.groupId}|${p.lessonId}`;
-            expect(seen.has(k)).toBe(false);
-            seen.add(k);
+  shardedTest(
+    "each lesson is placed at most once, and a slot holds one lesson unless a merged pair",
+    () =>
+      fc.assert(
+        fc.property(scenario, (sc) => {
+          for (const { s } of both(sc)) {
+            const seen = new Set<string>();
+            for (const p of s.placements) {
+              const k = `${p.groupId}|${p.lessonId}`;
+              expect(seen.has(k)).toBe(false);
+              seen.add(k);
+            }
+            const owners = new Map<string, number>();
+            for (const p of s.placements)
+              if (p.slotKey && p.mergedInto === null)
+                owners.set(p.slotKey, (owners.get(p.slotKey) ?? 0) + 1);
+            for (const n of owners.values()) expect(n).toBe(1);
           }
-          const owners = new Map<string, number>();
-          for (const p of s.placements)
-            if (p.slotKey && p.mergedInto === null)
-              owners.set(p.slotKey, (owners.get(p.slotKey) ?? 0) + 1);
-          for (const n of owners.values()) expect(n).toBe(1);
-        }
-      }),
-      run,
-    ));
+        }),
+        run,
+      ),
+  );
 
-  test("no placement is on a cancelled slot, a past slot or another group's slot", () =>
-    fc.assert(
-      fc.property(scenario, (sc) => {
-        const w = build(sc);
-        const s = sequence(w);
-        const byKey = new Map(w.slots.map((x) => [x.key, x]));
-        for (const p of s.placements) {
-          if (p.slotKey === null) continue;
-          const slot = byKey.get(p.slotKey);
-          expect(slot?.status).toBe("open");
-          expect(slot?.groupId).toBe(p.groupId);
-          expect((slot?.date ?? "") >= w.today).toBe(true);
-        }
-      }),
-      run,
-    ));
+  shardedTest(
+    "no placement is on a cancelled slot, a past slot or another group's slot",
+    () =>
+      fc.assert(
+        fc.property(scenario, (sc) => {
+          const w = build(sc);
+          const s = sequence(w);
+          const byKey = new Map(w.slots.map((x) => [x.key, x]));
+          for (const p of s.placements) {
+            if (p.slotKey === null) continue;
+            const slot = byKey.get(p.slotKey);
+            expect(slot?.status).toBe("open");
+            expect(slot?.groupId).toBe(p.groupId);
+            expect((slot?.date ?? "") >= w.today).toBe(true);
+          }
+        }),
+        run,
+      ),
+  );
 
-  test("her lessons and the extras appear in scheme order when read in slot order", () =>
-    fc.assert(
-      fc.property(scenario, (sc) => {
-        const w = build(sc);
-        const s = sequence(w);
-        const extras = givenMap(s);
-        for (const g of GROUPS) {
-          const order = new Map(
-            expandLessons(w.items, w.overrides, g, "core", extras).map(
-              (l, i) => [l.id, i],
-            ),
-          );
-          const read = s.placements
-            .filter(
-              (p) =>
-                p.groupId === g &&
-                p.slotKey !== null &&
-                !p.pinned &&
-                p.mergedInto === null &&
-                !isSpare(p.lessonId),
-            )
-            .sort(
-              (a, b) =>
-                slotDate(a.slotKey as string).localeCompare(
-                  slotDate(b.slotKey as string),
-                ) ||
-                Number((a.slotKey as string).split("|")[2]) -
-                  Number((b.slotKey as string).split("|")[2]),
-            )
-            .map((p) => order.get(p.lessonId) ?? -1);
-          expect(read).not.toContain(-1);
-          expect(read).toEqual([...read].sort((a, b) => a - b));
-        }
-      }),
-      run,
-    ));
+  shardedTest(
+    "her lessons and the extras appear in scheme order when read in slot order",
+    () =>
+      fc.assert(
+        fc.property(scenario, (sc) => {
+          const w = build(sc);
+          const s = sequence(w);
+          const extras = givenMap(s);
+          for (const g of GROUPS) {
+            const order = new Map(
+              expandLessons(w.items, w.overrides, g, "core", extras).map(
+                (l, i) => [l.id, i],
+              ),
+            );
+            const read = s.placements
+              .filter(
+                (p) =>
+                  p.groupId === g &&
+                  p.slotKey !== null &&
+                  !p.pinned &&
+                  p.mergedInto === null &&
+                  !isSpare(p.lessonId),
+              )
+              .sort(
+                (a, b) =>
+                  slotDate(a.slotKey as string).localeCompare(
+                    slotDate(b.slotKey as string),
+                  ) ||
+                  Number((a.slotKey as string).split("|")[2]) -
+                    Number((b.slotKey as string).split("|")[2]),
+              )
+              .map((p) => order.get(p.lessonId) ?? -1);
+            expect(read).not.toContain(-1);
+            expect(read).toEqual([...read].sort((a, b) => a - b));
+          }
+        }),
+        run,
+      ),
+  );
 
-  test("planned, declared, absorbed and never-placed lessons add up to the scheme with its extras", () =>
-    fc.assert(
-      fc.property(scenario, (sc) => {
-        const w = build(sc);
-        const s = sequence(w);
-        const extras = givenMap(s);
-        for (const g of GROUPS) {
-          const total = expandLessons(
-            w.items,
-            w.overrides,
-            g,
-            "core",
-            extras,
-          ).length;
-          const mine = s.placements.filter((p) => p.groupId === g);
-          const has = new Set(mine.map((p) => p.lessonId));
-          const planned = mine.filter((p) => !isSpare(p.lessonId)).length;
-          const never = new Set(
-            s.overflow
-              .filter((o) => o.groupId === g)
-              .flatMap((o) => o.lessonIds)
-              .filter((id) => !has.has(id)),
-          );
-          const absorbed = s.absorbed.filter((a) => a.groupId === g).length;
-          expect(planned + never.size + absorbed).toBe(total);
-        }
-      }),
-      run,
-    ));
+  shardedTest(
+    "planned, declared, absorbed and never-placed lessons add up to the scheme with its extras",
+    () =>
+      fc.assert(
+        fc.property(scenario, (sc) => {
+          const w = build(sc);
+          const s = sequence(w);
+          const extras = givenMap(s);
+          for (const g of GROUPS) {
+            const total = expandLessons(
+              w.items,
+              w.overrides,
+              g,
+              "core",
+              extras,
+            ).length;
+            const mine = s.placements.filter((p) => p.groupId === g);
+            const has = new Set(mine.map((p) => p.lessonId));
+            const planned = mine.filter((p) => !isSpare(p.lessonId)).length;
+            const never = new Set(
+              s.overflow
+                .filter((o) => o.groupId === g)
+                .flatMap((o) => o.lessonIds)
+                .filter((id) => !has.has(id)),
+            );
+            const absorbed = s.absorbed.filter((a) => a.groupId === g).length;
+            expect(planned + never.size + absorbed).toBe(total);
+          }
+        }),
+        run,
+      ),
+  );
 
-  test("no lesson shares a slot with a whole-slot assessment", () =>
+  shardedTest("no lesson shares a slot with a whole-slot assessment", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         for (const { s } of both(sc)) {
@@ -534,29 +557,33 @@ describe("8. the M2 and M2b sequencer properties hold with the spread on", () =>
         }
       }),
       run,
-    ));
+    ),
+  );
 
-  test("shuffling items, slots, groups, positions and rows gives a deep-equal snapshot", () =>
-    fc.assert(
-      fc.property(scenario, (sc) => {
-        const w = build(sc);
-        const shuffled: PlanInputs = {
-          ...w,
-          groups: shuffle(w.groups, sc.seed),
-          items: shuffle(w.items, sc.seed + 1),
-          slots: shuffle(w.slots, sc.seed + 2),
-          positions: shuffle(w.positions, sc.seed + 3),
-          spread: w.spread && {
-            ...w.spread,
-            rows: shuffle(w.spread.rows, sc.seed + 4),
-          },
-        };
-        expect(sequence(shuffled)).toEqual(sequence(w));
-      }),
-      run,
-    ));
+  shardedTest(
+    "shuffling items, slots, groups, positions and rows gives a deep-equal snapshot",
+    () =>
+      fc.assert(
+        fc.property(scenario, (sc) => {
+          const w = build(sc);
+          const shuffled: PlanInputs = {
+            ...w,
+            groups: shuffle(w.groups, sc.seed),
+            items: shuffle(w.items, sc.seed + 1),
+            slots: shuffle(w.slots, sc.seed + 2),
+            positions: shuffle(w.positions, sc.seed + 3),
+            spread: w.spread && {
+              ...w.spread,
+              rows: shuffle(w.spread.rows, sc.seed + 4),
+            },
+          };
+          expect(sequence(shuffled)).toEqual(sequence(w));
+        }),
+        run,
+      ),
+  );
 
-  test("the replan keeps history and the frozen days as they were", () =>
+  shardedTest("the replan keeps history and the frozen days as they were", () =>
     fc.assert(
       fc.property(scenario, (sc) => {
         const head = sequence(build(sc));
@@ -582,5 +609,6 @@ describe("8. the M2 and M2b sequencer properties hold with the spread on", () =>
         }
       }),
       run,
-    ));
+    ),
+  );
 });

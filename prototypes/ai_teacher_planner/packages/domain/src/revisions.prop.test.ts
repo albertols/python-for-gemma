@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { realInputsKey } from "./drafts.ts";
 import { draftsOf, type PlanInputs, type PlanSnapshot } from "./plan.ts";
+import { partRuns, shardedBy } from "./prop-shards.ts";
 import {
   acceptProposal,
   freshOnHead,
@@ -15,6 +16,8 @@ import {
 } from "./revisions.ts";
 import type { SowItem } from "./scheme.ts";
 import { sequence } from "./sequence.ts";
+
+const shardedTest = shardedBy(test);
 
 const base = paceWorld();
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -972,12 +975,12 @@ describe("revision properties", () => {
   };
   const spreadCases = timeCases.map((c) => ({ ...c, base: "spread" as const }));
 
-  test(
+  shardedTest(
     "a real edit of a locked row (priority, cap, both, removed, unlocked or locked): the re-plan carries nothing the edit should change",
     () =>
       fc.assert(
         fc.property(spreadCases, rowEdits, rowEditProp),
-        stress("rows", run),
+        stress("rows", partRuns(25)),
       ),
     limit,
   );
