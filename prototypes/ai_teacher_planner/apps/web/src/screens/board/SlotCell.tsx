@@ -1,5 +1,13 @@
 import { weekdayOf } from "@planner/domain";
-import { type KeyboardEvent, type MouseEvent, useContext, useId } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  useContext,
+  useId,
+} from "react";
 import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
 import { fullDay } from "../../lib/dates.ts";
 import { NEEDS_DECISION } from "../../lib/plan-words.ts";
@@ -10,8 +18,9 @@ import {
 } from "../today/CancelLessonsDialog.tsx";
 import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
+import { useDragCard, useDropSlot } from "./dnd-adapter.tsx";
 import { LessonMenu } from "./LessonMenu.tsx";
-import { OpenMoveLesson } from "./MoveDialog.tsx";
+import { DragTargets, OpenMoveLesson } from "./MoveDialog.tsx";
 import { lessonActions } from "./move-model.ts";
 
 const PERIODS_PER_DAY = 6;
@@ -30,6 +39,73 @@ export function prefillOf(
 }
 
 const base = "border border-border overflow-hidden p-1 text-sm";
+
+/** The words a slot shows while a lesson is carried over it and it can take it. */
+export const CAN_GO_HERE = "Can go here";
+
+/**
+ * How a slot of the dragged lesson's group looks while it is carried: one that
+ * can take it is outlined (and says "Can go here"); one that cannot is greyed (dimmed).
+ * Dimming is never the only sign: the refused slot says why when the pointer
+ * is on it.
+ */
+function dropLook(canDrop: boolean, over: boolean, bar: string): CSSProperties {
+  if (canDrop)
+    return {
+      outline: `${over ? 5 : 3}px solid currentColor`,
+      outlineOffset: "-3px",
+    };
+  // plain and muted, like a declared band: the group's colour stays as a bar, the words keep their contrast
+  return {
+    background: "var(--muted)",
+    color: "var(--foreground)",
+    borderLeft: `6px solid ${bar}`,
+    ...(over
+      ? { outline: "2px dashed currentColor", outlineOffset: "-2px" }
+      : {}),
+  };
+}
+
+/**
+ * What a card is picked up by: the group line, the lesson and its marks (the
+ * menu stays outside, so it is not part of the picture that follows the
+ * pointer). The wrapper has the cell's own colours so the carried card looks
+ * like the card. A card that cannot be picked up says why when the pointer
+ * rests on it.
+ */
+function DragCard({
+  lesson,
+  enabled,
+  why,
+  look,
+  children,
+}: {
+  lesson: { groupId: string; lessonId: string } | null;
+  enabled: boolean;
+  why: string | null;
+  look: { background?: string; color?: string };
+  children: ReactNode;
+}) {
+  const { ref, dragging } = useDragCard(
+    lesson ?? { groupId: "", lessonId: "" },
+    enabled && lesson !== null,
+  );
+  return (
+    <div
+      ref={ref as (el: HTMLDivElement | null) => void}
+      data-drag-card
+      data-dragging={dragging || undefined}
+      title={why ?? undefined}
+      style={{
+        ...look,
+        cursor: enabled ? "grab" : undefined,
+        boxShadow: dragging ? "0 4px 12px rgb(0 0 0 / 0.4)" : undefined,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 /**
  * One period of one day: the group and room, and the lesson the plan puts
@@ -51,6 +127,24 @@ export function SlotCell({
   const descriptionId = useId();
   const openLost = useContext(OpenLostLesson);
   const openMove = useContext(OpenMoveLesson);
+  // a lesson being dragged: this slot may take it, refuse it (with the planner's reason), or not react at all
+  const drag = useContext(DragTargets);
+  const slotKey = `${cell.slot?.groupId ?? ""}|${cell.date}|${cell.period}`;
+  const carried = drag?.lesson ?? null;
+  const reacts =
+    drag !== null &&
+    carried !== null &&
+    cell.kind === "lesson" &&
+    cell.slot?.groupId === carried.groupId &&
+    cell.date >= drag.today;
+  const target = drag?.targets?.get(slotKey) ?? null;
+  const drop = useDropSlot(
+    slotKey,
+    (lesson) =>
+      cell.slot?.groupId === lesson.groupId &&
+      cell.date >= (drag?.today ?? "") &&
+      target?.allowed === true,
+  );
   const common = {
     "data-kind": cell.kind,
     "data-date": cell.date,
@@ -105,6 +199,13 @@ export function SlotCell({
           )
         : [];
     const menu = actions.length > 0;
+    // a planned lesson of the plan can be picked up when "Move to…" would be offered for it
+    const moveAction = actions.find((a) => a.id === "move");
+    const carriable =
+      moveAction !== undefined &&
+      moveAction.unavailable === null &&
+      !cancelled &&
+      card !== null;
     /** Enter on the title: the lesson drawer's job (5.6); until it exists the title opens the lesson's menu. */
     const openMenu = (e: MouseEvent<HTMLButtonElement>) =>
       e.currentTarget
@@ -150,12 +251,17 @@ export function SlotCell({
         data-state={card?.state}
         data-group={slot.groupId}
         data-lessons={card?.lessonIds.join(" ")}
+        data-can-drop={carried ? String(drop.canDrop) : undefined}
+        ref={drop.ref as Ref<HTMLTableCellElement>}
         onKeyDown={menu ? onKeyDown : undefined}
         rowSpan={cell.joinsNext ? 2 : 1}
         aria-label={`${slot.groupId}, ${when}${slot.room ? `, room ${slot.room}` : ""}${double}${status}${possible ? `, ${possible}` : ""}`}
         aria-describedby={description ? descriptionId : undefined}
         className={`${base.replace("overflow-hidden", clip)} align-top ${cell.joinsNext ? "border-b-0" : ""}`}
-        style={look}
+        style={{
+          ...look,
+          ...(reacts ? dropLook(drop.canDrop, drop.over, bg) : {}),
+        }}
       >
         {menu ? (
           <LessonMenu
@@ -165,28 +271,62 @@ export function SlotCell({
             onChoose={choose}
           />
         ) : null}
-        <span aria-hidden="true" className="flex items-baseline gap-1">
-          <span className="font-semibold">{slot.groupId}</span>
-          {slot.room ? <span className="text-xs">{slot.room}</span> : null}
-        </span>
-        {description ? (
-          <span id={descriptionId} hidden>
-            {description}
+        <DragCard
+          lesson={
+            card && carriable
+              ? { groupId: slot.groupId, lessonId: card.lessonIds[0] ?? "" }
+              : null
+          }
+          enabled={carriable}
+          why={moveAction?.unavailable ?? null}
+          look={cancelled || declared ? {} : { background: bg, color: fg }}
+        >
+          <span aria-hidden="true" className="flex items-baseline gap-1">
+            <span className="font-semibold">{slot.groupId}</span>
+            {slot.room ? <span className="text-xs">{slot.room}</span> : null}
           </span>
-        ) : null}
-        {card ? (
-          <LessonCard
-            card={card}
-            status={slot.status}
-            popoverOnLeft={weekdayOf(cell.date) >= 4}
-            onOpen={menu ? openMenu : undefined}
-          />
-        ) : declared ? (
-          <span aria-hidden="true" className="block text-[11px] leading-tight">
-            <span className="block font-semibold italic">Declared:</span>
-            <span className="block truncate" title={declared.join(", ")}>
-              {declaredBand(declared)}
+          {description ? (
+            <span id={descriptionId} hidden>
+              {description}
             </span>
+          ) : null}
+          {card ? (
+            <LessonCard
+              card={card}
+              status={slot.status}
+              popoverOnLeft={weekdayOf(cell.date) >= 4}
+              onOpen={menu ? openMenu : undefined}
+            />
+          ) : declared ? (
+            <span
+              aria-hidden="true"
+              className="block text-[11px] leading-tight"
+            >
+              <span className="block font-semibold italic">Declared:</span>
+              <span className="block truncate" title={declared.join(", ")}>
+                {declaredBand(declared)}
+              </span>
+            </span>
+          ) : null}
+        </DragCard>
+        {reacts && drop.canDrop ? (
+          <strong
+            aria-hidden="true"
+            data-drop-hint
+            className="mt-0.5 block text-xs font-semibold"
+          >
+            {CAN_GO_HERE}
+          </strong>
+        ) : reacts && drop.over ? (
+          <span
+            aria-hidden="true"
+            data-drop-hint
+            className="mt-0.5 block text-xs font-semibold"
+          >
+            {target?.reason ??
+              (drag?.targets
+                ? "This lesson cannot go here."
+                : "Checking where this lesson can go...")}
           </span>
         ) : null}
         {card?.stranded ? (

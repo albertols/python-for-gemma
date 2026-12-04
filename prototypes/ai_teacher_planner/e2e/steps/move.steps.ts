@@ -330,6 +330,202 @@ Then(
   },
 );
 
+// ---- features/m5-move.feature, Task 5.3: pointer drag ----
+
+/** The card's wrapper: what the pointer picks up. */
+const cardOf = (page: Page, lessonId: string): Locator =>
+  lessonCell(page, lessonId).locator("[data-drag-card]");
+/** The lesson cell of a group's slot (a lesson kind of cell), by date and period. */
+const slotOf = (page: Page, group: string, date: string, period: number) =>
+  page.locator(
+    `td[data-group="${group}"][data-date="${date}"][data-period="${period}"]`,
+  );
+
+async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  expect(box).not.toBeNull();
+  return { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + 12 };
+}
+
+/** Press on a lesson's card and move off it in steps, so the library sees a drag. */
+async function pickUp(page: Page, lessonId: string) {
+  const card = cardOf(page, lessonId);
+  const from = await centreOf(card);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 12, from.y + 12, { steps: 4 });
+  await page.mouse.move(from.x + 30, from.y + 30, { steps: 4 });
+  await expect(page.locator("body")).toHaveAttribute("data-dragging", "true");
+}
+
+async function carryTo(page: Page, target: Locator) {
+  const to = await centreOf(target);
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+}
+
+When("I drag a 13 1 lesson to a later 13 1 slot", async ({ page, request }) => {
+  await openBoard(page, request);
+  await pickUp(page, PRICES_1);
+  const target = slotOf(page, "13 1", "2026-12-04", 6);
+  await carryTo(page, target);
+  await expect(target).toContainText("Can go here");
+  await expect(target).toHaveAttribute("data-can-drop", "true");
+  await page.mouse.up();
+});
+
+Then(
+  "I see the preview and nothing has changed yet",
+  async ({ page, request }) => {
+    const d = dialog(page);
+    await expect(
+      d.getByRole("heading", { name: /to Friday 4 December, period 6$/ }),
+    ).toBeVisible();
+    await expect(
+      d.getByRole("button", { name: "Record and apply" }),
+    ).toBeEnabled();
+    await expect(
+      d.getByRole("button", { name: "Record, decide later" }),
+    ).toHaveCount(0);
+    const now = await slotsOf(request);
+    for (const [id, slot] of Object.entries(memory.get(page)?.before ?? {}))
+      expect(now[id], id).toEqual({ ...slot, pinned: false });
+  },
+);
+
+When("I cancel", async ({ page }) => {
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+Then("the lesson is where it was", async ({ page, request }) => {
+  const now = await slotsOf(request);
+  for (const [id, slot] of Object.entries(memory.get(page)?.before ?? {}))
+    expect(now[id], id).toEqual({ ...slot, pinned: false });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(lessonCell(page, PRICES_1)).toHaveAttribute(
+    "data-date",
+    "2026-11-30",
+  );
+  await expect(titleStop(page, PRICES_1)).toBeFocused();
+});
+
+/** A 13 3 slot in the fortnight that holds a lesson. */
+const SOME_13_3 = (page: Page) =>
+  page.locator('td[data-group="13 3"][data-kind="lesson"]').first();
+
+When("I drag a 13 1 lesson over a 13 3 slot", async ({ page, request }) => {
+  await openBoard(page, request);
+  await pickUp(page, PRICES_1);
+  await carryTo(page, SOME_13_3(page));
+});
+
+Then("the slot does not accept it", async ({ page, request }) => {
+  const other = SOME_13_3(page);
+  await expect(other).toHaveAttribute("data-can-drop", "false");
+  await expect(other).not.toContainText("Can go here");
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const now = await slotsOf(request);
+  for (const [id, slot] of Object.entries(memory.get(page)?.before ?? {}))
+    expect(now[id], id).toEqual({ ...slot, pinned: false });
+});
+
+/** The slot "I moved a lesson to a chosen slot" pinned (Friday 4 December, period 6): another lesson cannot take it. */
+const PINNED_SLOT = (page: Page) => slotOf(page, "13 1", "2026-12-04", 6);
+const PINNED_WHY = /Unpin it first/;
+
+When(
+  "I pick up another 13 1 lesson and hold it over that slot",
+  async ({ page, request }) => {
+    memory.set(page, { before: await slotsOf(request) });
+    await pickUp(page, PRICES_2);
+    await carryTo(page, PINNED_SLOT(page));
+    await expect(PINNED_SLOT(page)).toHaveAttribute("data-can-drop", "false");
+  },
+);
+
+Then(
+  'slots that can take it say "Can go here" and are outlined',
+  async ({ page }) => {
+    const ok = page
+      .locator('td[data-group="13 1"][data-can-drop="true"]')
+      .first();
+    await expect(ok).toContainText("Can go here");
+    const outline = await ok.evaluate(
+      (el) => getComputedStyle(el).outlineStyle,
+    );
+    expect(outline).not.toBe("none");
+  },
+);
+
+Then(
+  "the slot under the pointer says why it cannot take it",
+  async ({ page }) => {
+    await expect(PINNED_SLOT(page)).toContainText(PINNED_WHY);
+    await expect(PINNED_SLOT(page)).not.toContainText("Can go here");
+  },
+);
+
+Then(
+  "the drag state has no serious accessibility violations in both themes",
+  async ({ page }) => {
+    await expectNoSeriousViolations(page);
+    // a theme switch needs a click, which would drop the lesson: let go, switch, pick up again
+    await page.mouse.move(2, 2, { steps: 6 });
+    await page.mouse.up();
+    const toLight = page.getByRole("button", { name: "Switch to light theme" });
+    const other = (await toLight.count()) > 0 ? "light" : "dark";
+    await page
+      .getByRole("button", { name: `Switch to ${other} theme` })
+      .click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", other);
+    await pickUp(page, PRICES_2);
+    await carryTo(page, PINNED_SLOT(page));
+    await expect(PINNED_SLOT(page)).toContainText(PINNED_WHY);
+    await expectNoSeriousViolations(page);
+  },
+);
+
+Then("no lesson has moved", async ({ page, request }) => {
+  expect(await slotsOf(request)).toEqual(memory.get(page)?.before);
+});
+
+When("I let go outside the board", async ({ page }) => {
+  await page.mouse.move(2, 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+When("I try to drag a lesson from last week", async ({ page, request }) => {
+  await resetTo(request, "m2-planned");
+  await page.goto("/board?w1=2026-11-16");
+  const cell = page.locator(
+    'td[data-group="13 1"][data-date="2026-11-18"][data-period="2"]',
+  );
+  await expect(cell).toContainText("assumed taught");
+  const from = await centreOf(cell.locator("[data-drag-card]"));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 40, { steps: 8 });
+  await page.mouse.up();
+});
+
+Then("nothing is picked up and the card says why", async ({ page }) => {
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-dragging",
+    "true",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const cell = page.locator(
+    'td[data-group="13 1"][data-date="2026-11-18"][data-period="2"]',
+  );
+  await expect(cell.locator("[data-drag-card]")).toHaveAttribute(
+    "title",
+    "This lesson is in the past. Use the check-in to correct what happened.",
+  );
+});
+
 // ---- features/09-pins-survive.feature (spec section 17, scenario 9) ----
 
 Given("I moved a lesson to a chosen slot", async ({ page, request }) => {

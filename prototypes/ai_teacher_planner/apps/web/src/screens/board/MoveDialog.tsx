@@ -45,6 +45,8 @@ export interface MoveRequest {
   title: string;
   /** Why it cannot move, as far as the board can tell without asking; null when it may. */
   unavailable: string | null;
+  /** A drop chose this slot already: the dialog opens on its preview (when the planner still lets it be chosen). */
+  toSlotKey?: SlotKey;
 }
 
 /** Where a lesson went, for the board to show it. */
@@ -62,6 +64,18 @@ export interface MovedLesson {
 export const OpenMoveLesson = createContext<{
   today: IsoDate;
   open: (request: MoveRequest, returnTo: HTMLElement | null) => void;
+} | null>(null);
+
+/**
+ * What a pointer drag knows, for the slots to show: the lesson being carried,
+ * where the planner says it may go (its answer arrives a moment after the
+ * pick-up), and today's date (history does not react).
+ */
+export const DragTargets = createContext<{
+  lesson: { groupId: GroupId; lessonId: LessonId } | null;
+  /** Null until the planner has answered. */
+  targets: ReadonlyMap<SlotKey, MoveTargetData> | null;
+  today: IsoDate;
 } | null>(null);
 
 const PLAIN = "rounded-md px-2 py-1";
@@ -276,7 +290,17 @@ function MoveBody({
     request.lessonId,
     asked,
   );
-  const [chosen, setChosen] = useState<MoveTargetData | null>(null);
+  // undefined: nothing chosen yet, so a drop's slot (if the planner allows it) is the choice
+  const [picked, setPicked] = useState<MoveTargetData | null | undefined>(
+    undefined,
+  );
+  const dropped = request.toSlotKey
+    ? targets.data?.targets.find(
+        (t) => t.slotKey === request.toSlotKey && t.allowed,
+      )
+    : undefined;
+  const chosen = picked === undefined ? (dropped ?? null) : picked;
+  const setChosen = setPicked;
   const close = (
     <Button type="button" onClick={onClose}>
       Close

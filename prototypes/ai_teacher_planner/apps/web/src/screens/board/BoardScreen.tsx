@@ -10,6 +10,7 @@ import {
   useFortnights,
   useLastDaysBeforeBreaks,
   useLessonNoteSummary,
+  useMoveTargets,
   useTimetable,
 } from "../../api/queries.ts";
 import { PlanArea, useStrandedSlots } from "../../components/PlanNotices.tsx";
@@ -35,16 +36,24 @@ import {
   weekToShow,
 } from "./board-model.ts";
 import { cardsFor, clipKey, declaredFor, withClips } from "./board-plan.ts";
+import { DragBoard, type DraggedLesson } from "./dnd-adapter.tsx";
 import { ExportMenu } from "./ExportMenu.tsx";
 import { FortnightGrid, WeekPanel } from "./FortnightGrid.tsx";
 import { GroupFilter } from "./GroupFilter.tsx";
 import { groupsParam, parseGroups, toggleGroup } from "./group-filter.ts";
 import {
+  DragTargets,
   MoveDialog,
   type MovedLesson,
   type MoveRequest,
   OpenMoveLesson,
 } from "./MoveDialog.tsx";
+
+/** The title button of the card holding a lesson of a group, where the focus goes back to. */
+const titleStopOf = (groupId: string, lessonId: string) =>
+  document.querySelector<HTMLElement>(
+    `td[data-group="${CSS.escape(groupId)}"][data-lessons~="${CSS.escape(lessonId)}"] [data-title-stop]`,
+  );
 
 /** A fortnight is named by its first Monday (Week 1's, or Week 2's when there is no Week 1). */
 const startOf = (f: Fortnight) => f.w1 ?? f.w2 ?? "";
@@ -149,11 +158,38 @@ export function BoardScreen() {
     [config.data?.today],
   );
   const closeMove = () => {
+    // a dragged card may have been rebuilt since it was picked up: look for the lesson's title stop again
+    const back =
+      moveFrom.current?.isConnected || !move
+        ? moveFrom.current
+        : titleStopOf(move.groupId, move.lessonId);
     setMove(null);
-    if (moveFrom.current?.isConnected) moveFrom.current.focus();
-    moveFrom.current = null;
+    back?.focus();
+    // not cleared here: the dialog's own "close" event calls this again after the browser has put the focus back where the dialog opened, and the card is the place
   };
   const [moved, setMoved] = useState<MovedLesson | null>(null);
+  // a lesson carried by the pointer: the planner is asked where it may go, and the slots show it
+  const [carried, setCarried] = useState<DraggedLesson | null>(null);
+  const carriedCourse =
+    timetable.data?.groups.find((g) => g.id === carried?.groupId)?.courseId ??
+    "";
+  const carriedTargets = useMoveTargets(
+    carriedCourse,
+    carried?.groupId ?? "",
+    carried?.lessonId ?? "",
+    carried !== null && carriedCourse !== "",
+  );
+  const dragTargets = useMemo(
+    () => ({
+      lesson: carried,
+      targets:
+        carried && carriedTargets.data?.lessonId === carried.lessonId
+          ? new Map(carriedTargets.data.targets.map((t) => [t.slotKey, t]))
+          : null,
+      today: config.data?.today ?? "",
+    }),
+    [carried, carriedTargets.data, config.data?.today],
+  );
   const plan = useMemo(() => {
     if (!placements.data) return null;
     const counts = new Map(
@@ -242,6 +278,25 @@ export function BoardScreen() {
     const date = m.slotKey.split("|")[1] ?? "";
     if (!range || date < range.from || date > range.to) openAt(date);
     setMoved(m);
+  };
+  /** A drop opens the same preview as "Move to…", on the slot it was dropped on. Nothing is stored by the drop. */
+  const onDrop = (lesson: DraggedLesson, toSlotKey: string) => {
+    const card = [...(plan?.cards.values() ?? [])].find(
+      (c) => c.lessonIds[0] === lesson.lessonId,
+    );
+    const returnTo = document.querySelector<HTMLElement>(
+      `td[data-group="${CSS.escape(lesson.groupId)}"][data-lessons~="${CSS.escape(lesson.lessonId)}"] [data-title-stop]`,
+    );
+    openMove.open(
+      {
+        groupId: lesson.groupId,
+        lessonId: lesson.lessonId,
+        title: card?.title ?? "",
+        unavailable: null,
+        toSlotKey,
+      },
+      returnTo,
+    );
   };
   const setView = (view: "fortnight" | "week") => {
     const next = new URLSearchParams(params);
@@ -432,22 +487,26 @@ export function BoardScreen() {
         <PlanArea withUndo />
       </div>
       <div className="mt-6">
-        <OpenLostLesson.Provider value={openLost}>
-          <OpenMoveLesson.Provider value={openMove}>
-            {oneWeek ? (
-              <WeekPanel week={oneWeek} colours={colours} />
-            ) : board && current ? (
-              <FortnightGrid
-                w1={board.w1}
-                w2={board.w2}
-                breakBefore={current.breakBefore}
-                colours={colours}
-              />
-            ) : noFortnight ? null : (
-              <Loading what="the fortnight" />
-            )}
-          </OpenMoveLesson.Provider>
-        </OpenLostLesson.Provider>
+        <DragBoard onDrop={onDrop} onDragChange={setCarried}>
+          <OpenLostLesson.Provider value={openLost}>
+            <OpenMoveLesson.Provider value={openMove}>
+              <DragTargets.Provider value={dragTargets}>
+                {oneWeek ? (
+                  <WeekPanel week={oneWeek} colours={colours} />
+                ) : board && current ? (
+                  <FortnightGrid
+                    w1={board.w1}
+                    w2={board.w2}
+                    breakBefore={current.breakBefore}
+                    colours={colours}
+                  />
+                ) : noFortnight ? null : (
+                  <Loading what="the fortnight" />
+                )}
+              </DragTargets.Provider>
+            </OpenMoveLesson.Provider>
+          </OpenLostLesson.Provider>
+        </DragBoard>
       </div>
       <MoveDialog request={move} onClose={closeMove} onMoved={onMoved} />
       {config.data ? (
