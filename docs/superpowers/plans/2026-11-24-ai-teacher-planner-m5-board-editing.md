@@ -99,7 +99,7 @@ The scan ran on `0c41d21` (M4 and its fixes built) and replayed `paceWorld()` on
 
 **Task 5.8.** The 15-minute measure covers the five planned groups (11D is planned from M6).
 
-**Question for Gemma (asked 4 Dec; built as recommended unless she says otherwise):** does she ever need to move today's or the next teaching day's lesson other than when it is cancelled or she is away? Recommended and built: no in M5 (those two days stay protected; "A lesson was lost" covers the rest). The full scan, with measurements and file:line evidence: `.superpowers/sdd/2026-11-24-ai-teacher-planner-m5-board-editing/preflight.md`.
+**Question for Gemma, answered 4 Dec ("no, keep those two days protected"):** does she ever need to move today's or the next teaching day's lesson other than when it is cancelled or she is away? Recommended and built: no in M5 (those two days stay protected; "A lesson was lost" covers the rest). The full scan, with measurements and file:line evidence: `.superpowers/sdd/2026-11-24-ai-teacher-planner-m5-board-editing/preflight.md`.
 
 ## Review Focus
 
