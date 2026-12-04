@@ -1,18 +1,28 @@
 import type { HlStatus, Runway } from "@planner/domain";
 import { expect, test } from "vitest";
+import type { FortnightLessonData } from "../../api/queries.ts";
 import {
+  afterSentence,
+  alsoReady,
+  checksQuiet,
   choiceLabel,
+  comingUp,
   finishByChange,
   flagSentence,
   insteadSentence,
+  lessonCards,
   lessonName,
   NOTHING_READY,
+  NOTHING_TO_CHECK,
   nothingReady,
   paper3Sentence,
+  periodsWord,
+  reasonLine,
   runwaySentence,
   slotPinChange,
   slotWhen,
   tracksSentence,
+  unchooseChange,
   unlockSentence,
 } from "./hl-helper-model.ts";
 
@@ -241,4 +251,273 @@ test("parity for a course whose groups follow different tracks says there is not
     ]),
   ).toBe("IB S and IB H are different tracks, so there is nothing to compare.");
   expect(tracksSentence([{ id: "11D", track: "core" }])).toBeNull();
+});
+
+// ---- the simpler HL helper (Task H.2) ----
+
+const slotOf = (date: string, period: 1 | 2, week: "W1" | "W2" = "W1") => ({
+  key: `IB H|${date}|${period}`,
+  groupId: "IB H",
+  date,
+  period,
+  weekLabel: week,
+  room: null,
+  status: "open" as const,
+  reasons: [],
+  doubleWith: `IB H|${date}|${period === 1 ? 2 : 1}`,
+});
+const alt = (itemId: string, title: string, left: number, why: string[]) => ({
+  itemId,
+  title,
+  lessonsLeft: left,
+  rank: 1,
+  why,
+  pinLessonId: `${itemId}#1`,
+});
+const lessonAt = (
+  date: string,
+  period: 1 | 2,
+  lessonId: string | null,
+  title: string,
+  extra: Partial<FortnightLessonData> = {},
+): FortnightLessonData => ({
+  slot: slotOf(date, period),
+  lessonId,
+  title,
+  spare: false,
+  chosen: false,
+  alternatives: [],
+  notReady: [],
+  ...extra,
+});
+
+test("a double lesson of one topic is one card: Periods 1–2 and 1–2 of 4", () => {
+  const cards = lessonCards(
+    [
+      lessonAt("2026-11-30", 1, "p3#1", "Paper 3 preparation 1 of 4", {
+        alternatives: [
+          alt("p3", "Paper 3 preparation", 4, ["No prerequisites"]),
+          alt("h3", "Exam skills", 2, ["No prerequisites"]),
+        ],
+      }),
+      lessonAt("2026-11-30", 2, "p3#2", "Paper 3 preparation 2 of 4"),
+      lessonAt("2026-12-07", 1, "p3#3", "Paper 3 preparation 3 of 4"),
+      lessonAt("2026-12-07", 2, "p3#4", "Paper 3 preparation 4 of 4"),
+    ],
+    "IB S",
+  );
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toMatchObject({
+    slotKey: "IB H|2026-11-30|1",
+    date: "2026-11-30",
+    week: "W1",
+    periods: [1, 2],
+    topic: "Paper 3 preparation",
+    progress: "1–2 of 4",
+    reason: "Needs nothing from IB S",
+    spare: false,
+    chosen: false,
+  });
+  expect(cards[0]?.ready.map((c) => c.itemId)).toEqual(["h3"]);
+  expect(cards[1]).toMatchObject({ progress: "3–4 of 4", periods: [1, 2] });
+  expect(periodsWord([1, 2])).toBe("Periods 1–2");
+  expect(periodsWord([2])).toBe("Period 2");
+});
+
+test("a double whose two periods hold different topics stays two cards, so neither topic is hidden", () => {
+  const cards = lessonCards(
+    [
+      lessonAt("2026-11-30", 1, "h3#1", "Exam skills 1 of 2", { chosen: true }),
+      lessonAt("2026-11-30", 2, "p3#1", "Paper 3 preparation 1 of 4"),
+    ],
+    "IB S",
+  );
+  expect(cards.map((c) => [c.periods, c.topic, c.progress, c.chosen])).toEqual([
+    [[1], "Exam skills", "1 of 2", true],
+    [[2], "Paper 3 preparation", "1 of 4", false],
+  ]);
+});
+
+test("spare lessons join, say nothing is ready when so, and an extra lesson reads as one", () => {
+  const spare = (p: 1 | 2) =>
+    lessonAt("2026-12-21", p, `flex:IB H:cp:block:T1b#${p}`, "Spare lesson", {
+      spare: true,
+    });
+  const [card] = lessonCards([spare(1), spare(2)], "IB S");
+  expect(card).toMatchObject({
+    topic: "Spare lesson",
+    progress: null,
+    spare: true,
+    nothingReady: true,
+    reason: null,
+  });
+  const [extra] = lessonCards(
+    [
+      lessonAt(
+        "2026-12-14",
+        1,
+        "x:p3#1",
+        "Paper 3 preparation — extra lesson 1",
+      ),
+    ],
+    "IB S",
+  );
+  expect(extra).toMatchObject({
+    topic: "Paper 3 preparation",
+    progress: "extra lesson 1",
+  });
+});
+
+test("one short reason line: what the core group has taught, or that nothing is needed", () => {
+  expect(reasonLine(["No prerequisites"], "IB S")).toBe(
+    "Needs nothing from IB S",
+  );
+  expect(
+    reasonLine(["Needs Growth and evolution, which IB S has taught"], "IB S"),
+  ).toBe("IB S has taught Growth and evolution");
+  expect(
+    reasonLine(
+      ["Needs A, which IB S has taught", "Needs B, which IB S has taught"],
+      "IB S",
+    ),
+  ).toBe("IB S has taught A and B");
+  expect(reasonLine([], "IB S")).toBeNull();
+});
+
+test("the other teachable topics are chips, leaving out those a card already plans", () => {
+  const cards = lessonCards(
+    [lessonAt("2026-11-30", 1, "p3#1", "Paper 3 preparation 1 of 4")],
+    "IB S",
+  );
+  const teachable = [
+    {
+      itemId: "p3",
+      title: "Paper 3 preparation",
+      lessonsLeft: 4,
+      rank: 1,
+      why: [],
+    },
+    { itemId: "h3", title: "Exam skills", lessonsLeft: 6, rank: 2, why: [] },
+  ];
+  expect(alsoReady(teachable, cards)).toEqual([
+    { itemId: "h3", text: "Exam skills · 6 lessons left" },
+  ]);
+  expect(alsoReady(undefined, cards)).toEqual([]);
+});
+
+test("taking a choice back removes its slot pin and adds none", () => {
+  expect(unchooseChange("ib-business", "IB H|2026-11-30|1")).toEqual({
+    kind: "decisions",
+    courseId: "ib-business",
+    removePinIds: ["hl-slot:IB H|2026-11-30|1"],
+  });
+});
+
+test("Coming up: months, one date pill for topics that unlock the same day, and what they wait for", () => {
+  const titles2 = {
+    "4.1": "4.1 Market share",
+    "4.2": "4.2 Planning",
+    a: "Porter's",
+    b: "Sales forecasting",
+    c: "HL market share",
+  };
+  const status = (
+    itemId: string,
+    unlocksOn: string | null,
+    waitingFor: { itemId: string; finishesOn: string | null }[],
+  ): HlStatus => ({
+    itemId,
+    status: "unlocks",
+    unlocksOn,
+    waitingFor,
+    why: [],
+  });
+  const groups = comingUp(
+    [
+      status("c", "2027-01-25", [{ itemId: "4.1", finishesOn: "2027-01-21" }]),
+      status("a", "2027-02-08", [{ itemId: "4.2", finishesOn: "2027-02-04" }]),
+      status("b", "2027-02-08", [{ itemId: "4.2", finishesOn: "2027-02-04" }]),
+      {
+        itemId: "x",
+        status: "teachable",
+        unlocksOn: null,
+        waitingFor: [],
+        why: [],
+      },
+      {
+        itemId: "y",
+        status: "blocked",
+        unlocksOn: null,
+        waitingFor: [],
+        why: [],
+      },
+    ],
+    titles2,
+    "IB S",
+  );
+  expect(groups.map((g) => g.month)).toEqual(["January", "February"]);
+  expect(groups[1]?.dates).toHaveLength(1);
+  expect(groups[1]?.dates[0]?.pill).toBe("8 Feb");
+  expect(groups[1]?.dates[0]?.rows.map((r) => r.title)).toEqual([
+    "Porter's",
+    "Sales forecasting",
+  ]);
+  expect(groups[0]?.dates[0]?.rows[0]).toMatchObject({
+    itemId: "c",
+    title: "HL market share",
+    after: "after IB S finishes 4.1 Market share (21 Jan)",
+  });
+  expect(
+    afterSentence(
+      [
+        { itemId: "4.1", finishesOn: "2027-01-21" },
+        { itemId: "4.2", finishesOn: null },
+      ],
+      titles2,
+      "IB S",
+    ),
+  ).toBe(
+    "after IB S finishes 4.1 Market share (21 Jan) and 4.2 Planning (not in the plan)",
+  );
+});
+
+test("an unlock with no date goes last, under Later", () => {
+  const groups = comingUp(
+    [
+      {
+        itemId: "a",
+        status: "unlocks",
+        unlocksOn: null,
+        waitingFor: [],
+        why: [],
+      },
+      {
+        itemId: "b",
+        status: "unlocks",
+        unlocksOn: "2027-01-25",
+        waitingFor: [],
+        why: [],
+      },
+    ],
+    {},
+    "IB S",
+  );
+  expect(groups.map((g) => g.month)).toEqual(["January", "Later"]);
+  expect(groups[1]?.dates[0]?.pill).toBe("No date yet");
+});
+
+test("the checks are one quiet line when blocked, Paper 3 and flags are all empty", () => {
+  expect(NOTHING_TO_CHECK).toBe(
+    "Nothing blocked, nothing planned before what it needs.",
+  );
+  expect(checksQuiet({ blocked: 0, paper3: null, flags: 0 })).toBe(true);
+  expect(checksQuiet({ blocked: 1, paper3: null, flags: 0 })).toBe(false);
+  expect(checksQuiet({ blocked: 0, paper3: null, flags: 2 })).toBe(false);
+  expect(
+    checksQuiet({
+      blocked: 0,
+      paper3: { itemId: "m", title: "Mock", date: null, slotsBefore: null },
+      flags: 0,
+    }),
+  ).toBe(false);
 });

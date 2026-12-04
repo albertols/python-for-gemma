@@ -45,6 +45,8 @@ export interface FortnightLesson {
   title: string;
   /** A spare lesson (`flex:` id). */
   spare: boolean;
+  /** True when this slot holds her choice (a slot pin `hl-slot:<slotKey>`), which she can take back. */
+  chosen: boolean;
   /** Ready to teach there (`teachableAt`), best first. */
   alternatives: Choice<Teachable>[];
   /** Not ready yet there (`notReadyAt`), in her HL order. */
@@ -224,6 +226,9 @@ export function hlHelperFor(
     .map((slot) => ({
       slot,
       ...plannedOn(slot),
+      chosen: inputs.pins.some(
+        (p) => p.kind === "slot" && p.id === hlSlotPinId(slot.key),
+      ),
       alternatives: teachableAt({ ...args, slotKey: slot.key }).map((t) => ({
         ...t,
         pinLessonId: pinLessonOf(t.itemId, slot.key),

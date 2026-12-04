@@ -18,49 +18,26 @@ import {
   ErrorState,
   Loading,
 } from "../../components/ui/states.tsx";
-import { FortnightFill, type SlotChoice } from "./FortnightFill.tsx";
+import { Checks, isQuiet, QuietChecks } from "./Checks.tsx";
+import { ComingUp } from "./ComingUp.tsx";
+import type { FinishByProps } from "./FinishBy.tsx";
+import { type CardOpen, FortnightCards } from "./FortnightCards.tsx";
 import {
+  alsoReady,
   finishByChange,
-  flagSentence,
-  insteadSentence,
+  lessonCards,
   slotPinChange,
+  unchooseChange,
 } from "./hl-helper-model.ts";
-import { Paper3Card, RunwayCard } from "./RunwayCard.tsx";
-import { TeachableList } from "./TeachableList.tsx";
+import { StatusLine } from "./StatusLine.tsx";
 
 export const NOT_REPLANNED_HL =
   "This reads today's plan, which includes changes you have not yet re-planned.";
 
-/** What she has open: a topic chosen for a slot, or "Finish by…" on a topic. */
+/** What she has open: a choice for a slot, a choice taken back, or "Set a finish date" on a topic. */
 type Open =
-  | ({ kind: "slot" } & SlotChoice)
+  | CardOpen
   | { kind: "finish"; itemId: string; lessonId: string; date: string };
-
-/** The hl-prerequisite flags on today's plan, each with what could be taught in that lesson instead. */
-function Flags({ data }: { data: HlHelperData }) {
-  return (
-    <section aria-label="Flags" className="space-y-2">
-      <h2 className="text-xl font-semibold">Flags</h2>
-      {data.conflicts.length === 0 ? (
-        <p>No lesson is planned before what it needs.</p>
-      ) : (
-        <ul className="space-y-2">
-          {data.conflicts.map((f) => (
-            <li
-              key={`${f.lessonId}|${f.prerequisiteItemId}`}
-              className="rounded-md border-l-4 border-danger bg-muted p-3"
-            >
-              <p className="font-medium">
-                {flagSentence(f, data.topics, data.titles, data.coreGroupId)}
-              </p>
-              <p className="mt-1">{insteadSentence(f.instead)}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
 
 function Helper({
   courseId,
@@ -72,6 +49,7 @@ function Helper({
   data: HlHelperData;
 }) {
   const [open, setOpen] = useState<Open | null>(null);
+  const [panel, setPanel] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const opener = useRef<HTMLElement | null>(null);
   const said = useRef<HTMLParagraphElement>(null);
@@ -80,22 +58,26 @@ function Helper({
       ? null
       : open.kind === "slot"
         ? slotPinChange(courseId, data.hlGroupId, open.slotKey, open.lessonId)
-        : isIsoDate(open.date)
-          ? finishByChange(
-              courseId,
-              data.hlGroupId,
-              open.itemId,
-              open.lessonId,
-              open.date,
-            )
-          : null;
+        : open.kind === "back"
+          ? unchooseChange(courseId, open.slotKey)
+          : isIsoDate(open.date)
+            ? finishByChange(
+                courseId,
+                data.hlGroupId,
+                open.itemId,
+                open.lessonId,
+                open.date,
+              )
+            : null;
   const flow = useChangeFlow(change, (mode, result) => {
     setOpen(null);
+    setPanel(null);
     setDone(outcomeSentence(mode, result));
     said.current?.focus();
   });
   const close = () => {
     setOpen(null);
+    setPanel(null);
     flow.reset();
     opener.current?.focus();
   };
@@ -108,6 +90,27 @@ function Helper({
       onCancel={close}
     />
   );
+  const cards = lessonCards(data.nextFortnight, data.coreGroupId);
+  const finish: FinishByProps = {
+    open:
+      open?.kind === "finish" ? { itemId: open.itemId, date: open.date } : null,
+    onOpen: (topic, el) => {
+      if (topic.lastLessonId === null) return;
+      opener.current = el;
+      setDone("");
+      flow.reset();
+      setPanel(null);
+      setOpen({
+        kind: "finish",
+        itemId: topic.itemId,
+        lessonId: topic.lastLessonId,
+        date: topic.finishBy ?? "",
+      });
+    },
+    onDate: (date) =>
+      setOpen((o) => (o?.kind === "finish" ? { ...o, date } : o)),
+    preview: preview("Choose a date to see what it would change."),
+  };
   return (
     <div className="space-y-8">
       {data.upToDate ? null : (
@@ -118,45 +121,35 @@ function Helper({
       <p ref={said} role="status" tabIndex={-1} className="font-medium">
         {done}
       </p>
-      <RunwayCard runway={data.runway} hlGroupId={data.hlGroupId} />
-      <TeachableList
-        data={data}
-        finish={{
-          open:
-            open?.kind === "finish"
-              ? { itemId: open.itemId, date: open.date }
-              : null,
-          onOpen: (topic, el) => {
-            if (topic.lastLessonId === null) return;
-            opener.current = el;
-            setDone("");
-            flow.reset();
-            setOpen({
-              kind: "finish",
-              itemId: topic.itemId,
-              lessonId: topic.lastLessonId,
-              date: topic.finishBy ?? "",
-            });
-          },
-          onDate: (date) =>
-            setOpen((o) => (o?.kind === "finish" ? { ...o, date } : o)),
-          preview: preview("Choose a date to see what it would change."),
-        }}
-      />
-      <FortnightFill
-        lessons={data.nextFortnight}
+      <StatusLine runway={data.runway} hlGroupId={data.hlGroupId} />
+      <Checks data={data} finish={finish} />
+      <FortnightCards
+        cards={cards}
         hlGroupId={data.hlGroupId}
-        chosen={open?.kind === "slot" ? open : null}
-        onChoose={(choice, el) => {
+        panel={panel}
+        open={open?.kind === "finish" ? null : open}
+        onToggle={(slotKey, el) => {
           opener.current = el;
+          setDone("");
+          flow.reset();
+          setOpen(null);
+          setPanel((p) => (p === slotKey ? null : slotKey));
+        }}
+        onUse={(choice) => {
           setDone("");
           flow.reset();
           setOpen({ kind: "slot", ...choice });
         }}
+        onBack={(slotKey) => {
+          setDone("");
+          flow.reset();
+          setOpen({ kind: "back", slotKey });
+        }}
         preview={preview("Choose a topic to see what it would change.")}
+        also={alsoReady(data.now?.teachable, cards)}
       />
-      <Paper3Card paper3={data.paper3} hlGroupId={data.hlGroupId} />
-      <Flags data={data} />
+      <ComingUp data={data} finish={finish} />
+      {isQuiet(data) ? <QuietChecks /> : null}
     </div>
   );
 }
@@ -185,11 +178,10 @@ function NoHelper({ error }: { error: Error }) {
 
 /**
  * The HL helper for one course (spec 10.10): "What can I teach IB H next?"
- * The runway for the next fortnight, what is teachable now and why, what
- * unlocks later and when, what is blocked, the next fortnight's lessons with
- * alternatives (choosing one previews a slot pin), "Finish by…" deadlines,
- * the Paper 3 mock and the flags. Nothing is stored before she applies a
- * preview.
+ * The runway as one line, what needs her attention (only when something
+ * does), the next fortnight as lesson cards with "Change", and a timeline of
+ * what unlocks later with "Set a finish date". Nothing is stored before she
+ * applies a preview.
  */
 export function HlHelperScreen() {
   const { courseId = "" } = useParams();

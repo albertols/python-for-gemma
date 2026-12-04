@@ -14,7 +14,6 @@ import { TEST } from "../support/plan.ts";
 
 const IB = "ib-business";
 const IB_TITLE = "IB Business Management";
-const MON_30_P1 = "Monday 30 November, period 1";
 
 async function resetTo(
   request: APIRequestContext,
@@ -29,23 +28,28 @@ async function resetTo(
 
 const region = (page: Page, name: string): Locator =>
   page.getByRole("region", { name, exact: true });
-/** One IB H lesson of the next fortnight. */
-const lesson = (page: Page, when: string): Locator =>
+/** One lesson card of the next fortnight, named by its day and periods. */
+const card = (page: Page, when: string): Locator =>
   region(page, "Next fortnight").getByRole("listitem", {
     name: when,
     exact: true,
   });
-const menu = (page: Page, when: string): Locator =>
-  lesson(page, when).getByRole("combobox", {
-    name: `Teach instead on ${when}`,
-  });
+const MON_30 = "Monday 30 November, periods 1–2";
+const MON_30_P1 = "Monday 30 November, period 1";
+const MON_30_P2 = "Monday 30 November, period 2";
+const MON_7 = "Monday 7 December, periods 1–2";
+const changeButton = (page: Page, when: string): Locator =>
+  card(page, when).getByRole("button", { name: `Change ${when}` });
+/** The topic line (bold) and progress line of a card. */
+const topicOf = (c: Locator): Locator => c.locator("p").nth(2);
+const progressOf = (c: Locator): Locator => c.locator("p").nth(3);
 
 async function openHelperByAddress(page: Page) {
   await page.goto(`/hl/${IB}`);
   await expect(
     page.getByRole("heading", { level: 1, name: `HL helper: ${IB_TITLE}` }),
   ).toBeVisible();
-  await expect(region(page, "Runway")).toBeVisible();
+  await expect(region(page, "Next fortnight")).toBeVisible();
 }
 
 /** Record and apply the preview open on the screen, and wait for the planner to say it is stored. */
@@ -97,95 +101,117 @@ When("I open the HL helper", async ({ page }) => {
     .getByRole("link", { name: `Open the HL helper for ${IB_TITLE}` })
     .click();
   await expect(page).toHaveURL(new RegExp(`/hl/${IB}$`));
-  await expect(region(page, "Runway")).toBeVisible();
+  await expect(region(page, "Next fortnight")).toBeVisible();
 });
 
-Then("I see the runway for the next fortnight in words", async ({ page }) => {
-  const runway = region(page, "Runway");
-  await expect(runway).toContainText(
-    "Next fortnight: 4 IB H lessons, 6 lessons ready.",
-  );
-  await expect(runway.locator('svg[data-icon="enough"]')).toHaveCount(1);
-});
+Then(
+  "I see the runway for the next fortnight in one line",
+  async ({ page }) => {
+    const line = page
+      .getByRole("main")
+      .getByText("Next fortnight: 4 IB H lessons, 6 lessons ready.");
+    await expect(line).toBeVisible();
+    await expect(
+      page.locator('[data-icon="enough"]'),
+      "a tick beside the words",
+    ).toHaveCount(1);
+    // no separate Runway card, no Teachable now list
+    await expect(region(page, "Runway")).toHaveCount(0);
+    await expect(region(page, "Teachable now")).toHaveCount(0);
+  },
+);
 
-Then("I see what is teachable now with a reason for each", async ({ page }) => {
-  const now = region(page, "Teachable now");
-  await expect(now).toContainText(
-    "In IB H's next lesson, Monday 23 November, period 1, best first.",
-  );
-  const rows = now.getByRole("listitem").filter({ hasText: "left" });
-  // her HL order: h2, Paper 3 preparation, Exam skills (h1 needs k2)
-  await expect(rows).toHaveCount(3);
-  for (const [n, start] of [
-    "h2 · 2 lessons left",
-    "Paper 3 preparation · 4 lessons left",
-    "Exam skills · 2 lessons left",
-  ].entries()) {
-    const row = rows.nth(n);
-    await expect(row).toContainText(start);
-    await expect(row.getByRole("listitem")).toHaveText(["No prerequisites"]);
-  }
+Then(
+  "I see the fortnight as lesson cards with a topic, its progress and a reason",
+  async ({ page }) => {
+    const cards = region(page, "Next fortnight").getByRole("listitem", {
+      name: /^(Monday|Tuesday|Wednesday|Thursday|Friday) /,
+    });
+    // two doubles of Paper 3 preparation: one card each
+    await expect(cards).toHaveCount(2);
+    const first = card(page, MON_30);
+    await expect(first).toContainText("Mon 30 Nov");
+    await expect(first).toContainText("Periods 1–2");
+    await expect(topicOf(first)).toHaveText("Paper 3 preparation");
+    await expect(progressOf(first)).toHaveText("1–2 of 4");
+    await expect(first).toContainText("Needs nothing from IB S");
+    await expect(changeButton(page, MON_30)).toBeVisible();
+    const second = card(page, MON_7);
+    await expect(progressOf(second)).toHaveText("3–4 of 4");
+    await expect(first).toContainText("Week 1");
+    await expect(second).toContainText("Week 2");
+  },
+);
+
+Then("I see the other topics that are ready now", async ({ page }) => {
+  const now = region(page, "Next fortnight");
+  await expect(now).toContainText("Also ready now:");
   await expect(
-    now.getByRole("button", { name: "Finish Exam skills by…" }),
-  ).toBeVisible();
+    now
+      .getByRole("listitem")
+      .filter({ hasText: "Exam skills · 2 lessons left" }),
+  ).toHaveCount(1);
+  await expect(
+    now.getByRole("listitem").filter({ hasText: "h2 · 2 lessons left" }),
+  ).toHaveCount(1);
 });
 
 Then(
-  "I see that h1 unlocks on Monday 14 December 2026 after k2 finishes",
+  "Coming up lists h1 with the day it unlocks and what it waits for",
   async ({ page }) => {
-    const later = region(page, "Unlocks later");
-    await expect(later.getByRole("listitem").first()).toContainText(
-      "h1: Unlocks Monday 14 December, after IB S finishes k2 on 9 December",
+    const later = region(page, "Coming up");
+    await expect(
+      later.getByRole("heading", { name: "December" }),
+    ).toBeVisible();
+    await expect(later).toContainText("14 Dec");
+    const row = later.getByRole("listitem").filter({ hasText: "after IB S" });
+    await expect(row.last()).toContainText(
+      "h1 — after IB S finishes k2 (9 Dec)",
     );
-    await expect(region(page, "Blocked")).toContainText("Nothing is blocked.");
+    await expect(
+      later.getByRole("button", { name: "Set a finish date for h1" }),
+    ).toBeVisible();
   },
 );
 
-Then(
-  "I see the next fortnight's IB H lessons with what else could go there",
-  async ({ page }) => {
-    const lessons = region(page, "Next fortnight").getByRole("listitem");
-    await expect(lessons).toHaveCount(4);
-    await expect(lessons.locator(":scope > p:first-child")).toHaveText([
-      "Monday 30 November, period 1: Paper 3 preparation 1 of 4",
-      "Monday 30 November, period 2: Paper 3 preparation 2 of 4",
-      "Monday 7 December, period 1: Paper 3 preparation 3 of 4",
-      "Monday 7 December, period 2: Paper 3 preparation 4 of 4",
-    ]);
-    const options = menu(page, MON_30_P1).locator("option");
-    await expect(options).toHaveText([
-      "Choose a topic…",
-      "Exam skills (2 lessons left): No prerequisites",
-      "h1: Needs k2, which IB S finishes on 9 December",
-    ]);
-    await expect(menu(page, MON_30_P1).locator("optgroup")).toHaveCount(2);
-    await expect(region(page, "Paper 3 mock")).toContainText(
-      "There is no HL assessment in the scheme yet",
-    );
-    await expect(region(page, "Flags")).toContainText(
-      "No lesson is planned before what it needs.",
-    );
-  },
-);
+Then("I see one quiet line, not empty headings", async ({ page }) => {
+  await expect(
+    page.getByText("Nothing blocked, nothing planned before what it needs."),
+  ).toBeVisible();
+  for (const name of [
+    "Blocked",
+    "Paper 3 mock",
+    "Flags",
+    "Needs your attention",
+  ])
+    await expect(page.getByRole("heading", { name })).toHaveCount(0);
+});
 
 When(
-  "I choose another teachable topic for an IB H lesson",
+  "I choose Exam skills in Change for the lesson on Monday 30 November",
   async ({ page }) => {
-    await menu(page, MON_30_P1).selectOption({
-      label: "Exam skills (2 lessons left): No prerequisites",
+    await changeButton(page, MON_30).click();
+    const choices = card(page, MON_30).getByRole("group", {
+      name: `Teach on ${MON_30} instead`,
     });
+    await expect(choices.getByRole("radio")).toHaveCount(1);
+    await choices.getByRole("radio", { name: /Exam skills/ }).check();
+    await card(page, MON_30)
+      .getByRole("button", {
+        name: "Use this on Monday 30 November, periods 1–2",
+      })
+      .click();
   },
 );
 
 Then("I see a preview of the change before it is applied", async ({ page }) => {
-  const row = lesson(page, MON_30_P1);
-  const changes = row.getByRole("region", {
-    name: `Changes to ${IB_TITLE}`,
-  });
+  const row = region(page, "Next fortnight")
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("region", { name: `Changes to ${IB_TITLE}` }),
+    });
+  const changes = row.getByRole("region", { name: `Changes to ${IB_TITLE}` });
   await expect(changes).toBeVisible();
-  // measured on the seed: h3 comes forward to 30 Nov, Paper 3 preparation and h1 move on a lesson
-  await expect(changes).toContainText("Exam skills 1 of 2");
-  await expect(changes).toContainText("Monday 30 November, period 1");
   await expect(changes).toContainText("No conflicts.");
   await expect(
     row.getByRole("button", { name: "Record and apply" }),
@@ -193,10 +219,6 @@ Then("I see a preview of the change before it is applied", async ({ page }) => {
   await expect(
     row.getByRole("button", { name: "Record, decide later" }),
   ).toHaveCount(0);
-  // nothing is stored yet
-  await expect(row.locator(":scope > p:first-child")).toHaveText(
-    "Monday 30 November, period 1: Paper 3 preparation 1 of 4",
-  );
 });
 
 When("I apply the preview", async ({ page }) => {
@@ -204,27 +226,52 @@ When("I apply the preview", async ({ page }) => {
 });
 
 Then(
-  "the IB H lesson on Monday 30 November is Exam skills",
+  "the IB H lesson on Monday 30 November, period 1 is Exam skills and says it is her choice",
   async ({ page }) => {
+    // Exam skills now holds period 1; period 2 keeps Paper 3 preparation, so the double is two cards
+    const first = card(page, MON_30_P1);
+    await expect(topicOf(first)).toHaveText("Exam skills");
+    await expect(progressOf(first)).toHaveText("1 of 2");
+    await expect(first).toContainText("Your choice");
+    const second = card(page, MON_30_P2);
+    await expect(topicOf(second)).toHaveText("Paper 3 preparation");
+    await expect(progressOf(second)).toHaveText("1 of 4");
+    await expect(second).not.toContainText("Your choice");
+  },
+);
+
+When(
+  "I take back my choice for Monday 30 November, period 1",
+  async ({ page }) => {
+    await changeButton(page, MON_30_P1).click();
+    await card(page, MON_30_P1)
+      .getByRole("button", {
+        name: `Back to the planned topic on ${MON_30_P1}`,
+      })
+      .click();
+  },
+);
+
+Then(
+  "the IB H lesson on Monday 30 November is Paper 3 preparation again, with no choice shown",
+  async ({ page }) => {
+    const first = card(page, MON_30);
+    await expect(topicOf(first)).toHaveText("Paper 3 preparation");
+    await expect(progressOf(first)).toHaveText("1–2 of 4");
     await expect(
-      lesson(page, MON_30_P1).locator(":scope > p:first-child"),
-    ).toHaveText("Monday 30 November, period 1: Exam skills 1 of 2");
-    await expect(
-      lesson(page, "Monday 30 November, period 2").locator(
-        ":scope > p:first-child",
-      ),
-    ).toHaveText("Monday 30 November, period 2: Paper 3 preparation 1 of 4");
+      region(page, "Next fortnight").getByText("Your choice"),
+    ).toHaveCount(0);
   },
 );
 
 When("I ask to finish h1 by Friday 11 December 2026", async ({ page }) => {
-  const later = region(page, "Unlocks later");
-  await later.getByRole("button", { name: "Finish h1 by…" }).click();
+  const later = region(page, "Coming up");
+  await later.getByRole("button", { name: "Set a finish date for h1" }).click();
   await later.getByLabel("Finish h1 by").fill("2026-12-11");
 });
 
 Then("the preview says h1 is planned after that date", async ({ page }) => {
-  const later = region(page, "Unlocks later");
+  const later = region(page, "Coming up");
   const changes = later.getByRole("region", {
     name: `Changes to ${IB_TITLE}`,
   });
@@ -237,19 +284,75 @@ Then("the preview says h1 is planned after that date", async ({ page }) => {
 });
 
 Then("h1 shows it is to finish by Friday 11 December", async ({ page }) => {
-  await expect(region(page, "Unlocks later")).toContainText(
+  await expect(region(page, "Coming up")).toContainText(
     "To finish by Friday 11 December.",
+  );
+});
+
+Then(
+  "Tab reaches every Change and Set a finish date button with a visible focus",
+  async ({ page }) => {
+    const wanted = [
+      "Change Monday 30 November, periods 1–2",
+      "Change Monday 7 December, periods 1–2",
+      "Set a finish date for h1",
+    ];
+    await page.locator("body").click({ position: { x: 0, y: 0 } });
+    const reached = new Set<string>();
+    for (let i = 0; i < 80 && reached.size < wanted.length; i++) {
+      await page.keyboard.press("Tab");
+      const here = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!(el instanceof HTMLElement) || el.tagName !== "BUTTON")
+          return null;
+        const style = getComputedStyle(el);
+        return {
+          name: el.textContent ?? "",
+          ring:
+            style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0,
+        };
+      });
+      if (here && wanted.includes(here.name)) {
+        expect(here.ring, `${here.name} shows a focus ring`).toBe(true);
+        reached.add(here.name);
+      }
+    }
+    expect([...reached].sort()).toEqual([...wanted].sort());
+  },
+);
+
+When("I open the HL helper on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHelperByAddress(page);
+});
+
+Then("the page does not scroll sideways", async ({ page }) => {
+  const [scroll, width] = await page.evaluate(() => [
+    document.documentElement.scrollWidth,
+    document.documentElement.clientWidth,
+  ]);
+  expect(scroll).toBeLessThanOrEqual(width);
+});
+
+Then("the lesson cards are stacked in one column", async ({ page }) => {
+  const a = await card(page, MON_30).boundingBox();
+  const b = await card(page, MON_7).boundingBox();
+  expect(a && b && Math.abs(a.x - b.x) < 2 && b.y > a.y + a.height - 2).toBe(
+    true,
   );
 });
 
 Then(
   "the runway says only 2 lessons are ready for 4 slots",
   async ({ page }) => {
-    const runway = region(page, "Runway");
-    await expect(runway).toContainText(
-      "Next fortnight: 4 IB H lessons. Only 2 lessons are ready for 4 slots.",
-    );
-    await expect(runway.locator('svg[data-icon="short"]')).toHaveCount(1);
+    await expect(
+      page
+        .getByRole("main")
+        .getByText(
+          "Next fortnight: 4 IB H lessons. Only 2 lessons are ready for 4 slots.",
+        ),
+    ).toBeVisible();
+    await expect(page.locator('[data-icon="short"]')).toHaveCount(1);
     // the plan was not re-planned after the scheme changed: the helper says it reads today's plan
     await expect(
       page.getByText(
@@ -260,24 +363,18 @@ Then(
 );
 
 Then(
-  "the IB H lessons on Monday 7 December say nothing is ready to teach",
+  "the IB H lesson on Monday 7 December says nothing is ready to teach",
   async ({ page }) => {
-    for (const period of [1, 2]) {
-      const row = lesson(page, `Monday 7 December, period ${period}`);
-      await expect(row.locator(":scope > p:first-child")).toHaveText(
-        `Monday 7 December, period ${period}: Spare lesson`,
-      );
-      await expect(row).toContainText(
-        "Nothing is ready to teach in this lesson yet.",
-      );
-      await expect(row).toContainText(
-        "A lesson this group has before the next checkpoint that the other groups do not. Use it for exam practice, support activities or independent study.",
-      );
-    }
+    const row = card(page, MON_7);
+    await expect(topicOf(row)).toHaveText("Spare lesson");
+    await expect(row).toContainText(
+      "Nothing is ready to teach in this lesson yet.",
+    );
+    await expect(row).toContainText(
+      "A lesson this group has before the next checkpoint that the other groups do not. Use it for exam practice, support activities or independent study.",
+    );
     // h3 fills 30 November
-    await expect(
-      lesson(page, MON_30_P1).locator(":scope > p:first-child"),
-    ).toHaveText("Monday 30 November, period 1: Exam skills 1 of 2");
+    await expect(topicOf(card(page, MON_30))).toHaveText("Exam skills");
   },
 );
 
@@ -330,7 +427,7 @@ Then("I am told to make a plan first", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "There is no plan yet" }),
   ).toBeVisible();
-  await expect(region(page, "Runway")).toHaveCount(0);
+  await expect(page.getByText(/^Next fortnight:/)).toHaveCount(0);
 });
 
 When("I open parity for the IB course", async ({ page }) => {
@@ -352,30 +449,63 @@ Given(
   async ({ page, request }) => {
     await resetTo(request, "m4-ib");
     await openHelperByAddress(page);
-    await expect(region(page, "Unlocks later")).toContainText(
-      "after IB S finishes k2 on 9 December",
+    await expect(region(page, "Coming up")).toContainText(
+      "after IB S finishes k2 (9 Dec)",
     );
   },
 );
 
 When(
   "I place h1 in the IB H lesson on Monday 30 November",
-  async ({ page }) => {
-    await menu(page, MON_30_P1).selectOption({
-      label: "h1: Needs k2, which IB S finishes on 9 December",
+  async ({ page, request }) => {
+    // "Change" offers only what is ready to teach, so h1 (not ready) is placed through the changes API,
+    // as the old menu's "Not ready yet" group did: preview it, accept the proposals she would see, apply.
+    const change = {
+      kind: "decisions",
+      courseId: IB,
+      pins: [
+        {
+          id: "hl-slot:IB H|2026-11-30|1",
+          groupId: "IB H",
+          lessonId: "h1#1",
+          kind: "slot",
+          slotKey: "IB H|2026-11-30|1",
+        },
+      ],
+    };
+    const preview = await request.post("/api/changes/preview", {
+      data: change,
     });
-    // the preview flags it before anything is stored
-    await expect(
-      lesson(page, MON_30_P1).getByRole("region", {
-        name: `Changes to ${IB_TITLE}`,
-      }),
-    ).toContainText(
-      'IB H: h1 1 of 2 needs "k2" first, which finishes on 9 December 2026.',
-    );
-    await applyPreview(page);
-    await expect(
-      lesson(page, MON_30_P1).locator(":scope > p:first-child"),
-    ).toHaveText("Monday 30 November, period 1: h1 1 of 2");
+    expect(preview.ok()).toBe(true);
+    const shown = (await preview.json()) as {
+      proposals: {
+        planId: string;
+        baseRevisionId: string | null;
+        candidateKey: string;
+        conflicts: unknown[];
+      }[];
+    };
+    expect(shown.proposals[0]?.conflicts).toContainEqual({
+      kind: "hl-prerequisite",
+      groupId: "IB H",
+      lessonId: "h1#1",
+      prerequisiteItemId: "k2",
+      finishesOn: "2026-12-09",
+    });
+    const applied = await request.post("/api/changes/apply", {
+      data: {
+        change,
+        mode: "apply",
+        accept: shown.proposals.map((p) => ({
+          planId: p.planId,
+          baseRevisionId: p.baseRevisionId,
+          candidateKey: p.candidateKey,
+        })),
+      },
+    });
+    expect(applied.ok()).toBe(true);
+    await page.reload();
+    await expect(region(page, "Flags")).toBeVisible();
   },
 );
 

@@ -8,9 +8,11 @@ Feature: HL prerequisites
   # The engine steps run in packages/domain (hl.steps.test.ts); the last step
   # asks teachableAt (Task 4.3) what can go in that slot instead: p3. The
   # browser steps (e2e/steps/hl.steps.ts, Task 4.6) run on the "m4-ib" seed,
-  # which adds h3 "Exam skills": they choose h1 for that lesson from the HL
-  # helper's menu ("Not ready yet"), apply the preview, and read the flag and
-  # what is ready to teach there instead (Paper 3 preparation, Exam skills).
+  # which adds h3 "Exam skills": they place h1 in that lesson with a slot pin
+  # through the changes API (the HL helper's "Change" offers only what is ready
+  # to teach, so a not-ready topic cannot be picked there), apply it, and read
+  # the flag and what is ready to teach there instead (Paper 3 preparation,
+  # Exam skills).
   Scenario: An HL topic placed before its prerequisite finishes is flagged
     Given the HL-only topic h1 needs the core topic k2, which IB S finishes on 9 December
     When I place h1 in the IB H lesson on Monday 30 November

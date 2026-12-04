@@ -249,6 +249,48 @@ test("choosing h1, which is not ready, previews the flag; once applied the helpe
   expect(view.nextFortnight[0].lessonId).toBe("h1#1");
 });
 
+test("a slot holding her choice says so, and taking it back (removePinIds) restores the planned topic", async () => {
+  const app = await planner();
+  const key = "IB H|2026-11-30|1";
+  expect((await helper(app)).nextFortnight.map((l: Json) => l.chosen)).toEqual([
+    false,
+    false,
+    false,
+    false,
+  ]);
+  const apply = async (change: Json) => {
+    const preview = await send(app, "POST", "/api/changes/preview", change);
+    expect(preview.status).toBe(200);
+    const applied = await send(app, "POST", "/api/changes/apply", {
+      change,
+      mode: "apply",
+      accept: preview.body.proposals.map((p: Json) => ({
+        planId: p.planId,
+        baseRevisionId: p.baseRevisionId,
+        candidateKey: p.candidateKey,
+      })),
+    });
+    expect(applied.status).toBe(200);
+  };
+  await apply(slotPin("h3#1", key));
+  const chosen = (await helper(app)).nextFortnight;
+  expect(chosen.map((l: Json) => l.chosen)).toEqual([
+    true,
+    false,
+    false,
+    false,
+  ]);
+  expect(chosen[0].lessonId).toBe("h3#1");
+  await apply({
+    kind: "decisions",
+    courseId: IB,
+    removePinIds: [`hl-slot:${key}`],
+  });
+  const back = (await helper(app)).nextFortnight;
+  expect(back.map((l: Json) => l.chosen)).toEqual([false, false, false, false]);
+  expect(back[0].lessonId).toBe("p3#1");
+});
+
 test("the Paper 3 mock is the next planned HL assessment, with the IB H lessons before it", async () => {
   const app = await planner();
   const scheme = (await send(app, "GET", `/api/scheme/${IB}`)).body;
