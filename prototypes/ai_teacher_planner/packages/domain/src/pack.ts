@@ -91,6 +91,28 @@ export function packIssues(pack: CurriculumPack): string[] {
         );
     }
   }
+  // A chapter is filed where its spec points are: under a unit none of them is in, or
+  // marked as core when every point it links is higher level only, it would be planned wrongly.
+  const unitById = new Map(pack.units.map((u) => [u.id, u]));
+  const pointById = new Map(pack.specPoints.map((p) => [p.id, p]));
+  const unitName = (id: string) => `unit ${unitById.get(id)?.code ?? id}`;
+  for (const c of pack.chapters) {
+    const linked = c.specPointIds.flatMap((id) => pointById.get(id) ?? []);
+    if (linked.length === 0) continue;
+    if (unitById.has(c.unitId) && !linked.some((p) => p.unitId === c.unitId)) {
+      const theirs = [...new Set(linked.map((p) => p.unitId))]
+        .filter((id) => unitById.has(id))
+        .map(unitName);
+      if (theirs.length > 0)
+        issues.push(
+          `Chapter ${c.id} is filed under ${unitName(c.unitId)}, but the spec points it links to are in ${theirs.join(" and ")}.`,
+        );
+    }
+    if (!c.hlOnly && linked.every((p) => p.level === "hl-only"))
+      issues.push(
+        `Chapter ${c.id} links only to higher level only spec points, so it must be marked higher level only.`,
+      );
+  }
   return issues;
 }
 

@@ -18,6 +18,19 @@ Feature: Reviewing a curriculum pack
     And I lock the pack
     Then the pack is shown as locked and cannot be edited
 
+  Scenario: A locked pack can be corrected and locked again
+    Given a locked pack
+    When I correct this pack
+    And I file chapter 1 under unit "U2"
+    Then "Lock again" is disabled and says chapter ch1 is filed under the wrong unit
+    When I file chapter 1 under unit "U1"
+    And I correct the title of point 1.1 to "Price elasticity"
+    Then the page says "Your changes are not locked yet"
+    When I tick the unit "Markets" as checked
+    And I lock the pack again
+    Then the pack is shown as locked and cannot be edited
+    And point 1.1 is called "Price elasticity"
+
   Scenario: Every point shows its page
     Given a draft pack with one spec point linked to no chapter
     Then each spec point shows a page reference

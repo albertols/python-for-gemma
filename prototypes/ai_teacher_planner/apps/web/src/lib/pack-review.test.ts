@@ -2,6 +2,8 @@ import { syntheticPack } from "@planner/fixtures";
 import { expect, test } from "vitest";
 import {
   lockBlockers,
+  withChapterHl,
+  withChapterUnit,
   withLink,
   withoutLink,
   withPointTitle,
@@ -90,4 +92,66 @@ test("a corrected title is trimmed, and an empty one is refused (the old title s
     )?.title,
   ).toBe("Elasticity");
   expect(withPointTitle(pack, "sp2", "")).toBe(pack);
+});
+
+/** An invented pack where chapter chA is in no unit link yet, and sp-hl is higher level only in u2. */
+const unfiled = () => {
+  const pack = syntheticPack();
+  return {
+    ...pack,
+    specPoints: [
+      ...pack.specPoints,
+      {
+        id: "sp-hl",
+        unitId: "u2",
+        code: "2.9",
+        title: "Invented HL point",
+        level: "hl-only" as const,
+        page: 30,
+      },
+    ],
+    chapters: [
+      ...pack.chapters,
+      {
+        id: "chA",
+        unitId: "u1",
+        number: "A",
+        title: "Invented chapter A",
+        specPointIds: [],
+        hlOnly: false,
+        page: 200,
+      },
+    ],
+  };
+};
+const chapterA = (pack: ReturnType<typeof unfiled>) =>
+  pack.chapters.find((c) => c.id === "chA");
+
+test("a chapter with no link takes the unit of the first point it is linked to, and higher level only when that point is", () => {
+  const out = withLink(unfiled(), "chA", "sp-hl");
+  expect(chapterA(out)?.unitId).toBe("u2");
+  expect(chapterA(out)?.hlOnly).toBe(true);
+});
+
+test("a chapter that already had a link keeps its unit when another point is linked", () => {
+  const first = withLink(unfiled(), "chA", "sp3");
+  const out = withLink(first, "chA", "sp-hl");
+  expect(chapterA(out)?.unitId).toBe("u1");
+  // a core point is still linked, so it is not higher level only
+  expect(chapterA(out)?.hlOnly).toBe(false);
+});
+
+test("she can change a chapter's unit and its higher level only mark by hand", () => {
+  const linked = withLink(unfiled(), "chA", "sp-hl");
+  expect(chapterA(withChapterUnit(linked, "chA", "u1"))?.unitId).toBe("u1");
+  expect(chapterA(withChapterHl(linked, "chA", false))?.hlOnly).toBe(false);
+});
+
+test("a wrong unit or a missing higher level only mark blocks the lock, in the pack's sentence", () => {
+  const pack = withChapterHl(withLink(unfiled(), "chA", "sp-hl"), "chA", false);
+  const wrongUnit = withChapterUnit(pack, "chA", "u1");
+  expect(lockBlockers(wrongUnit, CHECKED)).toEqual([
+    "Chapter chA is filed under unit U1, but the spec points it links to are in unit U2.",
+    "Chapter chA links only to higher level only spec points, so it must be marked higher level only.",
+  ]);
 });

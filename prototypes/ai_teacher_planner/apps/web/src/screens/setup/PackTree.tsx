@@ -15,6 +15,8 @@ import type { PackReviewNotes } from "../../api/queries.ts";
 import { AiBadge } from "../../components/AiBadge.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import {
+  withChapterHl,
+  withChapterUnit,
   withLink,
   withoutLink,
   withPointTitle,
@@ -209,17 +211,57 @@ function SpecPointItem({
                   <span className="text-muted-foreground">
                     {pageText(c.page)}
                   </span>
-                  {readOnly ? null : (
-                    <Button
-                      type="button"
-                      disabled={busy}
-                      aria-label={`Remove link from ${point.code} to chapter ${c.number}`}
-                      onClick={() =>
-                        onChange(withoutLink(pack, c.id, point.id))
-                      }
-                    >
-                      Remove link
-                    </Button>
+                  {readOnly ? (
+                    <span className="text-muted-foreground">
+                      {`Filed under unit ${pack.units.find((u) => u.id === c.unitId)?.code ?? c.unitId}${c.hlOnly ? ", higher level only" : ""}`}
+                    </span>
+                  ) : (
+                    <>
+                      <label className="inline-flex items-center gap-2">
+                        Unit
+                        <select
+                          aria-label={`Unit of chapter ${c.number} (shown under ${point.code})`}
+                          className={field}
+                          value={c.unitId}
+                          disabled={busy}
+                          onChange={(e) =>
+                            onChange(
+                              withChapterUnit(pack, c.id, e.target.value),
+                            )
+                          }
+                        >
+                          {pack.units.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.code}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="inline-flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Chapter ${c.number} is higher level only (shown under ${point.code})`}
+                          checked={c.hlOnly}
+                          disabled={busy}
+                          onChange={(e) =>
+                            onChange(
+                              withChapterHl(pack, c.id, e.target.checked),
+                            )
+                          }
+                        />
+                        Higher level only
+                      </label>
+                      <Button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Remove link from ${point.code} to chapter ${c.number}`}
+                        onClick={() =>
+                          onChange(withoutLink(pack, c.id, point.id))
+                        }
+                      >
+                        Remove link
+                      </Button>
+                    </>
                   )}
                 </div>
                 {reason ? (

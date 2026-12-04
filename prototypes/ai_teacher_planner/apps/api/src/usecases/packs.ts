@@ -4,7 +4,7 @@ import {
   packIssues,
   unmappedSpecPoints,
 } from "@planner/domain";
-import { lockPack } from "@planner/importers";
+import { lockPack, packHash } from "@planner/importers";
 import { ApiError } from "../errors.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { courseOrThrow } from "./plan-inputs.ts";
@@ -14,6 +14,17 @@ export type PackState = "none" | "draft" | "locked";
 export function packState(packs: PackStore, courseId: CourseId): PackState {
   if (packs.locked(courseId)) return "locked";
   return packs.draft(courseId) ? "draft" : "none";
+}
+
+/** True when the draft holds corrections the locked pack does not: she has something to lock again. */
+export async function hasUnlockedChanges(
+  packs: PackStore,
+  courseId: CourseId,
+): Promise<boolean> {
+  const locked = packs.locked(courseId);
+  const draft = packs.draft(courseId);
+  if (!locked || !draft) return false;
+  return (await packHash(draft)) !== locked.hash;
 }
 
 /**
@@ -62,17 +73,17 @@ export function saveDraft(
 
 /**
  * Ticks or unticks one unit as checked, in the notes beside the draft. Refused for a unit
- * the draft does not have (422) and for a course whose pack is locked (409).
+ * the draft does not have (422) and for a locked pack whose draft has no corrections (409).
  */
-export function setUnitChecked(
+export async function setUnitChecked(
   repos: Repos,
   packs: PackStore,
   courseId: CourseId,
   unitId: string,
   checked: boolean,
-): string[] {
+): Promise<string[]> {
   courseOrThrow(repos, courseId);
-  if (packs.locked(courseId))
+  if (packs.locked(courseId) && !(await hasUnlockedChanges(packs, courseId)))
     throw new ApiError(
       409,
       "pack-locked",

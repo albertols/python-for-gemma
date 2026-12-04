@@ -1,7 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { curriculumPackSchema } from "@planner/importers";
 import type { PackStore, Repos } from "../repos/ports.ts";
-import { lockDraft, saveDraft, setUnitChecked } from "../usecases/packs.ts";
+import {
+  hasUnlockedChanges,
+  lockDraft,
+  saveDraft,
+  setUnitChecked,
+} from "../usecases/packs.ts";
 import { courseOrThrow } from "../usecases/plan-inputs.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
@@ -19,12 +24,13 @@ const get = createRoute({
   responses: {
     200: {
       description:
-        "The draft, the locked pack and the AI's notes beside the draft, each null when there is none",
+        "The draft, the locked pack and the AI's notes beside the draft, each null when there is none, and whether the draft holds corrections the locked pack does not",
       content: json(
         z.object({
           draft: curriculumPack.nullable(),
           locked: curriculumPack.nullable(),
           review: draftNotes.nullable(),
+          unlockedChanges: z.boolean(),
         }),
       ),
     },
@@ -91,7 +97,7 @@ export function packRoutes(deps: {
 }) {
   const { repos, packs, now } = deps;
   return createRouter()
-    .openapi(get, (c) => {
+    .openapi(get, async (c) => {
       const { courseId } = c.req.valid("param");
       courseOrThrow(repos, courseId);
       const draft = packs.draft(courseId);
@@ -101,6 +107,7 @@ export function packRoutes(deps: {
           locked: packs.locked(courseId),
           // notes without a draft would be about a pack that is gone
           review: draft ? packs.draftReview(courseId) : null,
+          unlockedChanges: await hasUnlockedChanges(packs, courseId),
         },
         200,
       );
@@ -116,12 +123,18 @@ export function packRoutes(deps: {
         200,
       ),
     )
-    .openapi(putChecked, (c) => {
+    .openapi(putChecked, async (c) => {
       const { courseId } = c.req.valid("param");
       const { unitId, checked } = c.req.valid("json");
       return c.json(
         {
-          checkedUnits: setUnitChecked(repos, packs, courseId, unitId, checked),
+          checkedUnits: await setUnitChecked(
+            repos,
+            packs,
+            courseId,
+            unitId,
+            checked,
+          ),
         },
         200,
       );

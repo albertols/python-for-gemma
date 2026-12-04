@@ -133,11 +133,11 @@ Then("no AI badge is left on the pack", async ({ page }) => {
 });
 
 When(
-  "I correct the title of point 1.5 to {string}",
-  async ({ page }, title: string) => {
-    const p = point(page, "1.5");
-    await p.getByRole("button", { name: "Edit title of 1.5" }).click();
-    await p.getByLabel("Title of 1.5").fill(title);
+  "I correct the title of point {word} to {string}",
+  async ({ page }, code: string, title: string) => {
+    const p = point(page, code);
+    await p.getByRole("button", { name: `Edit title of ${code}` }).click();
+    await p.getByLabel(`Title of ${code}`).fill(title);
     await p.getByRole("button", { name: "Save title" }).click();
   },
 );
@@ -208,3 +208,55 @@ Then(
     await expect(unit.getByRole("checkbox", { name: "Checked" })).toBeChecked();
   },
 );
+
+const lockAgain = (page: Page) =>
+  page.getByRole("button", { name: "Lock again", exact: true });
+
+Given("a locked pack", async ({ request, page }) => {
+  const reset = await request.post("/api/test/reset", {
+    headers: TEST,
+    data: { state: "m2-no-positions" },
+  });
+  expect(reset.ok()).toBe(true);
+  await page.goto(`/setup/courses/${COURSE}/pack`);
+  await expect(page.getByText(/^Locked on/)).toBeVisible();
+  await expect(points(page)).toHaveCount(SHOWN_POINTS);
+});
+
+When("I correct this pack", async ({ page }) => {
+  await page.getByRole("button", { name: "Correct this pack" }).click();
+  await expect(lockAgain(page)).toBeVisible();
+});
+
+When(
+  "I file chapter {int} under unit {string}",
+  async ({ page }, chapter: number, unit: string) => {
+    await point(page, "1.1")
+      .getByLabel(`Unit of chapter ${chapter} (shown under 1.1)`)
+      .selectOption({ label: unit });
+    await expect(
+      point(page, "1.1").getByLabel(
+        `Unit of chapter ${chapter} (shown under 1.1)`,
+      ),
+    ).toHaveValue(unit === "U1" ? "u1" : "u2");
+  },
+);
+
+Then(
+  '"Lock again" is disabled and says chapter ch1 is filed under the wrong unit',
+  async ({ page }) => {
+    await expect(lockAgain(page)).toBeDisabled();
+    await expect(
+      page.getByRole("region", { name: "Before the pack can be locked" }),
+    ).toContainText("Chapter ch1 is filed under unit U2");
+  },
+);
+
+Then("the page says {string}", async ({ page }, text: string) => {
+  await expect(page.getByText(text)).toBeVisible();
+});
+
+When("I lock the pack again", async ({ page }) => {
+  await expect(lockAgain(page)).toBeEnabled();
+  await lockAgain(page).click();
+});

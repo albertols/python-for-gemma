@@ -52,6 +52,48 @@ describe("pack checks", () => {
     );
   });
 
+  test("a chapter filed under a unit none of its spec points is in is an issue naming the chapter and both units", () => {
+    const pack = syntheticPack();
+    // ch1 links sp1 and sp2 (both in u1); filing it under u2 leaves no link in its own unit.
+    const chapters = pack.chapters.map((c) =>
+      c.id === "ch1" ? { ...c, unitId: "u2" } : c,
+    );
+    const issues = packIssues({ ...pack, chapters });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain("ch1");
+    expect(issues[0]).toContain("U1");
+    expect(issues[0]).toContain("U2");
+  });
+
+  test("a chapter with a link in its own unit, or with no link at all, is fine", () => {
+    const pack = syntheticPack();
+    const chapters = pack.chapters.map((c) =>
+      c.id === "ch1"
+        ? { ...c, specPointIds: ["sp1", "sp7"] }
+        : c.id === "ch2"
+          ? { ...c, unitId: "u2", specPointIds: [] }
+          : c,
+    );
+    expect(packIssues({ ...pack, chapters })).toEqual([]);
+  });
+
+  test("a chapter linked only to higher-level-only points but not marked so is an issue", () => {
+    const pack = syntheticPack();
+    const specPoints = pack.specPoints.map((p) =>
+      p.id === "sp1" || p.id === "sp2"
+        ? { ...p, level: "hl-only" as const }
+        : p,
+    );
+    const issues = packIssues({ ...pack, specPoints });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain("ch1");
+    expect(issues[0]).toMatch(/higher level/i);
+    const marked = pack.chapters.map((c) =>
+      c.id === "ch1" ? { ...c, hlOnly: true } : c,
+    );
+    expect(packIssues({ ...pack, specPoints, chapters: marked })).toEqual([]);
+  });
+
   test("specPointsFor follows chapter links and removes duplicates", () => {
     const pack = syntheticPack();
     // ch1 gives sp1, sp2; ch2 and ch3 both give sp3; an unknown ref gives nothing.

@@ -26,6 +26,17 @@ test("a pack with a broken reference cannot be locked", async () => {
   await expect(lockPack(broken, now)).rejects.toThrow(/ch2/);
 });
 
+test("a pack with a chapter filed under the wrong unit cannot be locked", async () => {
+  const pack = syntheticPack();
+  const wrong = {
+    ...pack,
+    chapters: pack.chapters.map((c) =>
+      c.id === "ch1" ? { ...c, unitId: "u2" } : c,
+    ),
+  };
+  await expect(lockPack(wrong, now)).rejects.toThrow(/ch1.*U2.*U1/);
+});
+
 test("locking sets the hash and the time, and the hash ignores key order", async () => {
   const pack = syntheticPack();
   const locked = await lockPack(pack, now);

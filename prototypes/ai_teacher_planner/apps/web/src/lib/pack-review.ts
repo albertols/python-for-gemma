@@ -42,14 +42,62 @@ const mapChapter = (
   ),
 });
 
+/**
+ * Linking a chapter to a point also files it: a chapter with no link before takes the point's
+ * unit, and it is marked higher level only once every point it links is. She can change both by hand.
+ */
 export const withLink = (
   pack: CurriculumPack,
   chapterId: string,
   specPointId: string,
-): CurriculumPack =>
-  mapChapter(pack, chapterId, (ids) =>
+): CurriculumPack => {
+  const point = pack.specPoints.find((p) => p.id === specPointId);
+  const linked = mapChapter(pack, chapterId, (ids) =>
     ids.includes(specPointId) ? ids : [...ids, specPointId],
   );
+  return {
+    ...linked,
+    chapters: linked.chapters.map((c) => {
+      if (c.id !== chapterId || !point) return c;
+      const hadNone =
+        pack.chapters.find((o) => o.id === chapterId)?.specPointIds.length ===
+        0;
+      const everyHl = c.specPointIds.every(
+        (id) => pack.specPoints.find((p) => p.id === id)?.level === "hl-only",
+      );
+      return {
+        ...c,
+        unitId: hadNone ? point.unitId : c.unitId,
+        hlOnly: c.hlOnly || everyHl,
+      };
+    }),
+  };
+};
+
+const mapOne = (
+  pack: CurriculumPack,
+  chapterId: string,
+  change: Partial<
+    Pick<CurriculumPack["chapters"][number], "unitId" | "hlOnly">
+  >,
+): CurriculumPack => ({
+  ...pack,
+  chapters: pack.chapters.map((c) =>
+    c.id === chapterId ? { ...c, ...change } : c,
+  ),
+});
+
+export const withChapterUnit = (
+  pack: CurriculumPack,
+  chapterId: string,
+  unitId: string,
+): CurriculumPack => mapOne(pack, chapterId, { unitId });
+
+export const withChapterHl = (
+  pack: CurriculumPack,
+  chapterId: string,
+  hlOnly: boolean,
+): CurriculumPack => mapOne(pack, chapterId, { hlOnly });
 
 export const withoutLink = (
   pack: CurriculumPack,

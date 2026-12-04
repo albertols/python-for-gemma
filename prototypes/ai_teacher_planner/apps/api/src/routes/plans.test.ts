@@ -593,6 +593,51 @@ test("a check for a unit the pack does not have, or for a locked pack, is refuse
   expect(refused.body.error.code).toBe("pack-locked");
 });
 
+test("a draft that differs from the locked pack is reported, can be ticked and locked again, and replaces the locked pack", async () => {
+  const { app } = await planner("m2-no-positions");
+  const read = async () => (await get(app, `/api/packs/${COURSE}`)).body;
+  // the draft kept at lock time is the locked pack: nothing to lock again
+  expect((await read()).unlockedChanges).toBe(false);
+  const locked = (await read()).locked;
+  const corrected = {
+    ...fixedDraft(),
+    specPoints: locked.specPoints.map((p: Json) =>
+      p.id === "sp2" ? { ...p, title: "Corrected" } : p,
+    ),
+  };
+  expect(
+    (await send(app, "PUT", `/api/packs/${COURSE}/draft`, corrected)).status,
+  ).toBe(200);
+  expect((await read()).unlockedChanges).toBe(true);
+  // the locked pack is still the one she locked
+  expect((await read()).locked.hash).toBe(locked.hash);
+  expect((await tick(app, "u1")).status).toBe(200);
+  const again = await send(app, "POST", `/api/packs/${COURSE}/lock`);
+  expect(again.status).toBe(200);
+  expect(again.body.hash).not.toBe(locked.hash);
+  const after = await read();
+  expect(after.locked.hash).toBe(again.body.hash);
+  expect(after.unlockedChanges).toBe(false);
+});
+
+test("lock refuses a chapter filed under a unit its spec points are not in, in one sentence", async () => {
+  const { app } = await planner("m2-no-positions");
+  const stored = (await get(app, `/api/packs/${COURSE}`)).body.locked;
+  const wrong = {
+    ...stored,
+    chapters: stored.chapters.map((c: Json) =>
+      c.id === "ch1" ? { ...c, unitId: "u2" } : c,
+    ),
+  };
+  await send(app, "PUT", `/api/packs/${COURSE}/draft`, wrong);
+  await tick(app, "u1");
+  const refused = await send(app, "POST", `/api/packs/${COURSE}/lock`);
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.issues).toEqual([
+    "Chapter ch1 is filed under unit U2, but the spec points it links to are in unit U1.",
+  ]);
+});
+
 test("a role that may not edit the scheme of work cannot tick a unit", async () => {
   const app = await buildTestApp({}, undefined, undefined, { role: "student" });
   const res = await app.request(`/api/packs/${COURSE}/draft/checked`, {

@@ -93,3 +93,15 @@ test("a point linked to nothing says so in words", () => {
   );
   expect(out).toContain("No chapter is linked to this point.");
 });
+
+test("a draft shows, for each linked chapter, its unit and a higher level only box she can change; a locked pack shows them as text", () => {
+  const draft = show({});
+  expect(draft).toContain('aria-label="Unit of chapter 1 (shown under 1.1)"');
+  expect(draft).toContain(
+    'aria-label="Chapter 6 is higher level only (shown under 1.6)"',
+  );
+  const locked = show({ readOnly: true });
+  expect(locked).not.toContain("Unit of chapter 1");
+  expect(locked).toContain("Filed under unit U1");
+  expect(locked).toContain("Filed under unit U1, higher level only");
+});
