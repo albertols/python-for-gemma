@@ -664,22 +664,20 @@ describe("revision properties", () => {
     expect(report4Drafts(fresh)).toEqual(report4Drafts(head));
   });
 
-  test("CE1: a note edited on a locked row, or a title, changes no key and no plan", () => {
-    const { world } = timeWorld(CE1);
-    const head = sequence(world);
-    for (const kind of [
-      "rowNote",
-      "review",
-      "itemTitle",
-      "itemNote",
-    ] as const) {
+  // One test per kind: each re-plans on every later day, so together they ran
+  // past the 5 s default on a slower CI machine. Same checks, same coverage.
+  test.each(["rowNote", "review", "itemTitle", "itemNote"] as const)(
+    "CE1: a note edited on a locked row, or a title (%s), changes no key and no plan",
+    (kind) => {
+      const { world } = timeWorld(CE1);
+      const head = sequence(world);
       const edited = noopEdit(world, kind);
       expect(realInputsKey(edited)).toBe(realInputsKey(world));
       expect(
         laterDays(world).filter((d) => !upToDateOn(edited, head, d)),
       ).toEqual([]);
-    }
-  });
+    },
+  );
 
   test("seed 7117 (run 849): a note edit after the plan is accepted keeps it up to date", () => {
     const c: TimeCase = {
