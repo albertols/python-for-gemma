@@ -10,6 +10,8 @@ import {
   reportPeriods,
   reportRows,
   reportsFor,
+  ruleDefaultsFor,
+  ruleSwitchable,
 } from "./assessment-rule.ts";
 import type { ReportWindow } from "./reminders.ts";
 import { type SowItem, validateScheme } from "./scheme.ts";
@@ -302,5 +304,22 @@ describe("a report linked twice", () => {
       'Two assessments are linked to "13/A level/Report 4: Long": "a4" and "a5".',
     );
     expect(validateScheme([...w.items, link("a4")])).toEqual([]);
+  });
+});
+
+describe("the rule by board (Task F.6)", () => {
+  test("can be switched on for IAL and IB, not IGCSE", () => {
+    expect(ruleSwitchable("IAL")).toBe(true);
+    expect(ruleSwitchable("IB")).toBe(true);
+    expect(ruleSwitchable("IGCSE")).toBe(false);
+  });
+  test("starts IB without exam practice and keeps the usual 7 and 14 days", () => {
+    expect(ruleDefaultsFor("IB")).toEqual({
+      minDaysBefore: 7,
+      maxDaysBefore: 14,
+      usualMarks: 20,
+      examPractice: false,
+    });
+    expect(ruleDefaultsFor("IAL").examPractice).toBe(true);
   });
 });

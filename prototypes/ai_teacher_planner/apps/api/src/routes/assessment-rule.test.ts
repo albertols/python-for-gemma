@@ -156,7 +156,7 @@ test("PUT stores the rule and returns it; the view shows it", async () => {
   expect(view.rule.choices).toEqual({ [R3]: "mocks" });
 });
 
-test("every 422 of PUT assessment-rule, including switching it on for ib-business", async () => {
+test("every 422 of PUT assessment-rule, including switching it on for igcse-business", async () => {
   const app = await planner("m2b-reports");
   const refused = async (course: string, over: Json) => {
     const res = await send(app, "PUT", ruleUrl(course), body(over));
@@ -180,20 +180,26 @@ test("every 422 of PUT assessment-rule, including switching it on for ib-busines
   expect(await refused(COURSE, { usualMarks: 201 })).toEqual([
     "The usual marks must be from 1 to 200.",
   ]);
-  expect(await refused("ib-business", {})).toEqual([
-    "In this version the rule is switched on for IAL courses only.",
+  expect(await refused("igcse-business", {})).toEqual([
+    "In this version the rule is switched on for IAL and IB courses only.",
   ]);
   // one reason for each fault
   expect(
-    await refused("ib-business", { minDaysBefore: -1, usualMarks: 0 }),
+    await refused("igcse-business", { minDaysBefore: -1, usualMarks: 0 }),
   ).toHaveLength(3);
   // 60 is allowed, and switching it off is allowed for any board
   expect(
     (await send(app, "PUT", ruleUrl(), body({ maxDaysBefore: 60 }))).status,
   ).toBe(200);
   expect(
-    (await send(app, "PUT", ruleUrl("ib-business"), body({ enabled: false })))
-      .status,
+    (
+      await send(
+        app,
+        "PUT",
+        ruleUrl("igcse-business"),
+        body({ enabled: false }),
+      )
+    ).status,
   ).toBe(200);
   expect((await send(app, "PUT", ruleUrl("nope"), body())).status).toBe(404);
   // nothing was stored by the refused calls
@@ -367,4 +373,52 @@ test("a group with no position: no outcomes and no drafts, and the view says whi
   const planned = (await get(await planner("m2b-reports"), ruleUrl())).body;
   expect(planned.missingPositions).toEqual([]);
   expect(planned.outcomes).not.toBeNull();
+});
+
+// Task F.6: the rule for IB courses, with IB's own defaults; drafts follow IB S (core) only.
+const IB = "ib-business";
+
+test("IB can switch the rule on, and a course with no stored rule gets IB's own defaults", async () => {
+  const app = await planner("m4-ib");
+  const view = (await get(app, ruleUrl(IB))).body;
+  expect(view.switchable).toBe(true);
+  expect(view.rule).toMatchObject({
+    enabled: false,
+    minDaysBefore: 7,
+    maxDaysBefore: 14,
+    examPractice: false,
+  });
+  const res = await send(
+    app,
+    "PUT",
+    ruleUrl(IB),
+    body({ examPractice: false, choices: {} }),
+  );
+  expect(res.status).toBe(200);
+  expect(res.body.enabled).toBe(true);
+});
+
+test("IGCSE stays switched off, and refuses the rule", async () => {
+  const app = await planner("m1b");
+  expect((await get(app, ruleUrl("igcse-business"))).body.switchable).toBe(
+    false,
+  );
+  const res = await send(app, "PUT", ruleUrl("igcse-business"), body());
+  expect(res.status).toBe(422);
+});
+
+test("with the rule on for IB, every draft is for IB S and none for IB H", async () => {
+  const app = await planner("m4-ib");
+  await send(
+    app,
+    "PUT",
+    ruleUrl(IB),
+    body({ examPractice: false, choices: {} }),
+  );
+  const view = (await get(app, ruleUrl(IB))).body;
+  expect(view.reports.length).toBeGreaterThan(0);
+  expect(view.drafts.length).toBeGreaterThan(0);
+  expect(new Set(view.drafts.map((d: Json) => d.groupId))).toEqual(
+    new Set(["IB S"]),
+  );
 });

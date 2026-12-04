@@ -323,7 +323,8 @@ export function AssessmentRuleCard({
       </h2>
       {!view.switchable ? (
         <p className="mt-1 text-muted-foreground">
-          Assessments are drafted from a rule for IAL courses in this version.
+          Assessments are drafted from a rule for IAL and IB courses in this
+          version.
         </p>
       ) : view.reports.length === 0 ? (
         <p className="mt-1 text-muted-foreground">

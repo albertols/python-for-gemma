@@ -13,10 +13,11 @@ import {
   type ReportKey,
   type ReportOutcome,
   type ReportRow,
-  RULE_DEFAULTS,
   reportKey,
   reportRows,
   reportsFor,
+  ruleDefaultsFor,
+  ruleSwitchable,
   type SowItem,
   TEACHER,
 } from "@planner/domain";
@@ -33,7 +34,7 @@ import { saveScheme } from "./scheme.ts";
 /** What her Assessments screen shows for a course. */
 export interface AssessmentRuleView {
   rule: AssessmentRule;
-  /** Whether the rule can be switched on: for IAL courses only in this version. */
+  /** Whether the rule can be switched on: for IAL and IB courses in this version. */
   switchable: boolean;
   reports: ReportRow[];
   /** What the plan did with each report; null until the course can be planned (no locked pack, or a group with no position). */
@@ -49,11 +50,12 @@ export interface AssessmentRuleView {
 
 /** A course with no stored rule gets the defaults, switched off, with no choices. */
 function ruleOf(repos: Repos, courseId: CourseId): AssessmentRule {
+  const board = courseOrThrow(repos, courseId).board;
   return (
     repos.rules.get(courseId) ?? {
       courseId,
       enabled: false,
-      ...RULE_DEFAULTS,
+      ...ruleDefaultsFor(board),
       choices: {},
     }
   );
@@ -103,7 +105,7 @@ export function assessmentRuleView(
   }
   return {
     rule,
-    switchable: course.board === "IAL",
+    switchable: ruleSwitchable(course.board),
     reports,
     outcomes,
     gone,
@@ -131,9 +133,9 @@ export function saveAssessmentRule(
     issues.push("The earliest days before a report cannot be over 60.");
   if (input.usualMarks < 1 || input.usualMarks > 200)
     issues.push("The usual marks must be from 1 to 200.");
-  if (input.enabled && course.board !== "IAL")
+  if (input.enabled && !ruleSwitchable(course.board))
     issues.push(
-      "In this version the rule is switched on for IAL courses only.",
+      "In this version the rule is switched on for IAL and IB courses only.",
     );
   if (issues.length > 0)
     throw new ApiError(422, "invalid-rule", "The rule was not saved.", issues);

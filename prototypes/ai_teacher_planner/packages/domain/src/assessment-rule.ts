@@ -34,6 +34,18 @@ export const RULE_DEFAULTS: Pick<
   examPractice: true,
 };
 
+/** The boards the rule can be switched on for: IAL, and IB (its own defaults). IGCSE waits for M6. */
+export function ruleSwitchable(board: Course["board"]): boolean {
+  return board === "IAL" || board === "IB";
+}
+
+/** The numbers a course starts with: IB has no external exam this year, so no exam practice. */
+export function ruleDefaultsFor(board: Course["board"]): typeof RULE_DEFAULTS {
+  return board === "IB"
+    ? { ...RULE_DEFAULTS, examPractice: false }
+    : RULE_DEFAULTS;
+}
+
 /** What a plan run needs to draft: the rule, the course's board, the calendar's reports and the drafts she skipped. */
 export interface DraftingInputs {
   rule: AssessmentRule;

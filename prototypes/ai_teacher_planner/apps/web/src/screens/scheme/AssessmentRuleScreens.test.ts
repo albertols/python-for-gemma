@@ -85,10 +85,10 @@ const drafts = (v: RuleView) =>
     }),
   );
 
-test("not an IAL course: one sentence, no rows, no drafts", () => {
+test("not an IAL or IB course: one sentence, no rows, no drafts", () => {
   const v = view({ switchable: false });
   expect(card(v)).toContain(
-    "Assessments are drafted from a rule for IAL courses in this version.",
+    "Assessments are drafted from a rule for IAL and IB courses in this version.",
   );
   expect(card(v)).not.toContain("Save the rule");
   expect(drafts(v)).toBe("");
