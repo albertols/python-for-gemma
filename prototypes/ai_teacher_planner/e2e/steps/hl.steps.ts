@@ -426,6 +426,44 @@ Then("I am told to make a plan first", async ({ page }) => {
   await expect(page.getByText(/^Next fortnight:/)).toHaveCount(0);
 });
 
+Then(
+  "I am told to make a plan first, with a link to Scheme of work",
+  async ({ page }) => {
+    await expect(
+      page.getByRole("heading", { name: "There is no plan yet" }),
+    ).toBeVisible();
+    await expect(page.getByText(/^Next fortnight:/)).toHaveCount(0);
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Scheme of work" }),
+    ).toHaveAttribute("href", `/scheme/${IB}`);
+  },
+);
+
+Given(
+  "the IB course has a scheme and positions but no plan",
+  async ({ request, page }) => {
+    await resetTo(request, "m4-hl-map");
+    await page.goto("/setup/groups");
+    const card = page.getByRole("region", { name: "Where each group is" });
+    const mine = card.getByRole("heading", { name: IB_TITLE }).locator("..");
+    await mine.getByRole("button", { name: "Save positions" }).click();
+    await expect(mine.getByRole("status")).toHaveText("Positions saved.");
+  },
+);
+
+When("I follow the link to Scheme of work", async ({ page }) => {
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Scheme of work" })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: `Scheme of work: ${IB_TITLE}`,
+    }),
+  ).toBeVisible();
+});
+
 When("I open parity for the IB course", async ({ page }) => {
   await page.goto(`/parity/${IB}`);
 });
@@ -524,4 +562,16 @@ Then("I am shown what is teachable instead", async ({ page }) => {
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expectNoSeriousViolations(page);
+});
+
+Then("the HL helper shows the next fortnight", async ({ page }) => {
+  await expect(
+    page.getByRole("heading", { name: "There is no plan yet" }),
+  ).toHaveCount(0);
+  const fortnight = page.getByRole("region", {
+    name: "Next fortnight",
+    exact: true,
+  });
+  await expect(fortnight).toBeVisible();
+  await expect(fortnight.getByRole("listitem").first()).toBeVisible();
 });

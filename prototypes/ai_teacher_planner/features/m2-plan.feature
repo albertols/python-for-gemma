@@ -11,6 +11,26 @@ Feature: A plan from positions
     When I accept the proposal
     Then the board shows lesson titles on real dates
 
+  # Task F.7: she could not find how to make the first plan.
+  Scenario: Scheme of work says where each group is before a first plan
+    Given the course has a locked pack and a scheme but no positions
+    When I open the course scheme of work
+    Then it says "No plan yet" and "Say where each group is first" with a link to the positions card
+    And it has no "Make the plan" button
+    And the page has no serious accessibility violations in either theme
+
+  Scenario: The first plan is made from Scheme of work
+    Given the course has a locked pack and a scheme but no positions
+    When I save where each Year 13 group is
+    And I open the course scheme of work
+    Then it says "No plan yet" with a "Make the plan" button
+    And the page has no serious accessibility violations in either theme
+    When I make the plan from the scheme of work
+    Then I see a proposal with every group's lessons placed and no conflicts
+    When I accept the proposal
+    Then the scheme of work no longer says "No plan yet"
+    And the board shows lesson titles on real dates
+
   Scenario: A stale proposal is refused
     Given a proposal is open and the scheme is then changed in another tab
     When I accept the proposal

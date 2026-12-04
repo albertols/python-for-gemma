@@ -8,12 +8,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { Link } from "react-router";
 import {
   type CourseRow,
   type PlanStatusData,
   useBoardSlots,
   useCourses,
   usePlanStatuses,
+  usePositions,
   useUndoPlan,
 } from "../api/queries.ts";
 import { NEEDS_DECISION } from "../lib/plan-words.ts";
@@ -31,6 +33,19 @@ export const undone = (label: string, restored: number) =>
   restored === 0
     ? `Undid: ${label}. It stays in the plan's history; cancelled lessons and what you logged are kept.`
     : `Undid: ${label}. It stays in the plan's history; ${restored === 1 ? "the choice it stored is" : `the ${restored} choices it stored are`} taken back, and cancelled lessons and what you logged are kept.`;
+
+export const NO_PLAN_TITLE = "No plan yet";
+export const SAY_WHERE = "Say where each group is first";
+
+/** What a course without a plan needs next: her positions, or the first plan itself. */
+export function noPlanKind(
+  groups: readonly { id: string }[],
+  positions: readonly { groupId: string }[],
+): "positions" | "make" {
+  return groups.every((g) => positions.some((p) => p.groupId === g.id))
+    ? "make"
+    : "positions";
+}
 
 /**
  * A line that says what just happened and takes the focus, so the keyboard
@@ -241,6 +256,54 @@ function OutOfDate({
   );
 }
 
+/** A course with no accepted plan: the first plan is made here once her positions are saved. */
+function NoPlan({
+  course,
+  onAccepted,
+}: {
+  course: CourseRow;
+  onAccepted: (label: string) => void;
+}) {
+  const id = useId();
+  const positions = usePositions(course.id, true);
+  return (
+    <section
+      aria-labelledby={id}
+      className="rounded-lg border border-l-4 border-border bg-card p-4"
+    >
+      <h2 id={id} className="text-lg font-semibold">
+        {NO_PLAN_TITLE}
+      </h2>
+      {positions.data === undefined ? (
+        <p className="mt-1 text-muted-foreground">
+          {positions.isError
+            ? "The positions could not be loaded."
+            : "Looking for the positions..."}
+        </p>
+      ) : noPlanKind(course.groups, positions.data) === "make" ? (
+        <>
+          <p className="mt-1">
+            {course.title} has no accepted plan. The planner will propose one
+            from where each group is; nothing changes until you accept it.
+          </p>
+          <div className="mt-3">
+            <ProposeButton courseId={course.id} onAccepted={onAccepted}>
+              Make the plan
+            </ProposeButton>
+          </div>
+        </>
+      ) : (
+        <p className="mt-1">
+          <Link to="/setup/groups" className="text-link underline">
+            {SAY_WHERE}
+          </Link>
+          , then come back here to make the plan.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function UndoButton({
   course,
   headId,
@@ -296,8 +359,14 @@ export function PlanArea({
   withUndo?: boolean;
 }) {
   const announce = useAnnounce();
+  const courses = useCourses();
   const { plans, failed } = usePlans(only);
   const stale = plans.filter((p) => p.status?.head && !p.status.upToDate);
+  // only the scheme screen (one course) says "No plan yet"; the board and Today stay quiet
+  const planless =
+    only === undefined
+      ? []
+      : (courses.data ?? []).filter((c) => c.id === only && !c.hasPlan);
   const undoable = plans.filter((p) => p.status?.canUndo && p.status.head);
   const accepted = () => announce.say(ACCEPTED);
   return (
@@ -324,6 +393,9 @@ export function PlanArea({
           className={failed && !announce.text ? "text-danger" : ""}
         />
       </div>
+      {planless.map((c) => (
+        <NoPlan key={c.id} course={c} onAccepted={accepted} />
+      ))}
       {stale.map((p) =>
         p.status ? (
           <OutOfDate

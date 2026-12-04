@@ -83,9 +83,19 @@ Feature: HL helper
     Then the IB course says it has no plan yet
     And the page has no serious accessibility violations
     When I open the HL helper for the IB course from its address
-    Then I am told to make a plan first
+    Then I am told to make a plan first, with a link to Scheme of work
     And the page has no serious accessibility violations
     And the page has no serious accessibility violations in the light theme
+
+  Scenario: The first IB plan is made on Scheme of work and the helper shows the fortnight
+    Given the IB course has a scheme and positions but no plan
+    When I open the HL helper for the IB course from its address
+    And I follow the link to Scheme of work
+    And I make the plan from the scheme of work
+    And I accept the proposal
+    And I open the HL helper for the IB course from its address
+    Then the HL helper shows the next fortnight
+    And the page has no serious accessibility violations in either theme
 
   Scenario: Parity for IB has nothing to compare
     Given the IB course has an accepted plan

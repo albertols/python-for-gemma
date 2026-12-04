@@ -157,16 +157,15 @@ function Helper({
 }
 
 /** Why there is no helper to show: no plan yet, no HL group, or an error. */
-function NoHelper({ error }: { error: Error }) {
+function NoHelper({ error, courseId }: { error: Error; courseId: string }) {
   if (error instanceof ApiError && error.status === 409)
     return (
       <EmptyState title="There is no plan yet">
-        The HL helper reads the course's accepted plan. Tell the planner where
-        each group is in{" "}
-        <Link to="/setup/groups" className="text-link underline">
-          Setup: Groups and courses
-        </Link>{" "}
-        and accept a plan first.
+        The HL helper reads the course's accepted plan. Make the plan on{" "}
+        <Link to={`/scheme/${courseId}`} className="text-link underline">
+          Scheme of work
+        </Link>
+        : it asks where each group is first if it needs to.
       </EmptyState>
     );
   if (error instanceof ApiError && error.status === 404)
@@ -199,7 +198,7 @@ export function HlHelperScreen() {
         What can be taught in the HL lessons next, read from today's plan.
       </p>
       {helper.error ? (
-        <NoHelper error={helper.error} />
+        <NoHelper error={helper.error} courseId={courseId} />
       ) : !helper.data ? (
         <Loading what="the HL helper" />
       ) : (

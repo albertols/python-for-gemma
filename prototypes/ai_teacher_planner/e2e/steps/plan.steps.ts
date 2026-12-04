@@ -338,3 +338,75 @@ When(
 Then("the board shows {string}", async ({ page }, text: string) => {
   await expect(page.getByText(text, { exact: true })).toBeVisible();
 });
+
+// Task F.7: the first plan is made from Scheme of work.
+const schemeNotice = (page: Page, title: string) =>
+  page.getByRole("main").getByRole("region", { name: title, exact: true });
+
+When("I open the course scheme of work", async ({ page }) => {
+  await page.goto(`/scheme/${COURSE}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Scheme of work:/ }),
+  ).toBeVisible();
+});
+
+When("I save where each Year 13 group is", async ({ page }) => {
+  await openSetup(page, "groups");
+  const card = positionsCard(page);
+  for (const group of YEAR_13)
+    await card
+      .getByLabel(`Next lesson for ${group}`)
+      .selectOption({ label: "Supply, lesson 1 of 4" });
+  await card.getByRole("button", { name: "Save positions" }).click();
+  await expect(card.getByRole("status")).toHaveText("Positions saved.");
+});
+
+Then(
+  'it says "No plan yet" and "Say where each group is first" with a link to the positions card',
+  async ({ page }) => {
+    const notice = schemeNotice(page, "No plan yet");
+    await expect(notice).toBeVisible();
+    await notice
+      .getByRole("link", { name: "Say where each group is first" })
+      .click();
+    await expect(page).toHaveURL(/\/setup\/groups$/);
+    await expect(positionsCard(page)).toBeVisible();
+    await page.goBack();
+    await expect(schemeNotice(page, "No plan yet")).toBeVisible();
+  },
+);
+
+Then('it has no "Make the plan" button', async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Make the plan" })).toHaveCount(
+    0,
+  );
+});
+
+Then(
+  'it says "No plan yet" with a "Make the plan" button',
+  async ({ page }) => {
+    const notice = schemeNotice(page, "No plan yet");
+    await expect(notice).toBeVisible();
+    await expect(
+      notice.getByRole("button", { name: "Make the plan" }),
+    ).toBeEnabled();
+    await expect(
+      notice.getByRole("link", { name: "Say where each group is first" }),
+    ).toHaveCount(0);
+  },
+);
+
+When("I make the plan from the scheme of work", async ({ page }) => {
+  await page.getByRole("button", { name: "Make the plan" }).click();
+  await expect(proposalDialog(page)).toBeVisible();
+});
+
+Then('the scheme of work no longer says "No plan yet"', async ({ page }) => {
+  await page.goto(`/scheme/${COURSE}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Scheme of work:/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No plan yet" })).toHaveCount(
+    0,
+  );
+});

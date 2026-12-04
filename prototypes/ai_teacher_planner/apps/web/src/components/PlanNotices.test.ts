@@ -1,7 +1,10 @@
 import type { Placement } from "@planner/domain";
 import { expect, test } from "vitest";
 import {
+  NO_PLAN_TITLE,
+  noPlanKind,
   OUT_OF_DATE,
+  SAY_WHERE,
   strandedSentence,
   strandedSlotsOf,
   undone,
@@ -57,4 +60,17 @@ test("the undo line says choices were taken back only when undo put some back", 
   expect(undone("Plan decisions", 3)).toBe(
     "Undid: Plan decisions. It stays in the plan's history; the 3 choices it stored are taken back, and cancelled lessons and what you logged are kept.",
   );
+});
+
+test("a course with no plan asks for the first plan once every group has a position", () => {
+  const groups = [{ id: "13 1" }, { id: "13 3" }];
+  const at = (groupId: string) => ({ groupId }) as never;
+  expect(noPlanKind(groups, [])).toBe("positions");
+  expect(noPlanKind(groups, [at("13 1")])).toBe("positions");
+  expect(noPlanKind(groups, [at("13 1"), at("13 3")])).toBe("make");
+});
+
+test("the notice says where to go and what to press", () => {
+  expect(NO_PLAN_TITLE).toBe("No plan yet");
+  expect(SAY_WHERE).toBe("Say where each group is first");
 });
