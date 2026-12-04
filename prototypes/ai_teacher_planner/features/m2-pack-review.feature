@@ -26,10 +26,19 @@ Feature: Reviewing a curriculum pack
     When I file chapter 1 under unit "U1"
     And I correct the title of point 1.1 to "Price elasticity"
     Then the page says "Your changes are not locked yet"
+    And the page has no serious accessibility violations
+    When I switch to the light theme and reload
+    Then the page has no serious accessibility violations
     When I tick the unit "Markets" as checked
     And I lock the pack again
     Then the pack is shown as locked and cannot be edited
     And point 1.1 is called "Price elasticity"
+
+  Scenario: Correcting a locked pack can be stopped when nothing was changed
+    Given a locked pack
+    When I correct this pack
+    And I stop correcting
+    Then the pack is shown as locked and cannot be edited
 
   Scenario: Every point shows its page
     Given a draft pack with one spec point linked to no chapter

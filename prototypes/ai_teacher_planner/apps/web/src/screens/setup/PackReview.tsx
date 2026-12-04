@@ -91,6 +91,7 @@ function Draft({
   review,
   timeZone,
   lockedAt,
+  changed,
   onLocked,
 }: {
   courseId: string;
@@ -99,6 +100,8 @@ function Draft({
   timeZone: string;
   /** When a locked pack already exists: the draft is corrections to it, and Lock becomes Lock again. */
   lockedAt: string | null | undefined;
+  /** The draft differs from the locked pack. With nothing changed she can stop correcting. */
+  changed: boolean;
   onLocked: () => void;
 }) {
   const hasLocked = lockedAt !== undefined;
@@ -115,9 +118,12 @@ function Draft({
           role="status"
           className="rounded-lg border-2 border-dashed border-border bg-card p-3"
         >
-          Your changes are not locked yet. The pack stays as locked
-          {lockedAt ? ` on ${whenOf(lockedAt, timeZone)}` : ""} until you lock
-          again.
+          {changed
+            ? "Your changes are not locked yet."
+            : "Nothing is changed yet."}{" "}
+          The pack stays as locked
+          {lockedAt ? ` on ${whenOf(lockedAt, timeZone)}` : ""}
+          {changed ? " until you lock again." : "."}
         </p>
       ) : (
         <>
@@ -149,6 +155,11 @@ function Draft({
         >
           {hasLocked ? "Lock again" : "Lock"}
         </Button>
+        {hasLocked && !changed ? (
+          <Button type="button" className="ml-2" onClick={onLocked}>
+            Stop correcting
+          </Button>
+        ) : null}
       </section>
       {failure ? (
         <ErrorState
@@ -217,6 +228,7 @@ export function PackReview() {
         review={pack.data.review}
         timeZone={timeZone}
         lockedAt={pack.data.locked.lockedAt}
+        changed={pack.data.unlockedChanges}
         onLocked={() => setCorrecting(false)}
       />
     );
@@ -265,6 +277,7 @@ export function PackReview() {
         review={pack.data.review}
         timeZone={timeZone}
         lockedAt={undefined}
+        changed={false}
         onLocked={() => {}}
       />
     );

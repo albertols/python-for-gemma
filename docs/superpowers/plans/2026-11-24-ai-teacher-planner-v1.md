@@ -401,6 +401,7 @@ export interface CurriculumPack { schemaVersion: 1; courseId: CourseId; board: s
 export function packHash(pack: CurriculumPack): Promise<string>;
 export function lockPack(pack: CurriculumPack, now: Date): Promise<CurriculumPack>;
 export function isLockedAndIntact(pack: CurriculumPack): Promise<boolean>;
+// API, M4 fixes: GET /api/packs/{courseId} -> { draft, locked, review, unlockedChanges: boolean } (true when the draft differs from the locked pack by packHash); a unit may be ticked on a locked course only while unlockedChanges is true; POST .../lock replaces the locked pack. packIssues also refuses a chapter filed under a unit none of its linked points is in, and a chapter linked only to HL-only points with hlOnly false.
 
 // fit.ts (Task 2.12; pure, runs `sequence`): the one rule for "does it fit"
 export interface GroupFit { groupId: GroupId; lessonsLeft: number; slotsLeft: number; fits: boolean; over: number }

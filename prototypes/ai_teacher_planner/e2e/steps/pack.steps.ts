@@ -260,3 +260,7 @@ When("I lock the pack again", async ({ page }) => {
   await expect(lockAgain(page)).toBeEnabled();
   await lockAgain(page).click();
 });
+
+When("I stop correcting", async ({ page }) => {
+  await page.getByRole("button", { name: "Stop correcting" }).click();
+});
