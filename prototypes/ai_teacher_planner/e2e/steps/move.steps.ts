@@ -94,6 +94,21 @@ async function activeId(box: Locator): Promise<string> {
 /** `useId` ids hold colons, which a selector must escape. */
 const CSS_ESCAPE = (id: string) => id.replace(/([^\w-])/g, "\\$1");
 
+/**
+ * "Record and apply" by the keyboard, then the dialog closes once the planner
+ * has stored the move. The button stays disabled until the preview can name
+ * its lessons (the scheme may answer after the diff): a disabled button takes
+ * no focus, so Enter would land on the heading and store nothing. Wait for it.
+ */
+async function recordAndApply(page: Page) {
+  const apply = dialog(page).getByRole("button", { name: "Record and apply" });
+  await expect(apply).toBeEnabled();
+  await apply.focus();
+  await expect(apply).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 10_000 });
+}
+
 // ---- features/m5-move.feature ----
 
 When("I focus a 13 1 lesson and press M", async ({ page, request }) => {
@@ -168,10 +183,7 @@ Then("there is no way to decide later", async ({ page }) => {
 });
 
 When("I apply the move", async ({ page }) => {
-  const apply = dialog(page).getByRole("button", { name: "Record and apply" });
-  await apply.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 10_000 });
+  await recordAndApply(page);
 });
 
 Then(
@@ -341,17 +353,35 @@ const slotOf = (page: Page, group: string, date: string, period: number) =>
     `td[data-group="${group}"][data-date="${date}"][data-period="${period}"]`,
   );
 
-async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
-  await target.scrollIntoViewIfNeeded();
+/** Where the pointer goes on a card or a slot: across the middle, 12 px below its top. It never scrolls. */
+async function pointOn(target: Locator): Promise<{ x: number; y: number }> {
   const box = await target.boundingBox();
   expect(box).not.toBeNull();
   return { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + 12 };
 }
 
+/**
+ * A pointer near the edge of the window scrolls the page during a drag (the
+ * library's auto-scroll), so the slot moves from under a pointer that has
+ * stopped and the library no longer sees it over that slot. A drag here runs
+ * with the window taller than the page (room for the "Can go here" lines too),
+ * so nothing can scroll in the middle of it.
+ */
+async function fitWindowToPage(page: Page) {
+  const height = await page.evaluate(
+    () => document.documentElement.scrollHeight + 200,
+  );
+  const size = page.viewportSize();
+  if (size && height > size.height)
+    await page.setViewportSize({ width: size.width, height });
+}
+
 /** Press on a lesson's card and move off it in steps, so the library sees a drag. */
 async function pickUp(page: Page, lessonId: string) {
+  await fitWindowToPage(page);
   const card = cardOf(page, lessonId);
-  const from = await centreOf(card);
+  await expect(card).toBeInViewport({ ratio: 1 });
+  const from = await pointOn(card);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 12, from.y + 12, { steps: 4 });
@@ -359,8 +389,10 @@ async function pickUp(page: Page, lessonId: string) {
   await expect(page.locator("body")).toHaveAttribute("data-dragging", "true");
 }
 
+/** Carry the lesson picked up over `target`, which the window already shows whole. */
 async function carryTo(page: Page, target: Locator) {
-  const to = await centreOf(target);
+  await expect(target).toBeInViewport({ ratio: 1 });
+  const to = await pointOn(target);
   await page.mouse.move(to.x, to.y, { steps: 12 });
 }
 
@@ -504,7 +536,9 @@ When("I try to drag a lesson from last week", async ({ page, request }) => {
     'td[data-group="13 1"][data-date="2026-11-18"][data-period="2"]',
   );
   await expect(cell).toContainText("assumed taught");
-  const from = await centreOf(cell.locator("[data-drag-card]"));
+  const card = cell.locator("[data-drag-card]");
+  await card.scrollIntoViewIfNeeded();
+  const from = await pointOn(card);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 40, from.y + 40, { steps: 8 });
@@ -532,10 +566,7 @@ Given("I moved a lesson to a chosen slot", async ({ page, request }) => {
   await openBoard(page, request);
   await pressMOn(page, PRICES_1);
   await chooseWithArrows(page, FRIDAY_4_DEC);
-  const apply = dialog(page).getByRole("button", { name: "Record and apply" });
-  await apply.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 10_000 });
+  await recordAndApply(page);
   await expect(titleStop(page, PRICES_1)).toBeFocused();
   expect((await slotsOf(request))[PRICES_1]?.slotKey).toBe("13 1|2026-12-04|6");
 });
