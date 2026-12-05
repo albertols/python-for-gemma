@@ -404,5 +404,28 @@ test("two folders with the chapter's number: the one under the course's own unit
   expect(suggestion(two("Unit 4 Global Business"))).toBe(
     "Y13 Content / Unit 4 Global Business / 3 New",
   );
-  expect(suggestion(two("Unit 3 Other"))).toBeNull();
+  expect(suggestion(two("Unit 3 Markets"))).toBeNull();
+});
+
+test("a file is opened only while its path is still a content presentation (directly in PP), whatever the index holds", () => {
+  const forged: ContentFolder[] = [
+    {
+      id: "f",
+      path: "ibdp/1. Content/4.1 Intro",
+      board: "ibdp",
+      label: "4.1 Intro",
+      code: "4.1",
+      number: "4.1",
+      files: [
+        {
+          id: "deep",
+          path: "ibdp/1. Content/4.1 Intro/PP/student1/x.pptx",
+          name: "x.pptx",
+          size: 1,
+          modifiedAt: "t",
+        },
+      ],
+    },
+  ];
+  expect(() => fileById(forged, "deep")).toThrow(ApiError);
 });

@@ -420,13 +420,19 @@ export function linkFolder(
   );
 }
 
-/** A file of the index by its id; anything else (a path, a folder's id) is a 404. */
+/**
+ * A file of the index by its id; anything else (a path, a folder's id) is a
+ * 404. Its path is checked again as a content presentation (directly in PP of
+ * a numbered topic folder) before anything opens it.
+ */
 export function fileById(
   index: readonly ContentFolder[],
   id: string,
 ): ContentFile {
   for (const folder of index)
-    for (const f of folder.files) if (f.id === id) return f;
+    for (const f of folder.files)
+      if (f.id === id && contentPresentation(f.path.split("/")) !== null)
+        return f;
   throw new ApiError(
     404,
     "not-found",

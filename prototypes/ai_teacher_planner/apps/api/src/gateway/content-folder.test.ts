@@ -10,6 +10,7 @@ import {
 } from "./allowlist.ts";
 import {
   createResourceGateway,
+  ResourceDenied,
   type ResourceGateway,
 } from "./resource-gateway.ts";
 
@@ -123,7 +124,21 @@ describe("topicNumber and isShownPathSegment", () => {
     expect(topicNumber("4.1 Intro")).toBe("4.1");
     expect(topicNumber("4.10-Ten")).toBe("4.10");
     expect(topicNumber("7")).toBe("7");
-    for (const name of ["2025 Name", "123 Topic", "Topic 4", "26Topic", ""])
+    // a range of two chapters is one topic folder; its first number counts
+    expect(topicNumber("35-36 Two chapters")).toBe("35");
+    for (const name of [
+      "2025 Name",
+      "123 Topic",
+      "Topic 4",
+      "26Topic",
+      "26Émilie",
+      "4.1Émilie",
+      "12.05.2025 Trip",
+      "05-12-2025 Trip",
+      "12/05/2025",
+      "1.2.3 Deep",
+      "",
+    ])
       expect(topicNumber(name), name).toBeNull();
   });
 
@@ -132,13 +147,34 @@ describe("topicNumber and isShownPathSegment", () => {
       "Y13 Content",
       "Year 1",
       "Unit 4 Global Business",
+      "Unit 4 Marketing",
+      "Y12 IB Content",
       "Content",
       "Theme 2",
       "HL",
       "4 Marketing",
+      "Intro to Finance",
+      "Human Resources",
+      "Accounts in Business",
     ])
       expect(isShownPathSegment(name), name).toBe(true);
-    for (const name of ["student1", "2025 student1", "Old", "Misc"])
+    // every word must be a number, a year (Y13) or a course, unit or subject word
+    for (const name of [
+      "student1",
+      "2025 student1",
+      "Old",
+      "Misc",
+      "Year 12 Maria",
+      "Unit 4 Maria",
+      "Maria Business",
+      "12 Maria",
+      "Paper 1 Maria",
+      "Slávka",
+      "Ibáñez",
+      "Unité 4",
+      "12.05.2025 Unit",
+      "",
+    ])
       expect(isShownPathSegment(name), name).toBe(false);
   });
 });
@@ -252,6 +288,25 @@ describe("gateway presentations", () => {
       "2025",
     ])
       expect(paths, never).not.toContain(never);
+  });
+
+  test("read and list refuse a file or folder below PP: the allowlist itself stops at PP", async () => {
+    const below =
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/student1 pitch.pptx";
+    expect(gw.isAllowed(below)).toBe(false);
+    await expect(gw.read(below)).rejects.toBeInstanceOf(ResourceDenied);
+    await expect(
+      gw.read("ibdp/1. Content/Unit 4/4.1 Intro/PP/Old/4.1 old.ppt"),
+    ).rejects.toBeInstanceOf(ResourceDenied);
+    const names = (await gw.list("ibdp/1. Content/Unit 4/4.1 Intro/PP")).map(
+      (e) => e.name,
+    );
+    expect(names).toContain("4.1 slides.pptx");
+    expect(names).not.toContain("student1");
+    expect(names).not.toContain("Old");
+    await expect(
+      gw.list("ibdp/1. Content/Unit 4/4.1 Intro/PP/student1"),
+    ).rejects.toBeInstanceOf(ResourceDenied);
   });
 
   test("every file it lists can be read through the gateway", async () => {

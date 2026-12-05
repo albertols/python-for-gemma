@@ -16,7 +16,8 @@ export const ALLOWLIST: readonly string[] = [
   "timetable.png",
   "{ial,ibdp,igcse}/Planning/**",
   "{ial,ibdp,igcse}/1. Content/**/Planning/**",
-  "{ial,ibdp,igcse}/1. Content/**/PP/**",
+  // files directly in a PP folder only: a folder below PP could be named after a student (Task B.6)
+  "{ial,ibdp,igcse}/1. Content/**/PP/*",
   "{ial,ibdp,igcse}/1. Content/**/Exam Practice/**",
   IAL_SPECIFICATION,
   "ibdp/ibdp Textbook & Guide/Business Management Guide.pdf",
@@ -91,28 +92,73 @@ export const PRESENTATION_FILE = /^(?![~.]).+\.(pptx|ppt|key|pdf)$/i;
 
 /**
  * The chapter or sub-topic number a topic folder's name starts with: one or
- * two digits, maybe a dot and one or two more ("26", "4.1", "4.10"). A year
- * ("2025 …"), three digits or words first is no number.
+ * two digits, maybe a dot and one or two more ("26", "4.1", "4.10"), or the
+ * first of a range of two chapters ("35-36"). Not a year ("2025 …"), three
+ * digits, a date ("12.05.2025 …", "05-12-2025 …"), a third level ("1.2.3") or
+ * a number run into a word in any alphabet ("26Émilie").
  */
 export function topicNumber(name: string): string | null {
-  const m = /^(\d{1,2}(?:\.\d{1,2})?)\b/.exec(name.normalize("NFC").trim());
+  const m =
+    /^([0-9]{1,2}(?:\.[0-9]{1,2})?)(?:-[0-9]{1,2})?(?![\p{L}\p{N}])(?![.\-/][0-9])/u.exec(
+      name.normalize("NFC").trim(),
+    );
   return m?.[1] ?? null;
 }
 
-/** Folder names that hold a course, a year or a unit, never a person: "Y13 Content", "Unit 4 …", "Theme 2". */
-const COURSE_SEGMENT = [
-  /^(y|yr|year)\s*\d{1,2}\b/i,
-  /\b(content|contents|unit|units|topic|topics|theme|themes|chapter|chapters|section|sections|module|modules|paper|papers|core|hl|sl|business|management|economics|ib|ibdp|ial|igcse|gcse)\b/i,
-];
+/**
+ * The words a folder between `1. Content` and a topic folder may be made of
+ * (Task B.6): course, year and unit words, and the subject words of her
+ * course and unit folders. Checked on her real folder by count (the golden
+ * test): every folder she has above a topic is made of these. No first names.
+ */
+export const FOLDER_WORDS: ReadonlySet<string> = new Set(
+  `content contents unit units topic topics theme themes chapter chapters section sections module modules
+  paper papers core extension hl sl y yr year years ib ibdp dp ial igcse gcse
+  and of the to in on for with at by a an as from into how what why
+  intro introduction business businesses management managing manager managers economics
+  activity activities purpose nature enterprise entrepreneur entrepreneurs entrepreneurship start up starting
+  people human resource resources hrm hr organisation organization organisations organizations organisational
+  organising organizing structure structures leadership motivation culture communication recruitment training workforce
+  finance financial accounts accounting statements statement interpreting interpretation sources investment
+  investments appraisal ratio ratios budget budgets cash flow costs cost revenue revenues profit profits break even
+  breakeven contribution forecasting
+  marketing market markets mix promotion pricing product products place customers customer consumer consumers
+  demand supply elasticity competition competitors sales growth research development
+  operations operation production quality location logistics chain capacity efficiency inventory lean innovation
+  strategy strategies strategic tactical decision decisions making planning tools techniques theory theories
+  models model analysis tree trees critical path network force field
+  global globalisation globalization international multinational multinationals trading trade blocs emerging economy
+  economies external environment influences factors corporate governance stakeholder stakeholders ethics ethical
+  change sustainability digital physical objectives objective aims measuring success performance scale size
+  small big firms firm ownership types competitive advantage industrial relations employment law data`
+    .split(/\s+/)
+    .filter((w) => w !== ""),
+);
+
+const YEAR_WORD = /^(y|yr|year)[0-9]{1,2}$/i;
 
 /**
  * May a folder between `1. Content` and a topic folder be shown and stored
- * (Task B.6)? Only a numbered one or one named for a course, a year or a unit.
- * A folder named any other way could be named after a student.
+ * (Task B.6)? Every word of its name must be a number of one or two digits,
+ * a year such as "Y13", or one of FOLDER_WORDS. A name with any other word
+ * ("Year 12 Maria", "Maria Business", "12 Maria") is refused: it could be a
+ * student's. Words are split on anything that is not a letter or a digit, in
+ * any alphabet, so an accented name never looks like a listed word.
  */
 export function isShownPathSegment(name: string): boolean {
-  const n = name.normalize("NFC").trim();
-  return topicNumber(n) !== null || COURSE_SEGMENT.some((r) => r.test(n));
+  const words = name
+    .normalize("NFC")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w !== "");
+  return (
+    words.length > 0 &&
+    words.every(
+      (w) =>
+        /^[0-9]{1,2}$/.test(w) ||
+        YEAR_WORD.test(w) ||
+        FOLDER_WORDS.has(w.toLowerCase()),
+    )
+  );
 }
 
 /**
@@ -159,7 +205,9 @@ export function contentPresentation(
  * number ("26 Topic") or words first is no code.
  */
 export function subTopicCode(name: string): string | null {
-  const m = /^(\d+(?:\.\d+)+)(?![\d])/.exec(name.normalize("NFC").trim());
+  const m = /^([0-9]+(?:\.[0-9]+)+)(?![\p{L}\p{N}])/u.exec(
+    name.normalize("NFC").trim(),
+  );
   return m?.[1] ?? null;
 }
 

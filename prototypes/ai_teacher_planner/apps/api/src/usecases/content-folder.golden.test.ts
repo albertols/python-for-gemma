@@ -3,7 +3,9 @@ import { loadConfig } from "../config.ts";
 import {
   contentPresentation,
   isDeniedFolderName,
+  isShownPathSegment,
   subTopicCode,
+  topicNumber,
 } from "../gateway/allowlist.ts";
 import {
   createResourceGateway,
@@ -73,8 +75,24 @@ describe.skipIf(files.length === 0)("her real topic presentations", () => {
     const leftOutByNames = directInPp.filter(
       (segs) => contentPresentation(segs) === null,
     ).length;
+    // topic folders (holding a PP with files directly in it), by why they are in or out
+    const topics = new Map<string, string[]>();
+    for (const segs of directInPp)
+      topics.set(segs.slice(0, -2).join("/"), segs.slice(0, -2));
+    let offered = 0;
+    let refusedTopicName = 0;
+    let refusedFolderAbove = 0;
+    for (const topic of topics.values()) {
+      if (topicNumber(topic.at(-1) ?? "") === null) refusedTopicName++;
+      else if (!topic.slice(2, -1).every(isShownPathSegment))
+        refusedFolderAbove++;
+      else offered++;
+    }
     console.info(
       `files under a PP folder ${underPp.length}: left out below a subfolder of PP ${belowSubfolder}, directly in PP but left out by a folder name ${leftOutByNames}, indexed ${files.length}`,
+    );
+    console.info(
+      `topic folders ${topics.size}: offered ${offered}, refused for the topic's own name ${refusedTopicName}, refused for a folder above it ${refusedFolderAbove}`,
     );
     expect(belowSubfolder + leftOutByNames + files.length).toBe(underPp.length);
   });

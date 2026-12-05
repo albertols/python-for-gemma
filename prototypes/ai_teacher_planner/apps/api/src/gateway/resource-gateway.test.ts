@@ -141,6 +141,7 @@ describe("isAllowed", () => {
     "C:ial/Planning/x.xlsx",
     "ial/Planning/sub/../Y13 Unit 4 Planning.xlsx",
     `${UNIT}/Unit 4 Assessments/studentB/PP/work.pptx`,
+    `${UNIT}/PP/student1/work.pptx`,
   ])("refuses %j", async (p) => {
     expect(gw.isAllowed(p)).toBe(false);
     await expect(gw.read(p)).rejects.toBeInstanceOf(ResourceDenied);
