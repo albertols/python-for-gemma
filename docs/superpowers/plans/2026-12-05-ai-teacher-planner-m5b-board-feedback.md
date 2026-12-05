@@ -17,7 +17,7 @@
 
 She opted out of design questions ("dive in and I can let you know as we go"); the layout calls below are the controller's and can be changed.
 
-**Architecture:** Mostly web. Homework reminders add a table (migration `0019_homework_reminders.sql`) and routes. Topic PowerPoints add a read-only index over the existing allowlist (`{ial,ibdp,igcse}/1. Content/**/PP/**`) through `ResourceGateway`; names and paths only, never file contents, never to a model. "Half done" adds one lesson-log outcome to the engine.
+**Architecture:** Mostly web. Homework reminders add a table (migration `0019_homework_reminders.sql`) and routes. Topic PowerPoints add a read-only index over the existing allowlist (`{ial,ibdp,igcse}/1. Content/**/PP/*`) through `ResourceGateway`; names and paths only, never file contents, never to a model. "Half done" adds one lesson-log outcome to the engine.
 
 **Tech Stack:** As the index. Nothing new.
 
@@ -79,7 +79,7 @@ The index's Global Constraints, Conventions and Shared contract apply (`docs/sup
 
 ### Task B.6: Her topic PowerPoints on every lesson of the topic
 
-- [ ] A read-only index (API, through `ResourceGateway` only) of the files under allowlisted `…/1. Content/**/PP/**` folders: course folder (`ibdp`, `ial`, `igcse`), topic folder, file name, size, modified date. Names only; no file is opened or read except when she presses "Open".
+- [ ] A read-only index (API, through `ResourceGateway` only) of the files under allowlisted `…/1. Content/**/PP/*` folders: course folder (`ibdp`, `ial`, `igcse`), topic folder, file name, size, modified date. Names only; no file is opened or read except when she presses "Open".
 - [ ] **Matching:** a topic folder whose name starts with a sub-topic code (IB: "4.1 Intro to Marketing") is matched to the pack chapter with that number; its files are listed under **Materials** on every lesson of that chapter as "From your content folder" (marked differently from files she attached herself). For a course whose folders are not named by code (IAL, IGCSE), Setup → Groups and courses gets "Link a content folder to a chapter" (stored once per chapter).
 - [ ] **Open:** streams the file through `ResourceGateway` with its content type so it opens in PowerPoint on her Mac; refused for anything outside the allowlist (test).
 - [ ] Nothing from these files goes to a model, and no file names go into exports (test).

@@ -593,7 +593,7 @@ export function createResourceGateway(rootDir: string): ResourceGateway;
 | `timetable.png` at the root | The timetable image |
 | `{ial,ibdp,igcse}/Planning/**` | Planning sheets |
 | `{ial,ibdp,igcse}/1. Content/**/Planning/**` | Unit planning folders |
-| `{ial,ibdp,igcse}/1. Content/**/PP/**` | Chapter PowerPoints |
+| `{ial,ibdp,igcse}/1. Content/**/PP/*` | Chapter PowerPoints |
 | `{ial,ibdp,igcse}/1. Content/**/Exam Practice/**` | Per-topic exam practice |
 | `ial/ial Specification & Textbook/IAL BUSINESS SPECIFICATION.pdf` | Specification |
 | `ibdp/ibdp Textbook & Guide/Business Management Guide.pdf` | Specification |

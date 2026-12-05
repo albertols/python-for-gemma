@@ -49,7 +49,7 @@ export function pickTeachingFile(files: readonly ResourceFile[]): ResourceFile |
 
 Routes: `GET /api/resources/:courseId` returns each teaching item with its files, the file picked, and whether she overrode the pick. `PUT /api/resources/:courseId/:itemId/file` with `{ path }` sets her choice; a path the gateway refuses, or one for another chapter, is refused.
 
-Rules: only files under `PP` folders are indexed. `variant` is `teacher` when the file name contains "teacher" in any case, `student` when it contains "student". `pickTeachingFile` takes `.pptx` files only, prefers `teacher`, then the most recently modified. ASSUMPTION (spec open question 6): the TEACHER file is the one she teaches from.
+Rules: only files under `PP` folders are indexed. Reuse `contentPresentation` and the gateway's PP rule (files directly in PP only); do not walk folders separately. `variant` is `teacher` when the file name contains "teacher" in any case, `student` when it contains "student". `pickTeachingFile` takes `.pptx` files only, prefers `teacher`, then the most recently modified. ASSUMPTION (spec open question 6): the TEACHER file is the one she teaches from.
 
 - [ ] **Step 1: Write the failing tests** on a temporary folder tree with invented names
 

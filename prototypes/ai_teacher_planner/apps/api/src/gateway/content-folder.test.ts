@@ -160,6 +160,10 @@ describe("topicNumber and isShownPathSegment", () => {
       expect(isShownPathSegment(name), name).toBe(true);
     // every word must be a number, a year (Y13) or a course, unit or subject word
     for (const name of [
+      "An",
+      "Unit 4 An",
+      "Law",
+      "Cash",
       "student1",
       "2025 student1",
       "Old",
@@ -221,6 +225,9 @@ describe("gateway presentations", () => {
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1 slides.pptx",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/Old/4.1 old.ppt",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/student1 pitch.pptx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/PP/nested.pptx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/Planning/nested.docx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/Exam Practice/nested.pdf",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1 b.ppt",
       "ibdp/1. Content/2025 student1/PP/x.pptx",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/~$4.1 slides.pptx",
@@ -307,6 +314,29 @@ describe("gateway presentations", () => {
     await expect(
       gw.list("ibdp/1. Content/Unit 4/4.1 Intro/PP/student1"),
     ).rejects.toBeInstanceOf(ResourceDenied);
+  });
+
+  test("nothing below a subfolder of PP is allowed, not even another PP, Planning or Exam Practice folder", async () => {
+    for (const p of [
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/PP/nested.pptx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/Planning/nested.docx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/Exam Practice/nested.pdf",
+    ]) {
+      expect(gw.isAllowed(p), p).toBe(false);
+      await expect(gw.read(p), p).rejects.toBeInstanceOf(ResourceDenied);
+    }
+    const names = (await gw.list("ibdp/1. Content/Unit 4/4.1 Intro/PP")).map(
+      (e) => e.name,
+    );
+    expect(names).not.toContain("student1");
+    for (const dir of ["student1", "student1/PP", "student1/Planning"])
+      await expect(
+        gw.list(`ibdp/1. Content/Unit 4/4.1 Intro/PP/${dir}`),
+        dir,
+      ).rejects.toBeInstanceOf(ResourceDenied);
+    expect(
+      (await gw.presentations()).map((f) => f.path).join("\n"),
+    ).not.toContain("nested");
   });
 
   test("every file it lists can be read through the gateway", async () => {

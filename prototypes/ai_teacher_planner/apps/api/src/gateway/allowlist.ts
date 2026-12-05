@@ -107,30 +107,18 @@ export function topicNumber(name: string): string | null {
 
 /**
  * The words a folder between `1. Content` and a topic folder may be made of
- * (Task B.6): course, year and unit words, and the subject words of her
- * course and unit folders. Checked on her real folder by count (the golden
- * test): every folder she has above a topic is made of these. No first names.
+ * (Task B.6): the course, year and unit words, and the subject words her own
+ * folders use (found by count on her real folder: every folder she has above
+ * a topic is made of these). Nothing that is commonly a given name or surname.
+ * A new folder with another word hides the topics below it until the word is
+ * added here (the golden test counts them).
  */
 export const FOLDER_WORDS: ReadonlySet<string> = new Set(
   `content contents unit units topic topics theme themes chapter chapters section sections module modules
-  paper papers core extension hl sl y yr year years ib ibdp dp ial igcse gcse
-  and of the to in on for with at by a an as from into how what why
-  intro introduction business businesses management managing manager managers economics
-  activity activities purpose nature enterprise entrepreneur entrepreneurs entrepreneurship start up starting
-  people human resource resources hrm hr organisation organization organisations organizations organisational
-  organising organizing structure structures leadership motivation culture communication recruitment training workforce
-  finance financial accounts accounting statements statement interpreting interpretation sources investment
-  investments appraisal ratio ratios budget budgets cash flow costs cost revenue revenues profit profits break even
-  breakeven contribution forecasting
-  marketing market markets mix promotion pricing product products place customers customer consumer consumers
-  demand supply elasticity competition competitors sales growth research development
-  operations operation production quality location logistics chain capacity efficiency inventory lean innovation
-  strategy strategies strategic tactical decision decisions making planning tools techniques theory theories
-  models model analysis tree trees critical path network force field
-  global globalisation globalization international multinational multinationals trading trade blocs emerging economy
-  economies external environment influences factors corporate governance stakeholder stakeholders ethics ethical
-  change sustainability digital physical objectives objective aims measuring success performance scale size
-  small big firms firm ownership types competitive advantage industrial relations employment law data`
+  paper papers core hl sl y yr year years ib ibdp dp ial igcse gcse business management economics
+  and of the to in intro
+  accounts activities finance financial global globalisation human managing marketing operations people
+  planning resource resources`
     .split(/\s+/)
     .filter((w) => w !== ""),
 );
@@ -276,11 +264,20 @@ export function matchesGlob(pattern: string, segments: string[]): boolean {
   return compile([pattern]).some((p) => matchSegments(p, segments, false));
 }
 
-/** Is this file path on the allowlist? */
+/**
+ * Does the path go through a PP folder before `upTo` (Task B.6)? Then it is
+ * below a subfolder of PP, which could be named after a student: refused,
+ * whatever folder (another PP, Planning, Exam Practice) sits deeper.
+ */
+const throughPp = (segments: readonly string[], upTo: number) =>
+  segments.slice(0, upTo).some((s) => fold(s) === "pp");
+
+/** Is this file path on the allowlist? A file may sit in a PP folder, never below one. */
 export function isAllowedSegments(segments: string[]): boolean {
   return (
     segments.length > 0 &&
     !segments.slice(0, -1).some(isDeniedFolderName) &&
+    !throughPp(segments, segments.length - 2) &&
     COMPILED.some((p) => matchSegments(p, segments, false))
   );
 }
@@ -289,6 +286,7 @@ export function isAllowedSegments(segments: string[]): boolean {
 export function leadsToAllowed(segments: string[]): boolean {
   return (
     !segments.some(isDeniedFolderName) &&
+    !throughPp(segments, segments.length - 1) &&
     COMPILED.some((p) => matchSegments(p, segments, true))
   );
 }

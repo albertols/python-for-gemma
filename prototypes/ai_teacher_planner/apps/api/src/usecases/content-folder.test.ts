@@ -393,7 +393,7 @@ test("two folders with the chapter's number: the one under the course's own unit
   const s = await world(); // the IAL course is "IAL Business Unit 4"
   const two = (second: string) =>
     buildIndex([
-      file("ial/1. Content/Y12 Content/Unit 2 Markets/3 Old/PP/a.pptx"),
+      file("ial/1. Content/Y12 Content/Unit 2 Marketing/3 Old/PP/a.pptx"),
       file(`ial/1. Content/Y13 Content/${second}/3 New/PP/b.pptx`),
     ]);
   const suggestion = (index: ContentFolder[]) => {
@@ -404,7 +404,7 @@ test("two folders with the chapter's number: the one under the course's own unit
   expect(suggestion(two("Unit 4 Global Business"))).toBe(
     "Y13 Content / Unit 4 Global Business / 3 New",
   );
-  expect(suggestion(two("Unit 3 Markets"))).toBeNull();
+  expect(suggestion(two("Unit 3 Marketing"))).toBeNull();
 });
 
 test("a file is opened only while its path is still a content presentation (directly in PP), whatever the index holds", () => {
