@@ -207,7 +207,6 @@ function MovePreview({
         lessonId: request.lessonId,
         toSlotKey: target.slotKey,
         pins: inputs.data.pins,
-        flexEdits: inputs.data.flexEdits,
       })
     : null;
   const flow = useChangeFlow(change, () =>

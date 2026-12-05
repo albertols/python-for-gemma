@@ -102,9 +102,11 @@ export const planChange = z.discriminatedUnion("kind", [
       .optional(),
     removePinIds: z.array(z.string()).optional(),
     removeMergeIds: z.array(z.string()).optional(),
-    // M5: her spare-lesson edits (Task 5.4); given, removeFlexEdits makes it a spare lesson's move (Task 5.1)
+    // M5: her spare-lesson edits, each a rename of the spare on its slot, and their removal (Task 5.4)
     flexEdits: z.array(flexEdit).optional(),
     removeFlexEdits: z.array(z.string()).optional(),
+    // M5: a spare lesson's move: the spare the head places and its new slot; the planner moves her edit
+    moveSpare: z.object({ lessonId: z.string(), to: z.string() }).optional(),
     // M5: "Teach it in class" (Task 5.4)
     removeHomework: z.array(homeworkMode).optional(),
   }),
@@ -138,7 +140,7 @@ const preview = createRoute({
     404: errorResponse("There is no such cancellation or course"),
     409: errorResponse("A confirmation id or date is already taken"),
     422: errorResponse(
-      "The change makes no sense; the reason says why. move-not-allowed: a new slot pin, or a spare lesson's move, goes where a lesson cannot be moved to (pinRefusal, spareTargetRefusal), with the reason. not-a-spare: an edit that renames a spare lesson names a slot with no spare lesson in the plan. invalid-merges: a merge names a lesson the group does not have, a buffer lesson, or one merged already, with a reason each",
+      "The change makes no sense; the reason says why. move-not-allowed: a new slot pin or a spare lesson's move goes where a lesson cannot go (pinRefusal, spareMoveRefusal), or a merge or homework names a lesson behind her or in today or the next teaching day, with the reason. not-a-spare: an edit (a rename) names a slot with no spare lesson in the plan, or moveSpare names a spare the plan does not place. invalid-merges: a merge names a lesson the group does not have, a buffer lesson, or one merged already, with a reason each",
     ),
   },
 });
@@ -183,7 +185,7 @@ const apply = createRoute({
     ),
     404: errorResponse("There is no such cancellation or course"),
     409: errorResponse(
-      "stale-proposal: a plan changed after the preview; nothing is stored, not even the fact. pin-unavailable: a new slot pin or a spare lesson's move is refused (as the preview refuses it) or the plan cannot honour a pin of the change; nothing is stored",
+      "stale-proposal: a plan changed after the preview; nothing is stored, not even the fact. pin-unavailable: a new slot pin, a spare lesson's move, a merge or homework is refused (as the preview refuses it) or the plan cannot honour a pin of the change; nothing is stored",
     ),
     422: errorResponse(
       "The change makes no sense; the reason says why (as the preview's 422)",

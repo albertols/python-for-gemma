@@ -225,6 +225,34 @@ test("choosing an option goes through the change apply route with its change and
   expect(slackAt(after.body, "cp:a-ch3")["13 3"]).toBe(0);
 });
 
+test("a catch-up condense still applies: its lessons are planned and after the freeze horizon", async () => {
+  const app = await planner("m2-planned");
+  await shortBeforeCh3(app);
+  const res = await get(app, optionsUrl("13 3", "cp:a-ch3"));
+  const condense = res.body.options.find((o: Json) => o.kind === "condense");
+  const preview = await send(
+    app,
+    "POST",
+    "/api/changes/preview",
+    condense.change,
+  );
+  expect(preview.status).toBe(200);
+  const applied = await send(app, "POST", "/api/changes/apply", {
+    change: condense.change,
+    mode: "apply",
+    accept: [
+      {
+        planId: COURSE,
+        baseRevisionId: condense.proposal.baseRevisionId,
+        candidateKey: condense.proposal.candidateKey,
+      },
+    ],
+  });
+  expect(applied.status).toBe(200);
+  const after = await get(app, `/api/parity/${COURSE}`);
+  expect(slackAt(after.body, "cp:a-ch3")["13 3"]).toBe(0);
+});
+
 test("a group that is not short gets only 'wait'; an unknown group or checkpoint is 404", async () => {
   const app = await planner("m2-planned");
   const res = await get(app, optionsUrl("13 1", "cp:a-ch3"));

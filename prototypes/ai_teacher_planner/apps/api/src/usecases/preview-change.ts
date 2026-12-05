@@ -9,15 +9,18 @@ import {
   type IsoDate,
   type LessonId,
   lessonsFor,
+  NOT_A_SPARE,
   type Pin,
   type PlanChange,
   type PlanInputs,
   type PlanRevision,
   parseLessonId,
   pinRefusal,
+  placementRefusalFor,
   previewChange,
+  REVISION_BLOCK,
   spareEditRefusal,
-  spareTargetRefusal,
+  spareMoveRefusal,
   type Term,
   type TimetableVersion,
   validateTimetable,
@@ -192,9 +195,32 @@ function clashes(stored: Pin, change: DecisionsChange): boolean {
   );
 }
 
-/** A spare-lesson move (`moveChange`): it names the slots whose edit goes, even none. Without them each new edit renames the spare on its slot. */
-const isSpareMove = (change: DecisionsChange) =>
-  change.removeFlexEdits !== undefined;
+/**
+ * The slot of the spare lesson a `moveSpare` names, as the head places it in
+ * the target's group: her edited spare or a window spare. Refused 422
+ * `not-a-spare` when the head has no such spare, and for one of the revision
+ * block (it cannot move).
+ */
+function spareSource(
+  repos: Repos,
+  courseId: string,
+  move: { lessonId: string; to: string },
+): string {
+  const groupId = move.to.split("|")[0] ?? "";
+  const spare = repos.plans
+    .head(courseId)
+    ?.snapshot.placements.find(
+      (p) =>
+        p.groupId === groupId &&
+        p.lessonId === move.lessonId &&
+        p.slotKey !== null &&
+        parseLessonId(p.lessonId).kind === "spare",
+    );
+  if (!spare?.slotKey) throw new ApiError(422, "not-a-spare", NOT_A_SPARE);
+  if (spare.purpose === "revision")
+    throw new ApiError(422, "not-a-spare", REVISION_BLOCK);
+  return spare.slotKey;
+}
 
 /** The homework rows' key: one per group and lesson. */
 const homeworkKey = (h: { groupId: string; lessonId: string }) =>
@@ -202,11 +228,14 @@ const homeworkKey = (h: { groupId: string; lessonId: string }) =>
 
 /**
  * The new decision lists for a `decisions` change: added or replaced by key,
- * and pins, merges, edits and homework removed. Refused (422) when it names a
- * group of another course (`group-not-in-course`), when an edit that renames
- * a spare names a slot with no spare lesson in the head (`not-a-spare`, M5
- * Task 5.4: a rename is never a spare's move), or when a merge it adds cannot
- * be stored (`invalid-merges`, `mergeIssues`).
+ * and pins, merges, edits and homework removed. A spare lesson's move
+ * (`moveSpare`) moves her edit: the target gets the title and purpose of her
+ * edit on the spare's slot, which loses it. Refused (422) when it names a
+ * group of another course (`group-not-in-course`), when an edit (always a
+ * rename) names a slot with no spare lesson in the head, or a move names a
+ * spare the head does not place (`not-a-spare`, M5 Task 5.4), or when a merge
+ * it adds cannot be stored (`invalid-merges`, `mergeIssues`). Lessons behind
+ * her or frozen are refused by `decisionRefusalOf`, which knows today.
  */
 function decisionsFor(
   repos: Repos,
@@ -229,6 +258,7 @@ function decisionsFor(
     ...[
       ...(change.flexEdits ?? []).map((e) => e.slotKey),
       ...(change.removeFlexEdits ?? []),
+      ...(change.moveSpare ? [change.moveSpare.to] : []),
     ].map((k) => k.split("|")[0] ?? ""),
   ].filter((g) => !mine.has(g));
   if (outside.length > 0)
@@ -237,7 +267,7 @@ function decisionsFor(
       "group-not-in-course",
       `${[...new Set(outside)].sort().join(", ")} does not follow this course.`,
     );
-  if (change.flexEdits?.length && !isSpareMove(change)) {
+  if (change.flexEdits?.length) {
     const head = repos.plans.head(change.courseId)?.snapshot ?? null;
     for (const edit of change.flexEdits) {
       const refused = spareEditRefusal(head, edit.slotKey);
@@ -253,12 +283,24 @@ function decisionsFor(
       ...(change.pins ?? []),
     ]).filter((p) => !gone.has(p.id));
   }
-  if (change.flexEdits || change.removeFlexEdits) {
-    // removed first, so a move's edit on the same slot is kept
-    const gone = new Set(change.removeFlexEdits ?? []);
+  if (change.flexEdits || change.removeFlexEdits || change.moveSpare) {
+    const move = change.moveSpare;
+    const from = move ? spareSource(repos, change.courseId, move) : null;
+    const old = stored.flexEdits.find((e) => e.slotKey === from);
+    // removed first, so a rename or the move's edit on that slot is kept
+    const gone = new Set([...(change.removeFlexEdits ?? []), from ?? ""]);
     out.flexEdits = byKey("flexEdits", [
       ...stored.flexEdits.filter((e) => !gone.has(e.slotKey)),
       ...(change.flexEdits ?? []),
+      ...(move
+        ? [
+            {
+              slotKey: move.to,
+              title: old?.title ?? null,
+              purpose: old?.purpose ?? null,
+            },
+          ]
+        : []),
     ]);
   }
   if (change.merges || change.removeMergeIds) {
@@ -318,15 +360,20 @@ export function lessonTitle(
 
 /**
  * Why a `decisions` change cannot be previewed or stored, before the engine
- * runs (pre-flight finding 3; Task 5.1 review, carried to 5.4): the first
- * refusal of its new slot pins (`pinRefusal` on the head of the change's
- * course, with the pins the change replaces or removes as `replacing`), then
- * of a spare lesson's move target (`spareTargetRefusal`, for each new edit of
- * a move not on a slot it removes). Null for any other change, for one with
- * neither, or for a course with no plan. The preview answers 422
- * `move-not-allowed` with it, the apply 409 `pin-unavailable`.
+ * runs (pre-flight finding 3; Task 5.1 review; Task 5.4 fix round), on the
+ * head of the change's course:
+ * - a new slot pin `pinRefusal` refuses (with the pins the change replaces or
+ *   removes as `replacing`);
+ * - a spare lesson's move `spareMoveRefusal` refuses (the spare frozen or
+ *   behind her, its own slot, or a target that cannot take it);
+ * - a lesson of a merge or homework the change adds that the head places
+ *   behind her or inside the freeze horizon (`placementRefusalFor`: the engine
+ *   would skip the merge silently, and cannot honour the homework).
+ * Null for any other change, for one with none of these, or for a course with
+ * no plan. The preview answers 422 `move-not-allowed` with it, the apply 409
+ * `pin-unavailable`.
  */
-export function pinRefusalOf(
+export function decisionRefusalOf(
   repos: Repos,
   packs: PackStore,
   change: PlanChange,
@@ -334,11 +381,15 @@ export function pinRefusalOf(
 ): string | null {
   if (change.kind !== "decisions") return null;
   const pins = (change.pins ?? []).filter((p) => p.kind === "slot");
-  const removed = new Set(change.removeFlexEdits ?? []);
-  const targets = isSpareMove(change)
-    ? (change.flexEdits ?? []).filter((e) => !removed.has(e.slotKey))
-    : [];
-  if (pins.length === 0 && targets.length === 0) return null;
+  const lessons = [
+    ...(change.merges ?? []).flatMap((m) => [
+      { groupId: m.groupId, lessonId: m.first },
+      { groupId: m.groupId, lessonId: m.second },
+    ]),
+    ...(change.homework ?? []),
+  ];
+  if (pins.length === 0 && lessons.length === 0 && !change.moveSpare)
+    return null;
   const head = headsToPlan(repos, packs).find(
     (h) => h.planId === change.courseId,
   );
@@ -357,14 +408,24 @@ export function pinRefusalOf(
     });
     if (reason !== null) return reason;
   }
-  for (const edit of targets) {
-    const reason = spareTargetRefusal({
+  if (change.moveSpare) {
+    const reason = spareMoveRefusal({
       head: head.snapshot,
       slots: inputs.slots,
       today,
-      slotKey: edit.slotKey,
+      lessonId: change.moveSpare.lessonId,
+      to: change.moveSpare.to,
       exams: inputs.exams,
-      titleOf: lessonTitle(inputs, edit.slotKey.split("|")[0] ?? ""),
+      titleOf: lessonTitle(inputs, change.moveSpare.to.split("|")[0] ?? ""),
+    });
+    if (reason !== null) return reason;
+  }
+  for (const lesson of lessons) {
+    const reason = placementRefusalFor({
+      head: head.snapshot,
+      slots: inputs.slots,
+      today,
+      ...lesson,
     });
     if (reason !== null) return reason;
   }
@@ -572,7 +633,7 @@ export function previewPlanChange(
 ): ChangePreviewResult {
   requireChangeAccess(principal, change);
   const resolved = resolveChange(repos, change, now, "preview");
-  const refused = pinRefusalOf(repos, packs, change, today);
+  const refused = decisionRefusalOf(repos, packs, change, today);
   if (refused !== null) throw new ApiError(422, "move-not-allowed", refused);
   return previewResolved(repos, packs, principal, resolved, today);
 }

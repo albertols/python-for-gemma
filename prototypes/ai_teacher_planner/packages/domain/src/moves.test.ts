@@ -9,6 +9,7 @@ import {
   moveTargets,
   outOfOrder,
   pinRefusal,
+  placementRefusalFor,
 } from "./moves.ts";
 import type { Pin, PlanInputs } from "./plan.ts";
 import { sequence } from "./sequence.ts";
@@ -408,12 +409,7 @@ describe("moveChange", () => {
     ).toHaveLength(1);
   });
 
-  test("a spare lesson moves by moving her edit: the target gets it, the old slot loses it", () => {
-    const edit = {
-      slotKey: "13 3|2026-11-26|4",
-      title: "Past paper",
-      purpose: "exam-practice" as const,
-    };
+  test("a spare lesson's move names the spare and its target; the planner moves her edit", () => {
     expect(
       moveChange({
         courseId: IAL,
@@ -421,15 +417,16 @@ describe("moveChange", () => {
         lessonId: "flex:13 3|2026-11-26|4",
         toSlotKey: "13 3|2026-12-03|4",
         pins: [],
-        flexEdits: [edit],
       }),
     ).toEqual({
       kind: "decisions",
       courseId: IAL,
-      flexEdits: [{ ...edit, slotKey: "13 3|2026-12-03|4" }],
-      removeFlexEdits: ["13 3|2026-11-26|4"],
+      moveSpare: {
+        lessonId: "flex:13 3|2026-11-26|4",
+        to: "13 3|2026-12-03|4",
+      },
     });
-    // a spare she never edited keeps no edit behind
+    // a spare she never edited is named by its own id too
     expect(
       moveChange({
         courseId: IAL,
@@ -441,9 +438,35 @@ describe("moveChange", () => {
     ).toEqual({
       kind: "decisions",
       courseId: IAL,
-      flexEdits: [{ slotKey: "13 3|2026-12-03|4", title: null, purpose: null }],
-      removeFlexEdits: [],
+      moveSpare: { lessonId: "flex:13 3:cp:a1#1", to: "13 3|2026-12-03|4" },
     });
+  });
+});
+
+describe("placementRefusalFor", () => {
+  test("a lesson the head places in history or inside the horizon cannot take a new decision; any kind of lesson otherwise, and one the head does not place", () => {
+    const { world, head } = planned();
+    const at = (lessonId: string, groupId = "13 1") =>
+      placementRefusalFor({
+        head,
+        slots: world.slots,
+        today: TODAY,
+        groupId,
+        lessonId,
+      });
+    expect(at("c1#1")).toBe(FROZEN);
+    expect(at("c3#1")).toBeNull();
+    expect(at("x:c3#1")).toBeNull();
+    expect(at("c9#1")).toBeNull();
+    expect(
+      placementRefusalFor({
+        head,
+        slots: world.slots,
+        today: "2026-11-16",
+        groupId: "13 1",
+        lessonId: "c1#2",
+      }),
+    ).toBe(HISTORY_CANNOT_MOVE);
   });
 });
 

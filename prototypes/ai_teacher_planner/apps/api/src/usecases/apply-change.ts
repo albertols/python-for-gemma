@@ -23,8 +23,8 @@ import type { Principal } from "../routes/require-access.ts";
 import { acceptPlan } from "./accept-plan.ts";
 import { loadPlanInputs } from "./plan-inputs.ts";
 import {
+  decisionRefusalOf,
   headsToPlan,
-  pinRefusalOf,
   type ResolvedChange,
   requireChangeAccess,
   resolveChange,
@@ -140,7 +140,7 @@ function refuseUnhonouredPins(
  * does, keeping with each new revision the decision rows of its course that the
  * change replaced, so undo can put them back (`undoPlan`); if any is stale (the
  * head moved on, or the plan is no longer the one she saw), the answer is 409 and nothing is stored, not even the fact.
- * A `decisions` change whose new slot pin is refused (`pinRefusalOf`, as the
+ * A `decisions` change whose new slot pin is refused (`decisionRefusalOf`, as the
  * preview refuses it) or not honoured is 409 `pin-unavailable`, in both modes.
  */
 export function applyPlanChange(
@@ -187,7 +187,7 @@ export function applyResolved(
     );
   return repos.transaction(() => {
     const resolved = resolve();
-    const refused = pinRefusalOf(repos, packs, body.change, today);
+    const refused = decisionRefusalOf(repos, packs, body.change, today);
     if (refused !== null) throw new ApiError(409, "pin-unavailable", refused);
     const before = headsToPlan(repos, packs).map((head) => ({
       head,

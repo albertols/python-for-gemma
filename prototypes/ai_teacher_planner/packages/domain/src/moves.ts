@@ -5,16 +5,11 @@
 import type { IsoDate } from "./dates.ts";
 import type { ExternalExam } from "./exams.ts";
 import { freezeHorizonEnd, isHistory, slotDate } from "./history.ts";
-import {
-  type LessonId,
-  parseLessonId,
-  windowSpareCheckpoint,
-} from "./lessons.ts";
+import { type LessonId, parseLessonId } from "./lessons.ts";
 import {
   type Conflict,
   draftsOf,
   editedSpareId,
-  type FlexEdit,
   type Pin,
   type Placement,
   type PlanSnapshot,
@@ -205,6 +200,25 @@ export function canMove(args: {
   return reason === null ? { ok: true } : { ok: false, reason };
 }
 
+/**
+ * Why a lesson the head places cannot take a new decision of hers (a merge
+ * or homework, M5 Task 5.4 fix round): it is behind her or inside the freeze
+ * horizon. The placement part of `canMove` only: any kind of lesson passes
+ * (a catch-up may condense two extras), and a lesson the head does not place,
+ * or places on no slot, is the engine's to judge. Null when it may.
+ */
+export function placementRefusalFor(args: {
+  head: PlanSnapshot;
+  slots: readonly Slot[];
+  today: IsoDate;
+  groupId: GroupId;
+  lessonId: LessonId;
+}): string | null {
+  const p = placementOf(args.head, args.groupId, args.lessonId);
+  if (!p || (p.slotKey === null && p.state === "planned")) return null;
+  return placementRefusal(contextOf(args), p);
+}
+
 /** `canMove`'s reason. With `strict` false a lesson the head does not place is not refused: the engine judges it. */
 function lessonRefusal(
   ctx: Context,
@@ -376,12 +390,34 @@ export function spareTargetRefusal(args: {
 }
 
 /**
+ * Why a spare lesson's move (`moveSpare`) is refused before it is previewed:
+ * the spare is behind her or frozen (`placementRefusalFor`), the target is its
+ * own slot, or the target cannot take a spare lesson (`spareTargetRefusal`).
+ * A spare the head does not place is refused earlier (422 `not-a-spare`).
+ */
+export function spareMoveRefusal(args: {
+  head: PlanSnapshot;
+  slots: readonly Slot[];
+  today: IsoDate;
+  lessonId: LessonId;
+  to: SlotKey;
+  exams?: readonly ExternalExam[] | undefined;
+  titleOf?: ((lessonId: LessonId) => string) | undefined;
+}): string | null {
+  const groupId = args.to.split("|")[0] ?? "";
+  const own = placementOf(args.head, groupId, args.lessonId);
+  const lesson = placementRefusalFor({ ...args, groupId });
+  if (lesson !== null) return lesson;
+  if (own?.slotKey === args.to) return HERE_ALREADY;
+  return spareTargetRefusal({ ...args, slotKey: args.to });
+}
+
+/**
  * Her move as a plan change. A lesson gets one slot pin, `move:${groupId}:${lessonId}`
  * (moving it again replaces it), and the lesson's other slot pins are removed
- * (an HL helper choice, say); not-after pins stay. A spare lesson moves by
- * moving her edit: an edit on the target, with the title and purpose of her
- * edit on the old slot (`flexEdits`, her stored edits), and that edit removed;
- * a spare she never edited has none to copy or remove.
+ * (an HL helper choice, say); not-after pins stay. A spare lesson's move is
+ * `moveSpare`: the planner moves her edit (her title and purpose go to the
+ * target, the old slot loses its edit).
  */
 export function moveChange(args: {
   courseId: CourseId;
@@ -389,26 +425,14 @@ export function moveChange(args: {
   lessonId: LessonId;
   toSlotKey: SlotKey;
   pins: readonly Pin[];
-  flexEdits?: readonly FlexEdit[] | undefined;
 }): PlanChange {
   const { courseId, groupId, lessonId, toSlotKey } = args;
-  if (parseLessonId(lessonId).kind === "spare") {
-    const edited = windowSpareCheckpoint(lessonId, groupId) === null;
-    const from = edited ? lessonId.slice("flex:".length) : null;
-    const old = (args.flexEdits ?? []).find((e) => e.slotKey === from);
+  if (parseLessonId(lessonId).kind === "spare")
     return {
       kind: "decisions",
       courseId,
-      flexEdits: [
-        {
-          slotKey: toSlotKey,
-          title: old?.title ?? null,
-          purpose: old?.purpose ?? null,
-        },
-      ],
-      removeFlexEdits: from === null ? [] : [from],
+      moveSpare: { lessonId, to: toSlotKey },
     };
-  }
   const id = movePinId(groupId, lessonId);
   return {
     kind: "decisions",

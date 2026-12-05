@@ -65,13 +65,14 @@ function absencePreview(): ChangePreviewData {
 function html(
   preview: ChangePreviewData,
   extra: { stale?: boolean; error?: string | null } = {},
+  scheme: { items: { id: string; title: string }[] } | null = {
+    items: paceWorld().items,
+  },
 ): string {
   const client = new QueryClient();
   // the scheme the diff names lessons from (paceWorld's titles are the item ids)
-  client.setQueryData(["scheme", IAL], {
-    items: paceWorld().items,
-    overrides: [],
-  });
+  if (scheme)
+    client.setQueryData(["scheme", IAL], { ...scheme, overrides: [] });
   return renderToStaticMarkup(
     createElement(
       QueryClientProvider,
@@ -106,6 +107,22 @@ test("the lessons hit come first, with their topics, then the teacher-led lesson
   // the diff, with the lessons that lost their slot listed first
   expect(out.slice(plan)).toContain("Lessons that lost their slot");
   expect(out.slice(plan)).toContain("Before and after, by group");
+});
+
+test("while the scheme loads, the diff waits for the lesson names instead of showing ids, and cannot be recorded yet", () => {
+  // titles that differ from the ids, so an id on screen would show
+  const titled = {
+    items: paceWorld().items.map((i) => ({ ...i, title: `Topic ${i.id}` })),
+  };
+  const named = html(absencePreview(), {}, titled);
+  expect(named).toContain("Topic c");
+  expect(named).not.toContain("Loading the lesson names");
+  const loading = html(absencePreview(), {}, null);
+  const plan = loading.indexOf("Changes to IAL Business Unit 4");
+  expect(loading.slice(plan)).toContain("Loading the lesson names...");
+  expect(loading.slice(plan)).not.toContain("Before and after, by group");
+  expect(loading.slice(plan)).not.toMatch(/c\d#\d/);
+  expect(loading).toMatch(/<button[^>]*disabled=""[^>]*>Record and apply/);
 });
 
 test("the three ways out, in order", () => {

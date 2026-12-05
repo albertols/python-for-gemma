@@ -287,7 +287,6 @@ test("a spare lesson moves by moving her edit, and undo puts it back", async () 
       lessonId: "flex:13 1|2026-11-30|5",
       toSlotKey: "13 1|2026-12-02|2",
       pins: [],
-      flexEdits: (await inputs(app)).flexEdits,
     }),
   );
   expect(moved.proposals[0].diff.entries.length).toBeGreaterThan(0);

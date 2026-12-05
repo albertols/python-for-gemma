@@ -2,6 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  FROZEN_CANNOT_MOVE,
+  HERE_ALREADY,
+  HISTORY_CANNOT_MOVE,
   mergeChange,
   moveChange,
   NOT_A_SPARE,
@@ -427,4 +430,143 @@ test("a flex edit on a slot with no spare any more reserves nothing and is liste
     removeFlexEdits: [SPARE_SLOT],
   });
   expect((await pins(app)).body.edits).toEqual([]);
+});
+
+test("a merge or homework of a lesson in today or the next teaching day, or behind her, is refused at preview (422) and at apply (409)", async () => {
+  const app = await planner();
+  const before = await inputs(app);
+  // ch3#3 is on Monday 23 November, the next teaching day; ch3#2 is today
+  const frozenMerge = mergeChange({
+    courseId: COURSE,
+    groupId: "13 1",
+    first: "ch3#3",
+    second: "ch3#4",
+  });
+  const frozenHomework = {
+    kind: "decisions",
+    courseId: COURSE,
+    homework: [{ groupId: "13 1", lessonId: "ch3#2" }],
+  };
+  for (const change of [frozenMerge, frozenHomework]) {
+    const p = await preview(app, change);
+    expect(p.status).toBe(422);
+    expect(p.body.error).toMatchObject({
+      code: "move-not-allowed",
+      message: FROZEN_CANNOT_MOVE,
+    });
+    const a = await apply(app, change);
+    expect(a.status).toBe(409);
+    expect(a.body.error).toMatchObject({
+      code: "pin-unavailable",
+      message: FROZEN_CANNOT_MOVE,
+    });
+  }
+  // a lesson of last week, assumed taught
+  const lastWeek = await send(
+    app,
+    "GET",
+    "/api/placements?from=2026-11-16&to=2026-11-19",
+  );
+  const assumed = (lastWeek.body.placements as Json[]).find(
+    (p) => p.groupId === "13 1" && p.kind !== "flex",
+  );
+  const history = await preview(app, {
+    kind: "decisions",
+    courseId: COURSE,
+    homework: [{ groupId: "13 1", lessonId: assumed.lessonId }],
+  });
+  expect(history.status).toBe(422);
+  expect(history.body.error.message).toBe(HISTORY_CANNOT_MOVE);
+  const after = await inputs(app);
+  expect(after.merges).toEqual(before.merges);
+  expect(after.homework).toEqual(before.homework);
+});
+
+test("a spare lesson's move names the spare: her edit goes with it, and nothing else can pose as a move", async () => {
+  const app = await planner();
+  // her words on the spare lesson of Friday 4 December, then the spare moved to Monday 30 November
+  await previewAndApply(
+    app,
+    spareEditChange({
+      courseId: COURSE,
+      slotKey: SPARE_SLOT,
+      title: "Mock feedback",
+      purpose: "support",
+    }),
+  );
+  await previewAndApply(
+    app,
+    moveChange({
+      courseId: COURSE,
+      groupId: "13 1",
+      lessonId: `flex:${SPARE_SLOT}`,
+      toSlotKey: "13 1|2026-11-30|5",
+      pins: [],
+    }),
+  );
+  expect((await inputs(app)).flexEdits).toEqual([
+    {
+      slotKey: "13 1|2026-11-30|5",
+      title: "Mock feedback",
+      purpose: "support",
+    },
+  ]);
+  const refused = async (change: unknown, code: string, message: string) => {
+    const p = await preview(app, change);
+    expect(p.status, JSON.stringify(change)).toBe(422);
+    expect(p.body.error).toMatchObject({ code, message });
+  };
+  // an edit on a lesson's slot, removed and re-added in one change, is still a rename and is refused
+  await refused(
+    {
+      kind: "decisions",
+      courseId: COURSE,
+      flexEdits: [{ slotKey: "13 1|2026-12-02|2", title: "x", purpose: null }],
+      removeFlexEdits: ["13 1|2026-12-02|2"],
+    },
+    "not-a-spare",
+    NOT_A_SPARE,
+  );
+  // an edit and an empty removal no longer make a move: a spare cannot come from nothing
+  await refused(
+    {
+      kind: "decisions",
+      courseId: COURSE,
+      flexEdits: [{ slotKey: "13 1|2026-12-02|2", title: null, purpose: null }],
+      removeFlexEdits: [],
+    },
+    "not-a-spare",
+    NOT_A_SPARE,
+  );
+  // a move must name a spare lesson the plan has
+  for (const lessonId of ["flex:13 1:cp:nowhere#9", "ch4#2"])
+    await refused(
+      {
+        kind: "decisions",
+        courseId: COURSE,
+        moveSpare: { lessonId, to: "13 1|2026-12-07|5" },
+      },
+      "not-a-spare",
+      NOT_A_SPARE,
+    );
+  // and go somewhere else
+  await refused(
+    {
+      kind: "decisions",
+      courseId: COURSE,
+      moveSpare: {
+        lessonId: "flex:13 1|2026-11-30|5",
+        to: "13 1|2026-11-30|5",
+      },
+    },
+    "move-not-allowed",
+    HERE_ALREADY,
+  );
+  expect((await inputs(app)).flexEdits).toEqual([
+    {
+      slotKey: "13 1|2026-11-30|5",
+      title: "Mock feedback",
+      purpose: "support",
+    },
+  ]);
 });

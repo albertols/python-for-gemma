@@ -3,7 +3,6 @@ import {
   EXTRA_CANNOT_BE_HOMEWORK,
   EXTRA_CANNOT_MERGE,
   EXTRA_CANNOT_MOVE,
-  type FlexEdit,
   HISTORY_CANNOT_MOVE,
   HOMEWORK_CANNOT_MOVE,
   type IsoDate,
@@ -243,7 +242,6 @@ export function moveBody(args: {
   lessonId: LessonId;
   toSlotKey: string;
   pins: readonly Pin[];
-  flexEdits: readonly FlexEdit[];
 }): ChangeBody {
   return changeBody(moveChange(args));
 }

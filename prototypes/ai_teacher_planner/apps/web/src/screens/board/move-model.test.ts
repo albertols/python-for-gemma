@@ -249,7 +249,6 @@ test("a move is a decisions change with one pin named for the lesson, and remove
           slotKey: "13 1|2026-12-01|2",
         },
       ],
-      flexEdits: [],
     }),
   ).toEqual({
     kind: "decisions",

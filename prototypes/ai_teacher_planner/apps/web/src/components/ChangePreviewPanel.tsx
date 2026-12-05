@@ -20,6 +20,9 @@ import { Button } from "./ui/button.tsx";
 export const STALE_CHANGE =
   "A plan changed while this was open. Nothing was stored.";
 
+/** Said in place of a plan's diff until its lessons can be named. */
+export const NAMES_LOADING = "Loading the lesson names...";
+
 /** Said when a pin of the change cannot be honoured (the conflict is listed above): it cannot be stored. */
 export const PIN_BLOCKED =
   "A lesson you placed cannot go there, as the conflict above says, so this cannot be recorded. Cancel and choose another lesson.";
@@ -315,10 +318,12 @@ export function ChangePreviewPanel({
       return [id, namesFrom(data?.items ?? [], data?.overrides ?? [])];
     }),
   );
+  // never a raw lesson id on screen: the diff waits for the names (a failed scheme leaves the ids)
+  const namesLoading = schemes.some((q) => q.isPending);
   const lost = Object.entries(preview.teacherLedLost).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   );
-  const off = busy || saving;
+  const off = busy || saving || namesLoading;
   return (
     <section aria-labelledby={`${ids}-title`} className="space-y-4">
       <h3 id={`${ids}-title`} className="text-lg font-semibold">
@@ -381,10 +386,16 @@ export function ChangePreviewPanel({
             <h4 className="mb-2 font-semibold">
               Changes to {titleOf(p.planId)}
             </h4>
-            <ProposalDiff
-              proposal={p}
-              names={names.get(p.planId) ?? namesFrom([], [])}
-            />
+            {namesLoading ? (
+              <p role="status" className="text-muted-foreground">
+                {NAMES_LOADING}
+              </p>
+            ) : (
+              <ProposalDiff
+                proposal={p}
+                names={names.get(p.planId) ?? namesFrom([], [])}
+              />
+            )}
           </section>
         ))
       )}
