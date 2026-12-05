@@ -23,6 +23,7 @@ Feature: Homework reminders
     Then the board confirms "Homework saved for 13 1. Due today."
     And 13 1's lesson on Friday 20 November, period 6 shows "Check homework: 13 1, Read pages 40 to 42" at the top
     And no other lesson shows that reminder
+    And the reminder does not overlap the lesson menu button, in either theme
     When I go to Today
     Then Today lists "Check homework: 13 1, Read pages 40 to 42"
     And the page has no serious accessibility violations in either theme
@@ -48,3 +49,10 @@ Feature: Homework reminders
     Then the drawer lists "Finish the case study" as set in this lesson and checked
     When I choose "Not checked yet" in the drawer
     Then the drawer lists "Finish the case study" as not checked yet
+
+  Scenario: An Exam practice lesson takes homework, kept by its slot
+    Given the plan of 20 November with no homework
+    When I look at the address "/board?w1=2026-11-23"
+    And I open the menu of 13 3's lesson on Thursday 26 November, period 4
+    And I choose "Add homework for after this lesson" and save "Finish the past paper" due next lesson
+    Then the reminder "Finish the past paper" is at the top of 13 3's next lesson after Thursday 26 November, and on no other card

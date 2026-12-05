@@ -43,7 +43,7 @@ const create = createRoute({
     201: { description: "The stored homework", content: json(homeworkView) },
     404: errorResponse("There is no such group"),
     422: errorResponse(
-      "The text is empty or over 200 characters, the lesson is a spare lesson or not a lesson, or the date is wrong",
+      "The text is empty or over 200 characters, the id is not a lesson's, the slot is not one of the group's lessons, or the date is wrong",
     ),
   },
 });

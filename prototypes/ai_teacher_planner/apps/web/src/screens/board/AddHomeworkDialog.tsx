@@ -27,6 +27,8 @@ export interface AddHomeworkRequest {
   groupId: GroupId;
   /** A merged pair's first lesson. */
   lessonId: LessonId;
+  /** The card's slot: which placement of a lesson placed twice, and a spare lesson's anchor. */
+  slotKey: string;
   /** The card's words, "Prices · 1 of 2". */
   title: string;
   /** The lesson's day. */
@@ -68,6 +70,7 @@ function Form({
       {
         groupId: request.groupId,
         lessonId: request.lessonId,
+        slotKey: request.slotKey,
         text,
         due: due === "date" ? { kind: "date", date } : { kind: "next-lesson" },
       },
@@ -206,7 +209,7 @@ export function AddHomeworkDialog({
       </h2>
       {request ? (
         <Form
-          key={`${request.groupId}:${request.lessonId}`}
+          key={request.slotKey}
           request={request}
           onCancel={() => ref.current?.close()}
           onSaved={onSaved}

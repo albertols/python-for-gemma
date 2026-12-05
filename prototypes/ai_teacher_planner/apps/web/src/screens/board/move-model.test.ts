@@ -13,7 +13,6 @@ import type { CardModel } from "./board-plan.ts";
 import {
   groupByWeek,
   HOMEWORK_NOT_IN_CLASS,
-  HOMEWORK_ON_SPARE,
   lessonActions,
   moveBody,
   moveStep,
@@ -56,7 +55,7 @@ test("a lesson ahead of today lists Move to… first, then merge, the two homewo
   ]);
 });
 
-test("homework for after a lesson can be added to a past, pinned, merged or extra lesson; not to a spare lesson or one not taught in class", () => {
+test("homework for after a lesson can be added to a past, pinned, merged, extra or spare lesson; not to one not taught in class", () => {
   const where = { date: "2026-11-16", today: TODAY };
   for (const c of [
     card({ state: "assumed" }),
@@ -67,9 +66,10 @@ test("homework for after a lesson can be added to a past, pinned, merged or extr
   ])
     expect(why(lessonActions(c, where), "add-homework")).toBeNull();
   const spare = card({ kind: "flex", lessonIds: ["flex:13 1:cp#1"] });
-  expect(why(lessonActions(spare, where), "add-homework")).toBe(
-    HOMEWORK_ON_SPARE,
-  );
+  expect(why(lessonActions(spare, where), "add-homework")).toBeNull();
+  expect(
+    why(lessonActions({ ...spare, revision: true }, where), "add-homework"),
+  ).toBeNull();
   expect(
     why(lessonActions(card({ state: "homework" }), where), "add-homework"),
   ).toBe(HOMEWORK_NOT_IN_CLASS);
@@ -150,7 +150,7 @@ test("a spare lesson offers Rename or set a purpose instead of merge and homewor
     {
       id: "add-homework",
       label: "Add homework for after this lesson",
-      unavailable: HOMEWORK_ON_SPARE,
+      unavailable: null,
     },
     { id: "spare", label: "Rename or set a purpose", unavailable: null },
     { id: "lost", label: "A lesson was lost…", unavailable: null },

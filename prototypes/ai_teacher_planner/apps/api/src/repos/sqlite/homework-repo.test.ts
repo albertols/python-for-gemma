@@ -8,6 +8,7 @@ const hw = (id: string, over: Partial<Homework> = {}): Homework => ({
   courseId: "ial-business-u4",
   groupId: "13 1",
   lessonId: "ch3#2",
+  setInSlotKey: "13 1|2026-11-23|5",
   text: "Read pages 40 to 42",
   due: { kind: "next-lesson" },
   checkedAt: null,
@@ -51,8 +52,8 @@ test("the table refuses a date due without a date", () => {
   expect(() =>
     db
       .prepare(
-        `insert into homework (id, course_id, group_id, lesson_id, text, due_kind, due_date, checked_at, created_at)
-         values ('x', 'c', 'g', 'l', 't', 'date', null, null, 'now')`,
+        `insert into homework (id, course_id, group_id, lesson_id, set_in_slot_key, text, due_kind, due_date, checked_at, created_at)
+         values ('x', 'c', 'g', 'l', 'g|2026-11-23|5', 't', 'date', null, null, 'now')`,
       )
       .run(),
   ).toThrow();

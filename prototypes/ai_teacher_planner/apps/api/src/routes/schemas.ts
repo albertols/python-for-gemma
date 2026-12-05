@@ -246,6 +246,8 @@ export const homeworkDue = z.discriminatedUnion("kind", [
 export const homeworkInput = z.object({
   groupId: z.string().min(1),
   lessonId: z.string().min(1),
+  /** The slot of the card she sets it on: which placement of a lesson placed twice, and a spare lesson's anchor. */
+  slotKey: z.string().min(1),
   text: z.string(),
   due: homeworkDue,
 });
@@ -256,6 +258,7 @@ export const homeworkView = z.object({
   courseId: z.string(),
   groupId: z.string(),
   lessonId: z.string(),
+  setInSlotKey: z.string(),
   text: z.string(),
   due: homeworkDue,
   checkedAt: z.string().nullable(),

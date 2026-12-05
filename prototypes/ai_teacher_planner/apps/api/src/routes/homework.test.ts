@@ -54,9 +54,16 @@ const add = (app: App, body: unknown) =>
   send(app, "POST", "/api/homework", body);
 const list = async (app: App) =>
   (await send(app, "GET", "/api/homework")).body.items as Json[];
+/** 13 1's lessons on the seed, by the slot each is in. */
+const SLOT: Record<string, string> = {
+  "ch3#3": "13 1|2026-11-23|5",
+  "ch3#4": "13 1|2026-11-25|2",
+  "ch4#1": "13 1|2026-11-30|5",
+};
 const nextLesson = (lessonId: string, text = "Read pages 40 to 42") => ({
   groupId: "13 1",
   lessonId,
+  slotKey: SLOT[lessonId] ?? "13 1|2026-11-23|5",
   text,
   due: { kind: "next-lesson" },
 });
@@ -69,6 +76,7 @@ test("homework set in ch3#3 is checked in 13 1's next lesson, 25 Nov period 2, a
     courseId: COURSE,
     groupId: "13 1",
     lessonId: "ch3#3",
+    setInSlotKey: "13 1|2026-11-23|5",
     text: "Read pages 40 to 42",
     due: { kind: "next-lesson" },
     checkedAt: null,
@@ -157,7 +165,41 @@ test("remove takes it away; an unknown id is a 404", async () => {
   ).toBe(404);
 });
 
-test("refused: empty or long text, a spare lesson, a non-lesson id, an unknown group, a wrong date", async () => {
+test("a spare lesson (exam practice) takes homework, kept by its slot, with the same due-day rules", async () => {
+  const app = await planner();
+  const placed = (
+    await send(app, "GET", "/api/placements?from=2026-12-04&to=2026-12-31")
+  ).body.placements as Json[];
+  const spare = placed.find((p) => p.groupId === "13 1" && p.kind === "flex");
+  expect(spare).toBeDefined();
+  const res = await add(app, {
+    ...nextLesson(spare.lessonId, "Finish the past paper"),
+    slotKey: spare.slotKey,
+  });
+  expect(res.status).toBe(201);
+  expect(res.body.setIn).toEqual({ slotKey: spare.slotKey, date: spare.date });
+  const later = placed
+    .filter((p) => p.groupId === "13 1" && p.date > spare.date)
+    .map((p) => p.date)
+    .sort()[0];
+  expect(res.body.checkIn.date).toBe(later);
+});
+
+test("refused: a slot of another group, or one that is not in the timetable", async () => {
+  const app = await planner();
+  const other = await add(app, {
+    ...nextLesson("ch3#3"),
+    slotKey: "13 3|2026-11-23|5",
+  });
+  expect(other.status).toBe(422);
+  expect(other.body.error.code).toBe("not-a-slot");
+  expect(
+    (await add(app, { ...nextLesson("ch3#3"), slotKey: "13 1|2026-11-22|1" }))
+      .status,
+  ).toBe(422);
+});
+
+test("refused: empty or long text, a non-lesson id, an unknown group, a wrong date", async () => {
   const app = await planner();
   const empty = await add(app, nextLesson("ch3#3", "   "));
   expect(empty.status).toBe(422);
@@ -168,12 +210,15 @@ test("refused: empty or long text, a spare lesson, a non-lesson id, an unknown g
   expect((await add(app, nextLesson("ch3#3", "é".repeat(200)))).status).toBe(
     201,
   );
-  const spare = await add(app, nextLesson("flex:13 1:a-ch2#1"));
-  expect(spare.status).toBe(422);
-  expect(spare.body.error.code).toBe("spare-lesson");
   expect((await add(app, nextLesson("draft:x:y"))).status).toBe(422);
   expect(
-    (await add(app, { ...nextLesson("ch3#3"), groupId: "99 9" })).status,
+    (
+      await add(app, {
+        ...nextLesson("ch3#3"),
+        groupId: "99 9",
+        slotKey: "99 9|2026-11-23|5",
+      })
+    ).status,
   ).toBe(404);
   expect(
     (

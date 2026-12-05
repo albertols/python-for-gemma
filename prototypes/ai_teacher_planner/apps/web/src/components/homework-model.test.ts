@@ -13,6 +13,7 @@ const hw = (id: string, over: Partial<HomeworkData> = {}): HomeworkData => ({
   courseId: "ial-business-u4",
   groupId: "13 1",
   lessonId: "ch3#3",
+  setInSlotKey: "13 1|2026-11-23|5",
   text: "Read pages 40 to 42",
   due: { kind: "next-lesson" },
   checkedAt: null,
@@ -64,11 +65,18 @@ test("Today lists due, overdue and lessonless homework, each once, oldest due da
   expect(list.map((h) => h.id)).toEqual(["over", "due", "none"]);
 });
 
-test("a card's homework: what was set in its lesson, and what she checks in it, checked ones included for Not checked yet", () => {
+test("a card's homework: what was set on it, and what she checks in it, checked ones included for Not checked yet", () => {
   const items = [
     hw("set"),
+    // the same lesson, set on its "(continued)" card the next day: not this card's
+    hw("set-on-continued", {
+      setIn: { slotKey: "13 1|2026-11-24|1", date: "2026-11-24" },
+    }),
+    // a spare lesson's homework, kept by its slot
+    hw("spare", { lessonId: "flex:13 1:a#1" }),
     hw("check", {
       lessonId: "ch3#1",
+      setIn: { slotKey: "13 1|2026-11-18|2", date: "2026-11-18" },
       checkIn: { slotKey: "13 1|2026-11-23|5", date: "2026-11-23" },
       status: "checked",
       checkedAt: "x",
@@ -81,5 +89,5 @@ test("a card's homework: what was set in its lesson, and what she checks in it, 
       lessonIds: ["ch3#3"],
       slotKey: "13 1|2026-11-23|5",
     }),
-  ).toEqual({ setHere: [items[0]], checkHere: [items[1]] });
+  ).toEqual({ setHere: [items[0], items[2]], checkHere: [items[3]] });
 });

@@ -12,9 +12,14 @@ const isoOf = (day: string): string => {
   const [, d = "", month = ""] = day.split(" ");
   return `2026-${MONTHS[month]}-${d.padStart(2, "0")}`;
 };
-const cellAt = (page: Page, day: string, period: number): Locator =>
+const cellAt = (
+  page: Page,
+  day: string,
+  period: number,
+  group = "13 1",
+): Locator =>
   page.locator(
-    `td[data-group="13 1"][data-date="${isoOf(day)}"][data-period="${period}"]`,
+    `td[data-group="${group}"][data-date="${isoOf(day)}"][data-period="${period}"]`,
   );
 const reminders = (within: Page | Locator, text: string): Locator =>
   within.locator("[data-homework-reminder]").filter({ hasText: text });
@@ -37,14 +42,14 @@ Given("the plan of 20 November with no homework", async ({ request }) => {
 });
 
 When(
-  /^I open the menu of 13 1's lesson on (\w+ \d+ \w+), period (\d)$/,
-  async ({ page }, day: string, period: string) => {
-    const menu = cellAt(page, day, Number(period)).getByRole("button", {
+  /^I open the menu of (13 \d)'s lesson on (\w+ \d+ \w+), period (\d)$/,
+  async ({ page }, group: string, day: string, period: string) => {
+    const menu = cellAt(page, day, Number(period), group).getByRole("button", {
       name: "Lesson menu",
     });
     await press(page, menu);
     await expect(
-      page.getByRole("dialog", { name: /^Lesson menu, 13 1/ }),
+      page.getByRole("dialog", { name: /^Lesson menu, 13 \d/ }),
     ).toBeVisible();
   },
 );
@@ -69,7 +74,7 @@ async function save(page: Page, text: string, date: string | null) {
     await dialog.getByLabel("Due date").fill(date);
   } else
     await expect(
-      dialog.getByRole("radio", { name: "Next lesson with 13 1" }),
+      dialog.getByRole("radio", { name: /^Next lesson with 13 \d$/ }),
     ).toBeChecked();
   await dialog.getByRole("button", { name: "Save homework" }).click();
   await expect(dialog).toBeHidden();
@@ -78,7 +83,7 @@ async function save(page: Page, text: string, date: string | null) {
 When(
   "I choose {string} and save {string} due next lesson",
   async ({ page }, action: string, text: string) => {
-    const panel = page.getByRole("dialog", { name: /^Lesson menu, 13 1/ });
+    const panel = page.getByRole("dialog", { name: /^Lesson menu, 13 \d/ });
     await press(page, panel.getByRole("button", { name: action }));
     await save(page, text, null);
   },
@@ -241,5 +246,54 @@ Then(
     await expect(
       set.getByRole("button", { name: `Checked, homework: ${text}` }),
     ).toBeVisible();
+  },
+);
+
+Then(
+  /^the reminder "(.+)" is at the top of (13 \d)'s next lesson after (\w+ \d+ \w+), and on no other card$/,
+  async ({ page, request }, text: string, group: string, day: string) => {
+    const res = await request.get("/api/homework");
+    const [h] = (
+      (await res.json()) as {
+        items: {
+          setIn: { date: string };
+          checkIn: { slotKey: string; date: string };
+        }[];
+      }
+    ).items;
+    // kept by the spare lesson's slot; checked in a later day's lesson of the group
+    expect(h?.setIn.date).toBe(isoOf(day));
+    expect((h?.checkIn.date ?? "") > isoOf(day)).toBe(true);
+    const [, date = "", period = ""] = (h?.checkIn.slotKey ?? "").split("|");
+    await page.goto(`/board?w1=${date}`);
+    const cell = page.locator(
+      `td[data-group="${group}"][data-date="${date}"][data-period="${period}"]`,
+    );
+    await expect(cell.locator("[data-homework-reminder]")).toHaveText(
+      new RegExp(`^Check homework: ${group}, ${text}Checked`),
+    );
+    await expect(reminders(page, text)).toHaveCount(1);
+  },
+);
+
+Then(
+  "the reminder does not overlap the lesson menu button, in either theme",
+  async ({ page }) => {
+    for (const _theme of ["first", "other"]) {
+      const reminder = page.locator("[data-homework-reminder]").first();
+      const cell = page.locator("td").filter({ has: reminder });
+      const menu = cell.getByRole("button", { name: "Lesson menu" });
+      const a = await reminder.boundingBox();
+      const b = await menu.boundingBox();
+      expect(a && b).toBeTruthy();
+      if (a && b) expect(a.y).toBeGreaterThanOrEqual(b.y + b.height - 0.5);
+      const toLight = page.getByRole("button", {
+        name: "Switch to light theme",
+      });
+      const other = (await toLight.count()) > 0 ? "light" : "dark";
+      await page
+        .getByRole("button", { name: `Switch to ${other} theme` })
+        .click();
+    }
   },
 );

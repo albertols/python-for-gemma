@@ -60,15 +60,17 @@ export function toCheckToday(items: readonly HomeworkData[]): HomeworkData[] {
 }
 
 /**
- * A card's homework, for the lesson drawer: what was set in its lessons, and
- * what she checks in it (checked ones too, so "Not checked yet" is there).
+ * A card's homework, for the lesson drawer: what was set on it (the lesson's
+ * placement the planner resolved it to, so a lesson placed twice lists it on
+ * one card only, and a spare lesson's by its slot), and what she checks in it
+ * (checked ones too, so "Not checked yet" is there).
  */
 export function homeworkOfCard(
   items: readonly HomeworkData[],
   card: { groupId: string; lessonIds: readonly string[]; slotKey: string },
 ): { setHere: HomeworkData[]; checkHere: HomeworkData[] } {
   const setHere = items.filter(
-    (h) => h.groupId === card.groupId && card.lessonIds.includes(h.lessonId),
+    (h) => h.groupId === card.groupId && h.setIn?.slotKey === card.slotKey,
   );
   const checkHere = items.filter(
     (h) => h.checkIn?.slotKey === card.slotKey && !setHere.includes(h),

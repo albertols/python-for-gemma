@@ -52,28 +52,29 @@ function one(repos: Repos, h: Homework, today: IsoDate): HomeworkView {
 }
 
 /**
- * Homework goes on a lesson from her scheme (or an extra lesson of it): a
- * spare lesson's id changes when the plan changes, so it is refused, as is an
- * id that is not a lesson's and a group that does not exist. The course is
- * the group's, never taken from the request. The id and the time come from
- * here (the API), not from the domain.
+ * Homework goes on a lesson from her scheme, an extra lesson or a spare
+ * lesson (kept by its slot, since a spare lesson's id changes when the plan
+ * is made again). `slotKey` is the card she set it on: a slot of the group in
+ * the timetable. An id that is not a lesson's (a draft, an exam code), a slot
+ * that is not the group's and a group that does not exist are refused. The
+ * course is the group's, never taken from the request. The id and the time
+ * come from here (the API), not from the domain.
  */
 export function addHomework(
   repos: Repos,
-  input: { groupId: string; lessonId: string; text: string; due: HomeworkDue },
+  input: {
+    groupId: string;
+    lessonId: string;
+    slotKey: string;
+    text: string;
+    due: HomeworkDue;
+  },
   now: Date,
   today: IsoDate,
 ): HomeworkView {
   const issue = homeworkTextIssue(input.text);
   if (issue) throw new ApiError(422, "invalid-homework", issue);
-  const kind = parseLessonId(input.lessonId).kind;
-  if (kind === "spare")
-    throw new ApiError(
-      422,
-      "spare-lesson",
-      "Homework goes on a lesson from your scheme of work: a spare lesson can change when the plan changes.",
-    );
-  if (kind === "other")
+  if (parseLessonId(input.lessonId).kind === "other")
     throw new ApiError(
       422,
       "invalid-lesson",
@@ -82,11 +83,23 @@ export function addHomework(
   const group = repos.timetable.groups().find((g) => g.id === input.groupId);
   if (!group)
     throw new ApiError(404, "no-such-group", "There is no such group.");
+  // every slot of the timetable, cancelled or covered ones included: she may set homework on any card
+  if (
+    !loadPlanning(repos).allSlots.some(
+      (s) => s.key === input.slotKey && s.groupId === group.id,
+    )
+  )
+    throw new ApiError(
+      422,
+      "not-a-slot",
+      `That is not one of ${group.id}'s lessons in the timetable.`,
+    );
   const homework: Homework = {
     id: crypto.randomUUID(),
     courseId: group.courseId,
     groupId: group.id,
     lessonId: input.lessonId,
+    setInSlotKey: input.slotKey,
     text: input.text.trim(),
     due:
       input.due.kind === "date"

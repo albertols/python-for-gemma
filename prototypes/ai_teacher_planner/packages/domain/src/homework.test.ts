@@ -45,6 +45,7 @@ const homework = (over: Partial<Homework> = {}): Homework => ({
   courseId: "ial-business-u4",
   groupId: G,
   lessonId: "ch3#2",
+  setInSlotKey: slotKey(G, "2026-11-23", 2),
   text: "Read pages 40 to 42",
   due: { kind: "next-lesson" },
   checkedAt: null,
@@ -174,13 +175,66 @@ test("the reminder follows the lesson it was set in when that lesson moves on th
   expect(after.checkIn?.date).toBe("2026-11-30");
 });
 
-test("a lesson placed twice (half done, carried on) was set in at its first placement", () => {
-  const r = one(homework(), [
+test("half done, carried on in the next lesson: homework is checked after the card she set it on", () => {
+  const half = slotKey(G, "2026-11-23", 2);
+  const continued = slotKey(G, "2026-11-24", 1);
+  const plan = [
+    placed("ch3#2", continued),
+    placed("ch3#2", half, { state: "half" }),
+  ];
+  // set on the "(continued)" card: checked in the lesson after it, never on that card
+  const onContinued = one(homework({ setInSlotKey: continued }), plan);
+  expect(onContinued.setIn?.slotKey).toBe(continued);
+  expect(onContinued.checkIn?.date).toBe("2026-11-26");
+  // set on the half-done card: checked in the next lesson, the continued one
+  const onHalf = one(homework({ setInSlotKey: half }), plan);
+  expect(onHalf.setIn?.slotKey).toBe(half);
+  expect(onHalf.checkIn?.slotKey).toBe(continued);
+});
+
+test("Not finished, taught again later: the check comes after the lesson it was set in", () => {
+  const first = slotKey(G, "2026-11-23", 2);
+  const again = slotKey(G, "2026-11-30", 2);
+  const plan = [
+    placed("ch3#2", first, { state: "skipped" }),
+    placed("ch3#2", again),
+  ];
+  // set on the lesson taught again: never before it
+  expect(one(homework({ setInSlotKey: again }), plan).checkIn?.date).toBe(
+    "2026-12-02",
+  );
+  // set on the first time: after that one
+  expect(one(homework({ setInSlotKey: first }), plan).checkIn?.date).toBe(
+    "2026-11-24",
+  );
+});
+
+test("the slot it was set in is gone (the lesson moved): the lesson's last placement", () => {
+  const r = one(homework({ setInSlotKey: slotKey(G, "2026-11-23", 2) }), [
+    placed("ch3#2", slotKey(G, "2026-11-24", 1), { state: "half" }),
     placed("ch3#2", slotKey(G, "2026-11-26", 3)),
-    placed("ch3#2", slotKey(G, "2026-11-23", 2), { state: "half" }),
   ]);
-  expect(r.setIn?.date).toBe("2026-11-23");
-  expect(r.checkIn?.date).toBe("2026-11-24");
+  expect(r.setIn?.date).toBe("2026-11-26");
+  expect(r.checkIn?.date).toBe("2026-11-30");
+});
+
+test("a spare lesson (exam practice, the revision block) is keyed by its slot: its id may change on a re-plan", () => {
+  const spareSlot = slotKey(G, "2026-11-26", 3);
+  const hw = homework({
+    lessonId: "flex:13 1:a-ch3#1",
+    setInSlotKey: spareSlot,
+  });
+  // re-planned: the spare on that slot is renumbered
+  const renumbered = one(hw, [placed("flex:13 1:a-ch3#2", spareSlot)]);
+  expect(renumbered.setIn).toEqual({ slotKey: spareSlot, date: "2026-11-26" });
+  expect(renumbered.checkIn?.date).toBe("2026-11-30");
+  // the same due-day rules: a date with no lesson goes to the next day she teaches them
+  const byDate = one({ ...hw, due: { kind: "date", date: "2026-11-28" } }, []);
+  expect(byDate.checkIn?.date).toBe("2026-11-30");
+  // her edited spare, flex:{slotKey}, too
+  expect(one({ ...hw, lessonId: `flex:${spareSlot}` }, []).checkIn?.date).toBe(
+    "2026-11-30",
+  );
 });
 
 test("another group's placement of the same lesson is not where it was set", () => {
@@ -278,6 +332,7 @@ test("property: each homework has one reminder, checked in the first lesson she 
           }),
         );
         const hw = homework({
+          setInSlotKey: slotKey(G, setOn, 1),
           due: byDate ? { kind: "date", date: dueOn } : { kind: "next-lesson" },
         });
         const reminders = resolveHomework({

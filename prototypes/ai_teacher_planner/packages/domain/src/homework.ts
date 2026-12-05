@@ -1,5 +1,5 @@
 import type { IsoDate } from "./dates.ts";
-import type { LessonId } from "./lessons.ts";
+import { type LessonId, parseLessonId } from "./lessons.ts";
 import type { Placement } from "./plan.ts";
 import type { Slot, SlotKey } from "./slots.ts";
 import type { CourseId, GroupId } from "./timetable.ts";
@@ -20,14 +20,20 @@ export type HomeworkDue =
   | { kind: "date"; date: IsoDate };
 
 /**
- * One homework she set. It belongs to the lesson (group + lesson id), not to
- * a slot, so it follows the lesson when the plan moves it.
+ * One homework she set. It belongs to the lesson (group + lesson id), so it
+ * follows the lesson when the plan moves it; `setInSlotKey` says which of the
+ * lesson's placements she set it on (a lesson half done, or not finished and
+ * taught again, has two). A spare lesson's id changes when the plan is made
+ * again, so homework on a spare lesson is kept by that slot alone.
  */
 export interface Homework {
   id: string;
   courseId: CourseId;
   groupId: GroupId;
+  /** The lesson's id when she set it; for a spare lesson, only a note of it. */
   lessonId: LessonId;
+  /** The slot of the card she set it on. */
+  setInSlotKey: SlotKey;
   text: string;
   due: HomeworkDue;
   /** When she marked it "Checked" (the API's clock, ISO); null until then. */
@@ -71,7 +77,11 @@ export type HomeworkStatus =
 
 export interface HomeworkReminder {
   homework: Homework;
-  /** The lesson it was set in: the lesson's first placement in the head plan. Null when the plan does not place it. */
+  /**
+   * The lesson it was set in: the lesson's placement on `setInSlotKey`, else
+   * (the lesson moved) its last placement; for a spare lesson, its slot. Null
+   * when the plan does not place the lesson.
+   */
   setIn: { slotKey: SlotKey; date: IsoDate } | null;
   /** The one lesson she checks it in. Null when there is none. */
   checkIn: { slotKey: SlotKey; date: IsoDate } | null;
@@ -97,8 +107,11 @@ const bySlotKey = (a: SlotKey, b: SlotKey) =>
  * - A lesson she teaches is an open slot of the group with no lesson taught
  *   under cover on it: a cancelled slot, a cover slot, a lesson she chose or
  *   logged as taught under cover, and a holiday (no slot) are skipped.
- * - It follows the lesson it was set in: when she moves that lesson, the
- *   next head plan places it elsewhere and the next lesson moves with it.
+ * - It follows the lesson it was set in: the lesson's placement on the slot
+ *   she set it on (a lesson placed twice, half done or taught again, is set
+ *   in the card she chose); when that slot no longer holds the lesson (she
+ *   moved it), its last placement, so the next lesson moves with it. Homework
+ *   on a spare lesson stays with its slot.
  *
  * Exactly one reminder per homework, in the order given; it names one lesson
  * or none (never two), so it is never shown twice.
@@ -124,16 +137,23 @@ export function resolveHomework(input: {
   }
   for (const list of teaching.values())
     list.sort((a, b) => cmp(a.date, b.date) || a.period - b.period);
-  const firstAt = new Map<string, SlotKey>();
+  // each lesson's slots on the head, in slot order
+  const placedAt = new Map<string, SlotKey[]>();
   for (const p of input.placements) {
     if (p.slotKey === null) continue;
     const key = `${p.groupId}\u0000${p.lessonId}`;
-    const was = firstAt.get(key);
-    if (was === undefined || bySlotKey(p.slotKey, was) < 0)
-      firstAt.set(key, p.slotKey);
+    const list = placedAt.get(key) ?? [];
+    list.push(p.slotKey);
+    placedAt.set(key, list);
   }
+  for (const list of placedAt.values()) list.sort(bySlotKey);
+  const setInOf = (hw: Homework): SlotKey | undefined => {
+    if (parseLessonId(hw.lessonId).kind === "spare") return hw.setInSlotKey;
+    const at = placedAt.get(`${hw.groupId}\u0000${hw.lessonId}`) ?? [];
+    return at.includes(hw.setInSlotKey) ? hw.setInSlotKey : at.at(-1);
+  };
   return input.homework.map((hw) => {
-    const at = firstAt.get(`${hw.groupId}\u0000${hw.lessonId}`);
+    const at = setInOf(hw);
     const setIn = at ? { slotKey: at, date: dateOf(at) } : null;
     const lessons = teaching.get(hw.groupId) ?? [];
     // never in the lesson it was set in, nor on that day: a date on or before it means the next lesson

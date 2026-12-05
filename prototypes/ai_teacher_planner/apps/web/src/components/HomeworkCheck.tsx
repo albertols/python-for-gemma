@@ -36,7 +36,8 @@ export function HomeworkCheck({
       data-homework-reminder
       className={
         compact
-          ? "mb-1 rounded-sm border border-current p-1 text-[11px] leading-tight"
+          ? // below the card's floated menu button, so nothing overlaps it
+            "clear-right mb-1 rounded-sm border border-current p-1 text-[11px] leading-tight"
           : "flex flex-wrap items-start gap-2 rounded-lg border border-border bg-card p-3"
       }
     >

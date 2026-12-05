@@ -256,6 +256,7 @@ export function SlotCell({
           {
             groupId: slot.groupId,
             lessonId: card.lessonIds[0] ?? "",
+            slotKey,
             title: card.extra ? card.title : drawerTitle(card),
             date: cell.date,
           },

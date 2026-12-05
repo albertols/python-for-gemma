@@ -48,9 +48,6 @@ export const MERGE_LABEL = "Merge with the next lesson";
 export const SPLIT_LABEL = "Split merged lessons";
 /** M3's homework mode: the lesson is taken out of class. Not the same as homework for after a lesson (`ADD_HOMEWORK_LABEL`). */
 export const HOMEWORK_LABEL = "Replace this lesson with homework";
-/** Why homework for after a lesson cannot go on a spare lesson (the API refuses it too). */
-export const HOMEWORK_ON_SPARE =
-  "Homework goes on a lesson from your scheme of work: a spare lesson can change when the plan changes.";
 /** Why it cannot go on a lesson that is not taught in class. */
 export const HOMEWORK_NOT_IN_CLASS =
   "Homework to check goes on a lesson you teach in class.";
@@ -82,7 +79,7 @@ function moveRefusal(card: CardModel, date: IsoDate, today: IsoDate) {
  * The actions of one lesson card, in menu order: the single model the board's
  * menu and the lesson drawer both list. Move to…; then, for her own lesson,
  * merge with the next (or split a merged pair); "Add homework for after this
- * lesson" (a note she saves, B.4: listed with its reason on a spare lesson);
+ * lesson" (a note she saves, B.4; a spare lesson's is kept by its slot);
  * "Replace this lesson with homework" (a plan change); Unpin when
  * it is pinned; for a spare lesson, rename or set a purpose; and A lesson was
  * lost…. What the board cannot know (the freeze horizon, the next lesson) the
@@ -118,9 +115,8 @@ export function lessonActions(
     ? {
         id: "add-homework",
         label: ADD_HOMEWORK_LABEL,
-        unavailable: spare
-          ? HOMEWORK_ON_SPARE
-          : card.state === "homework" || card.state === "declared"
+        unavailable:
+          card.state === "homework" || card.state === "declared"
             ? HOMEWORK_NOT_IN_CLASS
             : null,
       }

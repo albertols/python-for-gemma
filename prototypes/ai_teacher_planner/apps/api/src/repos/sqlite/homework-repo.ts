@@ -7,6 +7,7 @@ interface Record_ {
   course_id: string;
   group_id: string;
   lesson_id: string;
+  set_in_slot_key: string;
   text: string;
   due_kind: "next-lesson" | "date";
   due_date: string | null;
@@ -19,6 +20,7 @@ const toHomework = (r: Record_): Homework => ({
   courseId: r.course_id,
   groupId: r.group_id,
   lessonId: r.lesson_id,
+  setInSlotKey: r.set_in_slot_key,
   text: r.text,
   due:
     r.due_kind === "date" && r.due_date !== null
@@ -46,13 +48,14 @@ export function createHomeworkRepo(db: Database): HomeworkRepo {
     get,
     insert(h) {
       db.prepare(
-        `insert into homework (id, course_id, group_id, lesson_id, text, due_kind, due_date, checked_at, created_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `insert into homework (id, course_id, group_id, lesson_id, set_in_slot_key, text, due_kind, due_date, checked_at, created_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         h.id,
         h.courseId,
         h.groupId,
         h.lessonId,
+        h.setInSlotKey,
         h.text,
         h.due.kind,
         h.due.kind === "date" ? h.due.date : null,
