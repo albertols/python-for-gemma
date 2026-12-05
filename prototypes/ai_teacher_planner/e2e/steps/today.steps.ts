@@ -89,6 +89,32 @@ Given("13 1 has a plan and a file for today's lesson", async ({ request }) => {
   expect(file.ok()).toBe(true);
 });
 
+Given(
+  '13 1 has homework "Read pages 40 to 42" due today',
+  async ({ request }) => {
+    // set in 13 1's lesson on Wednesday 18 November, due at the next lesson: today
+    const waiting = (await (await request.get("/api/checkin")).json()) as {
+      weeks: {
+        lessons: { groupId: string; lessonId: string; slotKey: string }[];
+      }[];
+    };
+    const set = waiting.weeks
+      .flatMap((w) => w.lessons)
+      .find((l) => l.groupId === "13 1" && l.slotKey.includes("|2026-11-18|"));
+    expect(set).toBeTruthy();
+    const res = await request.post("/api/homework", {
+      data: {
+        groupId: "13 1",
+        lessonId: set?.lessonId,
+        slotKey: set?.slotKey,
+        text: "Read pages 40 to 42",
+        due: { kind: "next-lesson" },
+      },
+    });
+    expect(res.ok()).toBe(true);
+  },
+);
+
 Then("Today's header counts the lessons", async ({ page }) => {
   await expect(page.locator("main header")).toContainText(/\d+ lessons? today/);
 });

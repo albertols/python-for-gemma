@@ -37,19 +37,23 @@ const MONDAYS = [
   "2026-11-09",
 ];
 
-test("six waiting weeks show the oldest four and say how many are left", () => {
+test("six waiting weeks show only the oldest, with one button for the other five", () => {
   const out = html(MONDAYS.map((m) => week(m, ["13 1"])));
-  expect(out.match(/<h3/g)).toHaveLength(4);
+  expect(out.match(/<h3/g)).toHaveLength(1);
   expect(out).toContain("Week of Monday 5 October");
-  expect(out).toContain("Week of Monday 26 October");
-  expect(out).not.toContain("Week of Monday 2 November");
-  expect(out).toContain("and 2 more weeks");
+  expect(out).not.toContain("Week of Monday 12 October");
+  expect(out).toContain("5 more weeks wait for an answer — Show");
+  expect(out).toContain('aria-expanded="false"');
 });
 
-test("four weeks or fewer say nothing about more", () => {
-  expect(html(MONDAYS.slice(0, 4).map((m) => week(m, ["13 1"])))).not.toContain(
-    "more week",
-  );
+test("one week waiting has no button for others", () => {
+  const out = html([week(MONDAYS[0] ?? "", ["13 1"])]);
+  expect(out).not.toContain("more week");
+});
+
+test("two weeks: the second waits behind a button", () => {
+  const out = html(MONDAYS.slice(0, 2).map((m) => week(m, ["13 1"])));
+  expect(out).toContain("1 more week waits for an answer — Show");
 });
 
 test("each group has one button for its whole week and each lesson its own way out", () => {

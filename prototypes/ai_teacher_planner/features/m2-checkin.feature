@@ -31,10 +31,17 @@ Feature: Weekly check-in
     And the page has no serious accessibility violations
 
   Scenario: Three weeks away
-    Given three weeks of lessons have not been confirmed
+    Given three weeks of lessons are waiting and only the oldest is open
+    Then the check-in shows the oldest week and one button for the 2 others
+    When I show the other waiting weeks
     Then the check-in shows three weeks, oldest first
     And every waiting lesson is listed under its own week
     And Today still shows today's lessons above it
+
+  Scenario: Answering the oldest week opens the next
+    Given three weeks of lessons are waiting and only the oldest is open
+    When I confirm every group in the oldest week
+    Then the next week is open and one button holds the last
 
   Scenario: The two halves of a double are told apart
     Given three weeks of lessons have not been confirmed

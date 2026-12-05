@@ -22,6 +22,7 @@ import {
   moreWeeksSentence,
   NOTHING_TO_CONFIRM,
   OTHER_OUTCOMES,
+  otherWeeksButton,
   type WaitingLesson,
   type WaitingWeek,
   weekHeading,
@@ -183,6 +184,11 @@ export function CheckInView({
   const headingId = useId();
   const { shown, hidden } = weeksToShow(weeks);
   const [open, setOpen] = useState<string | null>(null);
+  // she works through the oldest week; the rest wait behind one button. Once the
+  // oldest is answered it leaves the list and the next one is the oldest.
+  const [showOthers, setShowOthers] = useState(false);
+  const [oldest, ...others] = shown;
+  const waitingOthers = others.length + hidden;
   const openers = useRef(new Map<string, HTMLButtonElement>());
   const closeForm = (key: string) => {
     setOpen(null);
@@ -205,11 +211,11 @@ export function CheckInView({
           {error}
         </p>
       ) : null}
-      {shown.length === 0 ? (
+      {!oldest ? (
         <p>{NOTHING_TO_CONFIRM}</p>
       ) : (
         <div className="space-y-4">
-          {shown.map((week) => (
+          {[oldest, ...(showOthers ? others : [])].map((week) => (
             <WeekSection
               key={week.weekOf}
               week={week}
@@ -222,7 +228,16 @@ export function CheckInView({
               onSave={onSave}
             />
           ))}
-          {hidden > 0 ? (
+          {waitingOthers > 0 ? (
+            <Button
+              type="button"
+              aria-expanded={showOthers}
+              onClick={() => setShowOthers((v) => !v)}
+            >
+              {otherWeeksButton(waitingOthers, showOthers)}
+            </Button>
+          ) : null}
+          {hidden > 0 && showOthers ? (
             <p className="text-muted-foreground">{moreWeeksSentence(hidden)}</p>
           ) : null}
         </div>

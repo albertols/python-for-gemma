@@ -18,6 +18,16 @@ const dayWords = (iso: string) =>
   });
 
 const LAST_WEEK = "2026-11-16";
+
+/** The check-in opens on the oldest week; the other waiting weeks come with its one button. */
+async function showAllWaitingWeeks(page: Page, weeks: number) {
+  const region = page.getByRole("region", {
+    name: "Did these happen as planned?",
+  });
+  const button = region.getByRole("button", { name: /more weeks? wait/ });
+  await button.click();
+  await expect(region.getByRole("heading", { level: 3 })).toHaveCount(weeks);
+}
 const checkIn = (page: Page) =>
   page.getByRole("region", { name: "Did these happen as planned?" });
 const weekOf = (page: Page, monday: string) =>
@@ -61,6 +71,7 @@ Given(
   async ({ page, request }) => {
     await resetTo(request, "m2-planned");
     await page.goto("/");
+    await showAllWaitingWeeks(page, 3);
     await expect(weekOf(page, LAST_WEEK)).toBeVisible();
   },
 );
@@ -70,8 +81,38 @@ Given(
   async ({ page, request }) => {
     await resetTo(request, "m2-planned");
     await page.goto("/");
+    await showAllWaitingWeeks(page, 3);
+  },
+);
+
+Given(
+  "three weeks of lessons are waiting and only the oldest is open",
+  async ({ page, request }) => {
+    await resetTo(request, "m2-planned");
+    await page.goto("/");
     await expect(checkIn(page).getByRole("heading", { level: 3 })).toHaveCount(
-      3,
+      1,
+    );
+  },
+);
+
+When("I confirm every group in the oldest week", async ({ page }) => {
+  const week = weekOf(page, "2026-10-26");
+  const buttons = week.getByRole("button", { name: /^Confirm / });
+  for (let left = await buttons.count(); left > 0; left--) {
+    await buttons.first().click();
+    await expect(buttons).toHaveCount(left - 1);
+  }
+});
+
+Then(
+  "the next week is open and one button holds the last",
+  async ({ page }) => {
+    await expect(checkIn(page).getByRole("heading", { level: 3 })).toHaveText([
+      `Week of ${dayWords("2026-11-09")}`,
+    ]);
+    await expect(otherWeeks(page)).toHaveText(
+      "1 more week waits for an answer — Show",
     );
   },
 );
@@ -251,6 +292,28 @@ Then(
     ).toHaveCount(1);
   },
 );
+
+const otherWeeks = (page: Page) =>
+  checkIn(page).getByRole("button", { name: /more weeks? wait/ });
+
+Then(
+  "the check-in shows the oldest week and one button for the 2 others",
+  async ({ page }) => {
+    await expect(checkIn(page).getByRole("heading", { level: 3 })).toHaveText([
+      `Week of ${dayWords("2026-10-26")}`,
+    ]);
+    const button = otherWeeks(page);
+    await expect(button).toHaveText("2 more weeks wait for an answer — Show");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  },
+);
+
+When("I show the other waiting weeks", async ({ page }) => {
+  const button = otherWeeks(page);
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+});
 
 Then("the check-in shows three weeks, oldest first", async ({ page }) => {
   await expect(checkIn(page).getByRole("heading", { level: 3 })).toHaveText([

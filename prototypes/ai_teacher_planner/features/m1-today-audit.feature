@@ -9,10 +9,13 @@ Feature: Today and slot audit
   Scenario: Today's lessons are cards with the plan and files on them
     Given the course has an accepted plan
     And 13 1 has a plan and a file for today's lesson
+    And 13 1 has homework "Read pages 40 to 42" due today
     When I open the app
     Then Today's header says "Week 1"
     And Today's header counts the lessons
     And the lesson "13 1" shows its plan "Case study on pricing" and file "Starter.pdf" on its card
+    And I see "Check homework: 13 1, Read pages 40 to 42"
+    And the page has no serious accessibility violations in either theme
 
   Scenario: Today on a phone does not scroll sideways
     Given the course has an accepted plan

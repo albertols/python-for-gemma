@@ -79,6 +79,10 @@ export function weeksToShow(weeks: readonly WaitingWeek[]): {
 export const moreWeeksSentence = (n: number): string =>
   n === 1 ? "and 1 more week" : `and ${n} more weeks`;
 
+/** The one button that holds the weeks after the oldest. */
+export const otherWeeksButton = (n: number, open: boolean): string =>
+  `${n === 1 ? "1 more week waits" : `${n} more weeks wait`} for an answer — ${open ? "Hide" : "Show"}`;
+
 export const weekHeading = (monday: string): string =>
   `Week of ${fullDay(monday)}`;
 
