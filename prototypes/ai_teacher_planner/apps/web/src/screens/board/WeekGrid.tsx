@@ -23,6 +23,7 @@ export function WeekGrid({
   wide = false,
   selected = null,
   onOpenDay,
+  showPlans = false,
 }: {
   week: BoardWeek;
   caption: string;
@@ -34,6 +35,8 @@ export function WeekGrid({
   selected?: string | null | undefined;
   /** Given, a day's heading is a button that opens that day, and so is a double-click on the day. */
   onOpenDay?: ((date: string) => void) | undefined;
+  /** The Day view: each lesson shows its plan and files directly. */
+  showPlans?: boolean;
 }) {
   return (
     <table
@@ -129,6 +132,7 @@ export function WeekGrid({
                   }
                   reason={reasonOf(day)}
                   onOpenDay={onOpenDay}
+                  showPlan={showPlans}
                 />
               );
             })}

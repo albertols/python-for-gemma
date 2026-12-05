@@ -188,6 +188,11 @@ export function summary(repos: Repos) {
   }));
 }
 
+/** Every lesson's plan and files in one read, for the cards that show them. */
+export function allNotes(repos: Repos): LessonNoteView[] {
+  return repos.lessonNotes.list().map((n) => viewOf(n.groupId, n.lessonId, n));
+}
+
 /** Notes and files for lessons the plans no longer hold (taken out of the scheme). They are kept. */
 export function removedFromPlan(repos: Repos): RemovedLessonNote[] {
   const inPlan = lessonsInPlans(repos);

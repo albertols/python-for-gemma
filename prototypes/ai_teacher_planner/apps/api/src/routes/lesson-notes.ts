@@ -4,6 +4,7 @@ import type { MaterialStore } from "../materials/store.ts";
 import { receiveUpload } from "../materials/upload.ts";
 import type { Repos } from "../repos/ports.ts";
 import {
+  allNotes,
   attachMaterial,
   checkedLesson,
   findMaterial,
@@ -92,6 +93,18 @@ const summaryRoute = createRoute({
           ),
         }),
       ),
+    },
+  },
+});
+const allRoute = createRoute({
+  method: "get",
+  path: "/api/lesson-notes/all",
+  ...guard("lesson-plans", "view"),
+  responses: {
+    200: {
+      description:
+        "Every lesson that has a plan or files, with its text and its files, in one read: the Day view and an opened card show them without asking once for each lesson",
+      content: json(z.object({ items: z.array(note) })),
     },
   },
 });
@@ -192,6 +205,7 @@ export function lessonNoteRoutes(deps: {
       );
     })
     .openapi(summaryRoute, (c) => c.json({ items: summary(repos) }, 200))
+    .openapi(allRoute, (c) => c.json({ items: allNotes(repos) }, 200))
     .openapi(removedRoute, (c) =>
       c.json({ items: removedFromPlan(repos) }, 200),
     )

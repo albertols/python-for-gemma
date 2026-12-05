@@ -613,3 +613,25 @@ test("starting the planner sweeps old .part files from data/materials and leaves
   expect(warn.mock.calls.flat().join(" ")).toMatch(/1 file.*no entry/);
   warn.mockRestore();
 });
+
+test("one read gives every lesson's plan and files, so a day does not ask once for each card", async () => {
+  const { app } = await planner();
+  expect((await get(app, "/api/lesson-notes/all")).body.items).toEqual([]);
+  await putNote(app, "13 1", "ch3#2", { text: "Starter, then the case study" });
+  const up = await attach(app, "13 1", "ch3#2", "Case.pdf", pdf());
+  await attach(app, "13 3", "ch4#1", "Slides.pdf", pdf());
+  const { status, body } = await get(app, "/api/lesson-notes/all");
+  expect(status).toBe(200);
+  const items = body.items as Json[];
+  expect(items).toHaveLength(2);
+  const one = items.find((i) => i.groupId === "13 1");
+  expect(one.lessonId).toBe("ch3#2");
+  expect(one.text).toBe("Starter, then the case study");
+  expect(one.materials.map((m: Json) => [m.id, m.name])).toEqual([
+    [up.body.id, "Case.pdf"],
+  ]);
+  // the stored name never leaves the server
+  expect(JSON.stringify(body)).not.toContain("storedName");
+  // a route of its own: it is not read as a lesson's query
+  expect((await get(app, "/api/lesson-notes/all")).status).toBe(200);
+});

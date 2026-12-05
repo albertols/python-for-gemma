@@ -36,9 +36,27 @@ async function switchTheme(page: Page) {
   await expect(page.locator("html")).toHaveAttribute("data-theme", other);
 }
 
-/** Enter on Prices 1 of 2's title opens its drawer, with the focus inside it. */
+/**
+ * Enter on Prices 1 of 2's title opens the card in place (M5b B.3); "More…" in
+ * it opens the drawer. A card left open by the last visit is not toggled shut.
+ */
+async function openDrawerFromTitle(page: Page, byKeyboard: boolean) {
+  const title = titleOf(page);
+  if ((await title.getAttribute("aria-expanded")) !== "true") {
+    if (byKeyboard) await press(page, title);
+    else await title.click();
+  }
+  await expect(title).toHaveAttribute("aria-expanded", "true");
+  const more = page
+    .locator('td[data-group="13 1"][data-date="2026-11-30"][data-period="5"]')
+    .getByRole("button", { name: /^More/ });
+  if (byKeyboard) await press(page, more);
+  else await more.click();
+}
+
+/** Enter on Prices 1 of 2's title, then Enter on "More…", opens its drawer, with the focus inside it. */
 async function openPricesByKeyboard(page: Page) {
-  await press(page, titleOf(page));
+  await openDrawerFromTitle(page, true);
   await expect(drawer(page)).toBeVisible();
   await expect(
     drawer(page).getByRole("heading", { name: "Prices · 1 of 2" }),
@@ -90,7 +108,7 @@ Then(
 When("I open a teaching lesson", async ({ page, request }) => {
   await resetTo(request, "m2-planned");
   await page.goto("/board?w1=2026-11-30");
-  await titleOf(page).click();
+  await openDrawerFromTitle(page, false);
   await expect(drawer(page)).toBeVisible();
 });
 

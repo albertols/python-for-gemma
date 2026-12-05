@@ -2,6 +2,7 @@ import type { GroupId, IsoDate } from "@planner/domain";
 import {
   createContext,
   type KeyboardEvent,
+  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -69,6 +70,7 @@ export function DrawerFacts({
   error,
   onAction,
   whyOpen = false,
+  plan = null,
 }: {
   request: DrawerRequest;
   data: ExplainData | undefined;
@@ -76,6 +78,8 @@ export function DrawerFacts({
   onAction: (id: LessonAction["id"]) => void;
   /** Opens "Why is this here?" at the start (for a picture or a test). */
   whyOpen?: boolean;
+  /** Her plan for the lesson and its files: right under the details, before "Why is this here?". */
+  plan?: ReactNode;
 }) {
   const ids = useId();
   const { card } = request;
@@ -111,6 +115,7 @@ export function DrawerFacts({
           </>
         ) : null}
       </dl>
+      {plan}
       {data ? (
         <WhyPopover explanation={data.explanation} defaultOpen={whyOpen} />
       ) : error ? (
@@ -322,17 +327,19 @@ export function LessonDrawer({
             data={explain.data}
             error={explain.error?.message ?? null}
             onAction={onAction}
+            plan={
+              card.kind === "flex" || card.kind === "assessment"
+                ? null
+                : card.lessonIds.map((id) => (
+                    <div key={id}>
+                      {card.lessonIds.length > 1 ? (
+                        <h3 className="mb-1 font-semibold">{nameOf(id)}</h3>
+                      ) : null}
+                      <LessonNotes groupId={request.groupId} lessonId={id} />
+                    </div>
+                  ))
+            }
           />
-          {card.kind === "flex" || card.kind === "assessment"
-            ? null
-            : card.lessonIds.map((id) => (
-                <div key={id} className="mt-4">
-                  {card.lessonIds.length > 1 ? (
-                    <h3 className="mb-1 font-semibold">{nameOf(id)}</h3>
-                  ) : null}
-                  <LessonNotes groupId={request.groupId} lessonId={id} />
-                </div>
-              ))}
         </div>
       ) : null}
     </dialog>

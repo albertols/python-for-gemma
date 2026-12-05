@@ -9,6 +9,7 @@ import {
   useId,
 } from "react";
 import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
+import { LessonGlance } from "../../components/LessonGlance.tsx";
 import { fullDay } from "../../lib/dates.ts";
 import { NEEDS_DECISION } from "../../lib/plan-words.ts";
 import { groupColour } from "../../theme/group-colours.ts";
@@ -20,8 +21,13 @@ import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
 import { useDragCard, useDropSlot } from "./dnd-adapter.tsx";
 import { OpenLessonChange } from "./LessonChangeDialog.tsx";
-import { type DrawerRequest, OpenLessonDrawer } from "./LessonDrawer.tsx";
+import {
+  type DrawerRequest,
+  drawerTitle,
+  OpenLessonDrawer,
+} from "./LessonDrawer.tsx";
 import { LessonMenu } from "./LessonMenu.tsx";
+import { expansionKey, LessonExpansion } from "./lesson-expansion.ts";
 import { DragTargets, OpenMoveLesson } from "./MoveDialog.tsx";
 import { type LessonAction, lessonActions } from "./move-model.ts";
 
@@ -119,6 +125,7 @@ export function SlotCell({
   colour,
   reason,
   onOpenDay,
+  showPlan = false,
 }: {
   cell: BoardCell;
   /** The group's colour token (g1 to g6), when the cell is a lesson. */
@@ -127,6 +134,8 @@ export function SlotCell({
   reason: string | null;
   /** A double-click on the cell itself (not on a button in it) opens its day. */
   onOpenDay?: ((date: string) => void) | undefined;
+  /** The Day view: each lesson shows its plan and files at once, so its title opens the drawer instead of opening the card. */
+  showPlan?: boolean;
 }) {
   const when = `${fullDay(cell.date)}, period ${cell.period}`;
   const descriptionId = useId();
@@ -134,6 +143,7 @@ export function SlotCell({
   const openMove = useContext(OpenMoveLesson);
   const openChange = useContext(OpenLessonChange);
   const openDrawer = useContext(OpenLessonDrawer);
+  const expansion = useContext(LessonExpansion);
   // a lesson being dragged: this slot may take it, refuse it (with the planner's reason), or not react at all
   const drag = useContext(DragTargets);
   const slotKey = `${cell.slot?.groupId ?? ""}|${cell.date}|${cell.period}`;
@@ -276,6 +286,12 @@ export function SlotCell({
       openDrawer && drawer
         ? (returnTo: HTMLElement | null) => openDrawer.open(drawer, returnTo)
         : undefined;
+    // a lesson from the scheme can be opened in place to show her plan and files; a spare lesson or an assessment has none
+    const glanceable =
+      card !== null && card.kind !== "flex" && card.kind !== "assessment";
+    const key = card ? expansionKey(slot.groupId, card.id) : "";
+    const canExpand = glanceable && !showPlan && expansion !== null;
+    const expanded = canExpand && expansion?.expanded === key;
     // M on a focus stop of the card (its title, its menu button, a spare lesson's own button) opens Move to…
     const onKeyDown = (e: KeyboardEvent<HTMLTableCellElement>) => {
       if (e.key.toLowerCase() !== "m" || e.ctrlKey || e.metaKey || e.altKey)
@@ -344,11 +360,14 @@ export function SlotCell({
               card={card}
               status={slot.status}
               popoverOnLeft={weekdayOf(cell.date) >= 4}
+              expanded={canExpand ? expanded : undefined}
               onOpen={
-                openThis
-                  ? (e: MouseEvent<HTMLButtonElement>) =>
-                      openThis(e.currentTarget)
-                  : undefined
+                canExpand
+                  ? () => expansion?.toggle(key)
+                  : openThis
+                    ? (e: MouseEvent<HTMLButtonElement>) =>
+                        openThis(e.currentTarget)
+                    : undefined
               }
             />
           ) : declared ? (
@@ -363,6 +382,32 @@ export function SlotCell({
             </span>
           ) : null}
         </DragCard>
+        {card && glanceable && (expanded || showPlan) ? (
+          <div data-lesson-glance>
+            <LessonGlance
+              groupId={slot.groupId}
+              lessonIds={card.lessonIds}
+              words={card.extra ? card.title : drawerTitle(card)}
+            />
+            {expanded && openThis ? (
+              <button
+                type="button"
+                onClick={(e) =>
+                  openThis(
+                    e.currentTarget
+                      .closest("td")
+                      ?.querySelector<HTMLElement>("[data-title-stop]") ??
+                      e.currentTarget,
+                  )
+                }
+                className="mt-1 block rounded-sm text-[11px] font-semibold underline underline-offset-2"
+              >
+                More…
+                <span className="sr-only"> and open the lesson</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {reacts && drop.canDrop ? (
           <strong
             aria-hidden="true"

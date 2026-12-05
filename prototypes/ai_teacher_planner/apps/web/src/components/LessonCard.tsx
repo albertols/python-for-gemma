@@ -84,6 +84,7 @@ export function LessonCard({
   popoverOnLeft = false,
   defaultOpen = false,
   onOpen,
+  expanded,
 }: {
   card: CardModel;
   status: SlotStatus;
@@ -93,6 +94,8 @@ export function LessonCard({
   popoverOnLeft?: boolean;
   /** The title is a button, a focus stop of its own ("Open {title}"), that does this. */
   onOpen?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined;
+  /** Given, the title opens the card in place to show her plan and files, and says whether it is open. */
+  expanded?: boolean | undefined;
 }) {
   const ai = card.provenance.origin === "ai" ? card.provenance.ai : null;
   // an assessment card says "Assessment" on its second line, so its first is the title alone
@@ -130,6 +133,7 @@ export function LessonCard({
               type="button"
               data-title-stop
               aria-label={`Open ${words}`}
+              aria-expanded={expanded}
               onClick={onOpen}
               className={`${face} w-full rounded-sm text-left`}
             >

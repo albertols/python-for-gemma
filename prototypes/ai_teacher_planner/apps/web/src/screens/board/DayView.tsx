@@ -43,6 +43,7 @@ export function DayPanel({
           caption={heading}
           colours={colours}
           wide
+          showPlans
         />
       ) : null}
     </section>

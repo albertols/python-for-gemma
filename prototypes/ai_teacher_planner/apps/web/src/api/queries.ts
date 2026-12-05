@@ -1393,6 +1393,7 @@ function invalidateLessonNotes(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: ["lesson-note"] });
   void qc.invalidateQueries({ queryKey: ["lesson-notes-summary"] });
   void qc.invalidateQueries({ queryKey: ["lesson-notes-removed"] });
+  void qc.invalidateQueries({ queryKey: ["lesson-notes-all"] });
 }
 
 export function useLessonNote(groupId: string, lessonId: string) {
@@ -1768,6 +1769,18 @@ export function useHlHelper(courseId: string) {
     queryFn: () =>
       call<HlHelperData>(() =>
         api.api.hl[":courseId"].$get({ param: { courseId } }),
+      ),
+  });
+}
+
+/** Every lesson's plan and files in one read: the Day view and an opened card show them without one request for each lesson. */
+export function useLessonNotesAll(enabled = true) {
+  return useQuery({
+    queryKey: ["lesson-notes-all"],
+    enabled,
+    queryFn: () =>
+      call<{ items: LessonNoteData[] }>(() =>
+        api.api["lesson-notes"].all.$get(),
       ),
   });
 }

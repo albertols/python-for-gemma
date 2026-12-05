@@ -152,3 +152,15 @@ test("while the planner answers, the drawer says so; a failure is an alert", () 
     'role="alert"',
   );
 });
+
+test("her plan and files come first, then why the lesson is here, then the actions", () => {
+  const html = render({
+    plan: <section>PLAN-AND-MATERIALS</section>,
+  });
+  const at = (s: string) => html.indexOf(s);
+  expect(at("PLAN-AND-MATERIALS")).toBeGreaterThan(at("Room"));
+  expect(at("PLAN-AND-MATERIALS")).toBeLessThan(at("Why is this here?"));
+  expect(at("Why is this here?")).toBeLessThan(at("Specification points"));
+  expect(at("Specification points")).toBeLessThan(at("History"));
+  expect(at("History")).toBeLessThan(at("Actions"));
+});
