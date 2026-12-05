@@ -29,6 +29,7 @@ const STATE_MARK: Record<PlacementState, string> = {
   cover: "↔ ",
   homework: "⌂ ",
   skipped: "✕ ",
+  half: "◐ ",
   declared: "",
 };
 

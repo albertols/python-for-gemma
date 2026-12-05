@@ -59,6 +59,9 @@ export type PlacementView = Omit<Placement, "purpose"> & {
   extra: ExtraNote | null;
 };
 
+/** What a lesson that carries on after "Half done" is called beside its title. */
+export const CONTINUED = " (continued)";
+
 /** A spare lesson's title when she has not given it one. */
 export const SPARE_TITLE = "Spare lesson";
 /** A revision-block lesson's title when she has not given it one (plan Task 2.3). */
@@ -146,6 +149,23 @@ export function placementsIn(
     );
     const shown = (p: Placement, date: IsoDate): Placement["state"] =>
       shownState(p, date, logged, today);
+    // a lesson she logged half done carries on in a later slot: that one is "(continued)"
+    const halfAt = new Map<string, string>();
+    for (const q of head.snapshot.placements) {
+      if (q.slotKey === null || shown(q, partsOf(q.slotKey).date) !== "half")
+        continue;
+      const key = `${q.groupId}\u0000${q.lessonId}`;
+      const was = halfAt.get(key);
+      if (was === undefined || was < q.slotKey) halfAt.set(key, q.slotKey);
+    }
+    const continues = (p: Placement): boolean => {
+      const was = halfAt.get(`${p.groupId}\u0000${p.lessonId}`);
+      return (
+        was !== undefined &&
+        p.slotKey !== null &&
+        partsOf(was).date < partsOf(p.slotKey).date
+      );
+    };
     for (const p of head.snapshot.placements) {
       if (p.slotKey === null) continue;
       const { date, period } = partsOf(p.slotKey);
@@ -201,7 +221,7 @@ export function placementsIn(
         index: extra ? own + extra.n : Number(n),
         of: item ? own + more : null,
         // an item taken out of the scheme after the plan was accepted keeps its id
-        title: item?.title ?? itemId,
+        title: `${item?.title ?? itemId}${continues(p) ? CONTINUED : ""}`,
         kind: item?.kind ?? "teaching",
         // an extra lesson is the engine's, whoever made the chapter
         provenance: extra ? ENGINE : (item?.provenance ?? ENGINE),

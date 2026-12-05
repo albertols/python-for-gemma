@@ -8,6 +8,7 @@ import {
   lessonLabel,
   MAX_WEEKS,
   moreWeeksSentence,
+  OTHER_OUTCOMES,
   type WaitingLesson,
   weekHeading,
   weeksToShow,
@@ -160,4 +161,13 @@ test("the check-in titles an extra 'Prices 3 of 3 · extra', and an answer says 
   expect(lessonLabel({ ...own, lessonId: "ch4#2", index: 2 })).toBe(
     "Prices 2 of 3, Friday 4 December, period 6",
   );
+});
+
+test('the answers beside "as planned" use her words, and the stored values are unchanged', () => {
+  expect(OTHER_OUTCOMES).toEqual([
+    { value: "cover", label: "Cover" },
+    { value: "skipped", label: "Not finished: teach it again" },
+    { value: "half", label: "Half done: carry on next lesson" },
+    { value: "homework", label: "Set as homework" },
+  ]);
 });

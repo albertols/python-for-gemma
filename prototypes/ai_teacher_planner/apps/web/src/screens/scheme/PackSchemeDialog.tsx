@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { type ImportPreview, usePackPreview } from "../../api/queries.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { failureText, SchemePreviewBody } from "./ImportSchemeDialog.tsx";
+import { unitLabel } from "./scheme-model.ts";
 
 interface UnitChoice {
   id: string;
@@ -102,7 +103,7 @@ export function PackSchemeDialog({
     .filter((u) => u.inScope)
     .map((u) => ({
       id: u.id,
-      label: `Unit ${u.code}: ${u.title}`,
+      label: unitLabel(u),
       included: true,
     }));
   const [core, setCore] = useState<UnitChoice[]>(start);

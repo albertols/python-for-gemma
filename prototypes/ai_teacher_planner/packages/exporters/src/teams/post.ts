@@ -6,7 +6,8 @@ import type { ExportLesson, HeldBack } from "../model.ts";
 /** What a Teams post says after the title, for the states a class needs to know about. */
 const SUFFIX: Partial<Record<PlacementState, string>> = {
   cover: " (cover)",
-  skipped: " (not taught)",
+  skipped: " (not finished: teach it again)",
+  half: " (half done: carry on next lesson)",
   homework: " (homework)",
 };
 

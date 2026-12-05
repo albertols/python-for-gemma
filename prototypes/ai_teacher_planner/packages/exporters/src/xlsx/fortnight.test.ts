@@ -77,12 +77,16 @@ test("a room and a state other than planned are shown in the cell", async () => 
       lesson({ period: 1, room: "S12", state: "taught", title: "T" }),
       lesson({ period: 3, state: "assumed", title: "A" }),
       lesson({ period: 5, state: "cover", title: "C" }),
+      lesson({ date: "2026-11-24", period: 1, state: "skipped", title: "S" }),
+      lesson({ date: "2026-11-24", period: 3, state: "half", title: "H" }),
     ],
   });
   const w1 = wb.getWorksheet("Week 1") as ExcelJS.Worksheet;
   expect(text(w1, "B2")).toBe("13 1\nT\nRoom S12\nTaught");
   expect(text(w1, "B4")).toBe("13 1\nA\nAssumed, not confirmed");
   expect(text(w1, "B6")).toBe("13 1\nC\nCover");
+  expect(text(w1, "C2")).toBe("13 1\nS\nNot finished: teach it again");
+  expect(text(w1, "C4")).toBe("13 1\nH\nHalf done: carry on next lesson");
 });
 
 test("a double period from the timetable is one merged cell", async () => {

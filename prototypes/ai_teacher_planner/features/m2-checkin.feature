@@ -19,6 +19,17 @@ Feature: Weekly check-in
     And the note was saved with the answer
     And the preview labels the skipped lesson as a correction
 
+  Scenario: Not finished and half done are two answers of their own
+    Given last week's lessons have not been confirmed
+    When I answer one of 13 3's lessons with "Not finished: teach it again"
+    Then the answer was written as "skipped"
+    When I answer one of 13 1's lessons with "Half done: carry on next lesson"
+    Then the answer was written as "half"
+    And the page has no serious accessibility violations
+    When I switch to the light theme and reload
+    Then the theme is light
+    And the page has no serious accessibility violations
+
   Scenario: Three weeks away
     Given three weeks of lessons have not been confirmed
     Then the check-in shows three weeks, oldest first

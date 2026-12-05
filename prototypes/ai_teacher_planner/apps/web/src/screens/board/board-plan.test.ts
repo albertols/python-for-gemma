@@ -495,10 +495,11 @@ test("every state has its own words, so colour is never the only difference", ()
     taught: "Taught",
     cover: "Cover",
     homework: "Set as homework",
-    skipped: "Skipped",
+    skipped: "Not finished: teach it again",
+    half: "Half done: carry on next lesson",
     declared: "Declared",
   });
-  expect(new Set(Object.values(STATE_LABEL)).size).toBe(7);
+  expect(new Set(Object.values(STATE_LABEL)).size).toBe(8);
 });
 
 test("a spare lesson opens to the explanation of what it is for", () => {
@@ -587,6 +588,7 @@ test("each state's words are drawn in the cell, not only told to a reader", () =
     "cover",
     "homework",
     "skipped",
+    "half",
   ] as const) {
     const cards = new Map([[lesson.slotKey, { ...lesson, state }]]);
     const cell = cellAt(
@@ -602,7 +604,8 @@ test("each state's words are drawn in the cell, not only told to a reader", () =
     taught: "✓ Taught",
     cover: "↔ Cover",
     homework: "⌂ Set as homework",
-    skipped: "✕ Skipped",
+    skipped: "✕ Not finished: teach it again",
+    half: "◐ Half done: carry on next lesson",
   });
 });
 

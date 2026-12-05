@@ -37,6 +37,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0015_hl_map",
     "0016_revision_decisions",
     "0017_course_end",
+    "0018_log_half",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -79,6 +80,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0015_hl_map" },
     { version: "0016_revision_decisions" },
     { version: "0017_course_end" },
+    { version: "0018_log_half" },
   ]);
 });
 
@@ -165,6 +167,7 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     "0015_hl_map",
     "0016_revision_decisions",
     "0017_course_end",
+    "0018_log_half",
   ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
@@ -191,8 +194,35 @@ test("0016: a revision stored before it keeps its snapshot and has no record of 
   ).run();
   expect(
     migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
-  ).toEqual(["0016_revision_decisions", "0017_course_end"]);
+  ).toEqual(["0016_revision_decisions", "0017_course_end", "0018_log_half"]);
   expect(
     db.prepare("select id, snapshot, decisions from plan_revisions").all(),
   ).toEqual([{ id: "r1", snapshot: "{}", decisions: null }]);
+});
+
+test("0018: the lesson log keeps its rows and ids and now takes 'half'", () => {
+  const upTo17 = tmp();
+  for (const f of fs.readdirSync(realDir).filter((n) => n < "0018"))
+    fs.copyFileSync(path.join(realDir, f), path.join(upTo17, f));
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: upTo17, beforeMigrating: () => {} });
+  const put = db.prepare(
+    "insert into lesson_log (group_id, lesson_id, slot_key, outcome, recorded_on, note) values (?, ?, ?, ?, ?, ?)",
+  );
+  put.run("13 1", "c1#1", "13 1|2026-11-09|5", "skipped", "2026-11-16", null);
+  expect(() =>
+    put.run("13 1", "c1#2", null, "half", "2026-11-16", null),
+  ).toThrow();
+  expect(
+    migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
+  ).toEqual(["0018_log_half"]);
+  put.run("13 1", "c1#2", null, "half", "2026-11-16", "ran out of time");
+  expect(
+    db
+      .prepare("select id, lesson_id, outcome from lesson_log order by id")
+      .all(),
+  ).toEqual([
+    { id: 1, lesson_id: "c1#1", outcome: "skipped" },
+    { id: 2, lesson_id: "c1#2", outcome: "half" },
+  ]);
 });

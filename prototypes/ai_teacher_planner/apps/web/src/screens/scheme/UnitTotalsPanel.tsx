@@ -4,7 +4,7 @@ import { ApiError } from "../../api/client.ts";
 import { type AiItemView, useReviewItem } from "../../api/jobs.ts";
 import { useSaveUnitTotals } from "../../api/queries.ts";
 import { Button } from "../../components/ui/button.tsx";
-import { totalKeyOf, unitLessons } from "./scheme-model.ts";
+import { totalKeyOf, unitLabel, unitLessons } from "./scheme-model.ts";
 
 const FIELD =
   "rounded-md border border-border bg-background px-2 py-1 text-foreground";
@@ -55,7 +55,7 @@ export function UnitTotalsPanel({
   const rows = pack.units
     .filter((u) => u.inScope)
     .flatMap((u) => {
-      const unit = `Unit ${u.code}: ${u.title}`;
+      const unit = unitLabel(u);
       return trackNames
         ? [
             { key: u.id, label: `${unit} (${trackNames.core})` },

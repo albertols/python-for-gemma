@@ -18,8 +18,9 @@ const HISTORY: ReadonlySet<PlacementState> = new Set([
   "cover",
   "homework",
   "skipped",
+  "half",
 ]);
-/** History that counts as done. A skipped lesson was not taught. */
+/** History that counts as done. A skipped or half-done lesson was not taught (it is planned again). */
 const DELIVERED: ReadonlySet<PlacementState> = new Set([
   "declared",
   "assumed",
@@ -36,7 +37,12 @@ export function slotDate(key: SlotKey): IsoDate {
 }
 const slotPeriod = (key: SlotKey) => Number(key.split("|")[2] ?? 0);
 
-/** Declared, assumed, taught, cover, homework or skipped. */
+/** A lesson she logged as skipped or half done: it was not taught, so it goes back in the plan. */
+export function isNotTaught(p: Pick<Placement, "state">): boolean {
+  return p.state === "skipped" || p.state === "half";
+}
+
+/** Declared, assumed, taught, cover, homework, skipped or half done. */
 export function isHistory(p: Placement): boolean {
   return HISTORY.has(p.state);
 }
@@ -253,7 +259,7 @@ export function carryHistory(args: {
   for (const p of out.history)
     if (DELIVERED.has(p.state)) out.deliveredIds.add(p.lessonId);
   const skippedSlots = new Set(
-    out.history.filter((p) => p.state === "skipped").map((p) => p.slotKey),
+    out.history.filter((p) => isNotTaught(p)).map((p) => p.slotKey),
   );
   out.pastAssessments = previous.assessments
     .filter(

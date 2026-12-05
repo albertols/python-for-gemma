@@ -15,7 +15,8 @@ const STATE_LABEL: Partial<Record<PlacementState, string>> = {
   taught: "Taught",
   cover: "Cover",
   homework: "Homework",
-  skipped: "Skipped",
+  skipped: "Not finished: teach it again",
+  half: "Half done: carry on next lesson",
   assumed: "Assumed, not confirmed",
   declared: "Taught earlier",
 };

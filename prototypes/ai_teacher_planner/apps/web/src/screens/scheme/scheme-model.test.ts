@@ -12,7 +12,7 @@ import {
   syntheticPack,
   syntheticScheme,
 } from "@planner/fixtures";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   addItem,
   askedStatus,
@@ -29,6 +29,7 @@ import {
   totalKeyOf,
   totalsPerGroup,
   trackLabels,
+  unitLabel,
   unitLessons,
   unitOfItem,
   withEdits,
@@ -381,4 +382,13 @@ test("a course that continues says how many lessons continue and when it ends", 
   expect(continuesText(1, "2028-05-31")).toBe(
     "1 lesson continues after this school year (the course ends May 2028)",
   );
+});
+
+describe("unitLabel", () => {
+  test("a code that already says Unit is not given a second one", () => {
+    expect(unitLabel({ code: "Unit 1", title: "Markets" })).toBe(
+      "Unit 1: Markets",
+    );
+    expect(unitLabel({ code: "4", title: "Markets" })).toBe("Unit 4: Markets");
+  });
 });

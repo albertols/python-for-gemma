@@ -18,7 +18,7 @@ import {
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { NewLogEntry, PackStore, Repos } from "../repos/ports.ts";
-import { defaultFlexTitle } from "./placements.ts";
+import { CONTINUED, defaultFlexTitle } from "./placements.ts";
 import { loadPlanInputs } from "./plan-inputs.ts";
 import { planStatus } from "./propose-plan.ts";
 
@@ -100,7 +100,18 @@ function assumedLessons(
         date: p.slotKey.split("|")[1] ?? "",
         title: spare
           ? (flexTitles.get(p.slotKey) ?? defaultFlexTitle(p))
-          : (item?.title ?? itemId),
+          : `${item?.title ?? itemId}${
+              fresh.placements.some(
+                (q) =>
+                  q.groupId === p.groupId &&
+                  q.lessonId === p.lessonId &&
+                  q.state === "half" &&
+                  q.slotKey !== null &&
+                  q.slotKey < (p.slotKey ?? ""),
+              )
+                ? CONTINUED
+                : ""
+            }`,
         index: spare || !item ? null : extra ? own + extra.n : Number(n),
         of: spare || !item ? null : own + total,
         ...(extra ? { extra } : {}),

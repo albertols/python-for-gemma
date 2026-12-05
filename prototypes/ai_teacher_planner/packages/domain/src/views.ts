@@ -107,6 +107,10 @@ export function itemSpans(
 ): ItemSpan[] {
   const logged = loggedOutcomes(log, snapshot.placements);
   const byItem = new Map<string, Map<GroupId, ItemSpan>>();
+  // a lesson she logged as skipped or half done has a second placement where it
+  // is taught again: it is one lesson, and done when any of its placements is
+  const counted = new Set<string>();
+  const countedDone = new Set<string>();
   for (const p of snapshot.placements) {
     const id = parseLessonId(p.lessonId);
     if (id.kind !== "lesson" && id.kind !== "extra") continue;
@@ -122,11 +126,18 @@ export function itemSpans(
       declared: false,
     };
     groupsOf.set(p.groupId, span);
-    span.lessons += 1;
+    const once = `${p.groupId}\u0000${p.lessonId}`;
+    if (!counted.has(once)) {
+      counted.add(once);
+      span.lessons += 1;
+    }
     if (p.state === "declared") span.declared = true;
     const date = p.slotKey === null ? null : slotDate(p.slotKey);
     const state = date === null ? p.state : shownState(p, date, logged, today);
-    if (DONE.has(state)) span.delivered += 1;
+    if (DONE.has(state) && !countedDone.has(once)) {
+      countedDone.add(once);
+      span.delivered += 1;
+    }
     if (date !== null) {
       if (span.from === null || date < span.from) span.from = date;
       if (span.to === null || date > span.to) span.to = date;

@@ -163,9 +163,48 @@ When(
       .first();
     await button.click();
     const form = page.getByRole("group", { name: /^What happened to/ });
-    await form.getByRole("radio", { name: "Skipped" }).check();
+    await form
+      .getByRole("radio", { name: "Not finished: teach it again" })
+      .check();
     await form.getByLabel("Note (optional)").fill(note);
     await checkIn(page).getByRole("button", { name: "Save answer" }).click();
+  },
+);
+
+When(
+  "I answer one of {word} {int}'s lessons with {string}",
+  async ({ page }, year: string, n: number, label: string) => {
+    posted = page.waitForRequest(
+      (r) => r.method() === "POST" && r.url().endsWith("/api/checkin"),
+    );
+    const mine = checkIn(page)
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("heading", { level: 4, name: `${year} ${n}` }),
+      });
+    await mine
+      .getByRole("button", { name: /^Not as planned/ })
+      .first()
+      .click();
+    await page
+      .getByRole("group", { name: /^What happened to/ })
+      .getByRole("radio", { name: label })
+      .check();
+    await checkIn(page).getByRole("button", { name: "Save answer" }).click();
+  },
+);
+
+Then(
+  "the answer was written as {string}",
+  async ({ page }, outcome: string) => {
+    const body = (await posted)?.postDataJSON() as {
+      entries: { outcome: string }[];
+    };
+    expect(body.entries.map((e) => e.outcome)).toEqual([outcome]);
+    // saved: the form is gone
+    await expect(
+      page.getByRole("group", { name: /^What happened to/ }),
+    ).toHaveCount(0);
   },
 );
 
@@ -319,7 +358,7 @@ When(
       .click();
     await page
       .getByRole("group", { name: new RegExp(`period ${period}\\?$`) })
-      .getByRole("radio", { name: "Skipped" })
+      .getByRole("radio", { name: "Not finished: teach it again" })
       .check();
     await checkIn(page).getByRole("button", { name: "Save answer" }).click();
   },
@@ -356,7 +395,9 @@ When(
       .first()
       .click();
     const form = page.getByRole("group", { name: /^What happened to/ });
-    await form.getByRole("radio", { name: "Skipped" }).check();
+    await form
+      .getByRole("radio", { name: "Not finished: teach it again" })
+      .check();
     await form.getByLabel("Note (optional)").fill(note);
   },
 );
@@ -390,6 +431,8 @@ Then(
     );
     const form = page.getByRole("group", { name: /^What happened to/ });
     await expect(form.getByLabel("Note (optional)")).toHaveValue(noteTyped);
-    await expect(form.getByRole("radio", { name: "Skipped" })).toBeChecked();
+    await expect(
+      form.getByRole("radio", { name: "Not finished: teach it again" }),
+    ).toBeChecked();
   },
 );

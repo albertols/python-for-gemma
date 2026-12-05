@@ -42,6 +42,7 @@ export const OTHER_OUTCOMES: readonly {
 }[] = [
   { value: "cover", label: STATE_LABEL.cover },
   { value: "skipped", label: STATE_LABEL.skipped },
+  { value: "half", label: STATE_LABEL.half },
   { value: "homework", label: STATE_LABEL.homework },
 ];
 

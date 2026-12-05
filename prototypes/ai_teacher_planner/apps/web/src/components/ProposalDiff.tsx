@@ -323,6 +323,8 @@ function extraSentence(
     case "state":
       return `${what}${whenOf(e.to ?? e.from)}, ${e.fromState ? STATE_LABEL[e.fromState] : "none"} → ${e.toState ? STATE_LABEL[e.toState] : "none"}`;
     case "correction":
+      if (e.toState === "half")
+        return `${what}half done on ${whenOf(e.from)}, carries on ${whenOf(e.to)}`;
       if (e.toState !== "skipped")
         return `${what}${whenOf(e.from)}, ${e.fromState ? STATE_LABEL[e.fromState] : "none"} → ${e.toState ? STATE_LABEL[e.toState] : "none"}`;
       return `${what}did not happen on ${whenOf(e.from)}, now ${whenOf(e.to)}`;
@@ -360,6 +362,8 @@ export function changeSentence(e: PlanDiffEntry, names: LessonNames): string {
       return `${what}${whenOf(e.to ?? e.from)}, ${e.fromState ? STATE_LABEL[e.fromState] : "none"} → ${e.toState ? STATE_LABEL[e.toState] : "none"}`;
     case "correction":
       // an earlier answer she changed ("it was skipped" is now "taught")
+      if (e.toState === "half")
+        return `${what}half done on ${whenOf(e.from)}, carries on ${whenOf(e.to)}`;
       if (e.toState !== "skipped")
         return `${what}${whenOf(e.from)}, ${e.fromState ? STATE_LABEL[e.fromState] : "none"} → ${e.toState ? STATE_LABEL[e.toState] : "none"}`;
       return `${what}did not happen on ${whenOf(e.from)}, now ${whenOf(e.to)}`;

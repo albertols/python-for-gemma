@@ -31,19 +31,21 @@ test("only this group and this week are in the post", () => {
   expect(text).not.toContain("Sunday before");
 });
 
-test("a cover lesson or a skipped one says so, a planned one says nothing", () => {
+test("a cover lesson, a not finished one or a half done one says so, a planned one says nothing", () => {
   const { text } = teamsPostText({
     ...args,
     lessons: [
       lesson({ period: 1, title: "A", state: "cover" }),
       lesson({ period: 2, title: "B", state: "skipped" }),
       lesson({ period: 3, title: "C", state: "assumed" }),
+      lesson({ period: 4, title: "D", state: "half" }),
     ],
   });
   expect(text.split("\n").slice(1)).toEqual([
     "Mon 23 Nov P1: A (cover)",
-    "Mon 23 Nov P2: B (not taught)",
+    "Mon 23 Nov P2: B (not finished: teach it again)",
     "Mon 23 Nov P3: C",
+    "Mon 23 Nov P4: D (half done: carry on next lesson)",
   ]);
 });
 

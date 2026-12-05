@@ -56,7 +56,7 @@ const onDates = (s: PlanSnapshot, dates: string[]) =>
   s.placements.filter((p) => p.slotKey && dates.includes(slotDate(p.slotKey)));
 
 describe("the helpers", () => {
-  test("isHistory is true for declared, assumed, taught, cover, homework and skipped only", () => {
+  test("isHistory is true for declared, assumed, taught, cover, homework, skipped and half only", () => {
     const states: PlacementState[] = [
       "declared",
       "assumed",
@@ -64,6 +64,7 @@ describe("the helpers", () => {
       "cover",
       "homework",
       "skipped",
+      "half",
       "planned",
     ];
     const answers = states.map((state) =>
@@ -77,10 +78,10 @@ describe("the helpers", () => {
         viaCover: false,
       } satisfies Placement),
     );
-    expect(answers).toEqual([true, true, true, true, true, true, false]);
+    expect(answers).toEqual([true, true, true, true, true, true, true, false]);
   });
 
-  test("delivered counts declared, assumed, taught, cover and homework, never skipped or planned", () => {
+  test("delivered counts declared, assumed, taught, cover and homework, never skipped, half done or planned", () => {
     const base = first.placements[0] as Placement;
     const snap: PlanSnapshot = {
       ...first,
@@ -92,6 +93,7 @@ describe("the helpers", () => {
           "cover",
           "homework",
           "skipped",
+          "half",
           "planned",
         ] as const
       ).map((state, i) => ({
@@ -287,6 +289,43 @@ describe("history carried forward", () => {
       ["planned", "13 1|2026-11-18|2"],
     ]);
     expect(dateOf(s, "13 1", "c2#1")).toEqual(["2026-11-16"]);
+    expect(delivered(s, "13 1").has("c1#3")).toBe(false);
+  });
+
+  test("a half-done lesson carries on next: not delivered, placed again once", () => {
+    const s = sequence(
+      later("2026-11-16", {
+        log: [entry("13 1", "c1#3", "half", "13 1|2026-11-13|6")],
+      }),
+    );
+    expect(
+      placementsOf(s, "13 1", "c1#3").map((p) => [p.state, p.slotKey]),
+    ).toEqual([
+      ["half", "13 1|2026-11-13|6"],
+      ["planned", "13 1|2026-11-18|2"],
+    ]);
+    expect(isHistory(placementsOf(s, "13 1", "c1#3")[0] as Placement)).toBe(
+      true,
+    );
+    expect(delivered(s, "13 1").has("c1#3")).toBe(false);
+  });
+
+  test("half done twice in a row still leaves one lesson to teach", () => {
+    const log = [entry("13 1", "c1#3", "half", "13 1|2026-11-13|6")];
+    const mid = sequence(later("2026-11-16", { log }));
+    const again = [
+      ...log,
+      entry("13 1", "c1#3", "half", "13 1|2026-11-18|2", "2026-11-18"),
+    ];
+    const s = sequence({
+      ...world(),
+      today: "2026-11-23",
+      previous: mid,
+      log: again,
+    });
+    const mine = placementsOf(s, "13 1", "c1#3");
+    expect(mine.map((p) => p.state)).toEqual(["half", "half", "planned"]);
+    expect(mine.filter((p) => !isHistory(p))).toHaveLength(1);
     expect(delivered(s, "13 1").has("c1#3")).toBe(false);
   });
 

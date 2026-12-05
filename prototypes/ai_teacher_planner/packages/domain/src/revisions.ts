@@ -2,7 +2,7 @@ import { draftTitle } from "./assessment-rule.ts";
 import type { IsoDate } from "./dates.ts";
 import { draftReason } from "./drafts.ts";
 import type { SpreadSummary } from "./extra-time.ts";
-import { isHistory, slotDate } from "./history.ts";
+import { isHistory, isNotTaught, slotDate } from "./history.ts";
 import {
   type LessonId,
   parseLessonId,
@@ -34,6 +34,7 @@ const ANSWERS: ReadonlySet<PlacementState> = new Set([
   "taught",
   "cover",
   "skipped",
+  "half",
   "homework",
 ]);
 
@@ -202,9 +203,9 @@ export function diffSnapshots(
     const { groupId, lessonId } = any;
     const bLive = live(b);
     const aLive = live(a);
-    const skipped = a.find((p) => p.state === "skipped" && p.slotKey !== null);
+    const skipped = a.find((p) => isNotTaught(p) && p.slotKey !== null);
     const was = skipped
-      ? b.find((p) => p.slotKey === skipped.slotKey && p.state !== "skipped")
+      ? b.find((p) => p.slotKey === skipped.slotKey && !isNotTaught(p))
       : undefined;
     if (skipped && was) {
       entries.push({
@@ -214,7 +215,7 @@ export function diffSnapshots(
         from: skipped.slotKey,
         to: aLive?.slotKey ?? null,
         fromState: was.state,
-        toState: "skipped",
+        toState: skipped.state,
         hitByDisruption: false,
         slotGone: false,
       });
@@ -514,7 +515,7 @@ function groupIds(s: PlanSnapshot | null): Set<GroupId> {
 export function neverPlaced(s: PlanSnapshot): Record<GroupId, LessonId[]> {
   const placed = new Set(
     s.placements
-      .filter((p) => p.state !== "skipped")
+      .filter((p) => !isNotTaught(p))
       .map((p) => `${p.groupId}\u0000${p.lessonId}`),
   );
   const out: Record<GroupId, LessonId[]> = {};
@@ -560,9 +561,7 @@ export function planMetrics(
   const perGroup: PlanMetrics["perGroup"] = {};
   const never = neverPlaced(s);
   for (const g of groupIds(s)) {
-    const mine = s.placements.filter(
-      (p) => p.groupId === g && p.state !== "skipped",
-    );
+    const mine = s.placements.filter((p) => p.groupId === g && !isNotTaught(p));
     const lessons = mine.filter((p) => !isFlex(p.lessonId));
     const flex = mine.filter((p) => isFlex(p.lessonId) && p.slotKey !== null);
     const placed = new Set(
@@ -745,7 +744,7 @@ export function sameExceptHistoryStates(
     placements: s.placements.map((p) => ({
       ...p,
       lessonId: unnumbered(p.lessonId, p.groupId),
-      state: isHistory(p) && p.state !== "skipped" ? "taught" : p.state,
+      state: isHistory(p) && !isNotTaught(p) ? "taught" : p.state,
     })),
     overflow: s.overflow.map((o) => ({
       ...o,

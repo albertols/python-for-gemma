@@ -56,6 +56,7 @@ export const PLACEMENT_RULES = [
   "hl-in-progress",
   "homework",
   "declared",
+  "half-done",
   /** No rule fits: a kind of placement this file does not know. Tests assert it never appears. */
   "unknown",
 ] as const;
@@ -86,6 +87,7 @@ export const RULE_SENTENCE = {
   "edited-spare": "You named this spare lesson, so it keeps this slot.",
   homework: "You set this as homework, so it takes no lesson.",
   declared: "You said this was taught before you started using the planner.",
+  "half-done": "You marked this lesson half done, so it carries on here.",
   "spare-scheme-done":
     "Everything in the scheme of work is already planned, so this is a spare lesson.",
   unknown: "The planner cannot say why this lesson is here.",
@@ -324,6 +326,19 @@ export function explainPlacement(args: {
   }
   if (p.state !== "planned" || (date !== null && date < inputs.today))
     return fixed("history");
+  // the lesson was logged half done earlier: this is where it carries on
+  if (
+    slotKey !== null &&
+    snapshot.placements.some(
+      (q) =>
+        q.groupId === groupId &&
+        q.lessonId === lessonId &&
+        q.state === "half" &&
+        q.slotKey !== null &&
+        bySlot(q.slotKey, slotKey) < 0,
+    )
+  )
+    return fixed("half-done");
   if (p.pinned) return fixed("pinned");
   const courseGroups = inputs.groups.filter(
     (g) => g.courseId === inputs.courseId,

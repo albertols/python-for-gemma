@@ -397,6 +397,17 @@ test("a lesson whose slot no longer exists says so", () => {
   );
 });
 
+test("a half-done lesson is a correction that says where it carries on", () => {
+  expect(
+    changeSentence(
+      entry({ change: "correction", fromState: "assumed", toState: "half" }),
+      names,
+    ),
+  ).toBe(
+    "Markets 3 of 4: half done on Monday 23 November, period 5, carries on Wednesday 25 November, period 2",
+  );
+});
+
 test("a skipped lesson is a correction, and a changed answer says what it was and is now", () => {
   expect(
     changeSentence(
@@ -420,7 +431,9 @@ test("a skipped lesson is a correction, and a changed answer says what it was an
       }),
       names,
     ),
-  ).toBe("Markets 3 of 4: Monday 23 November, period 5, Skipped → Taught");
+  ).toBe(
+    "Markets 3 of 4: Monday 23 November, period 5, Not finished: teach it again → Taught",
+  );
 });
 
 test("the dialog lists the hit lessons first under their own heading, with the group", () => {
@@ -775,7 +788,7 @@ test("an extra that lost its slot, or whose answer changed, says so like a lesso
       topics,
     ),
   ).toBe(
-    "Topic 28 — extra lesson 1 of 2: Monday 1 February, period 5, Planned → Skipped",
+    "Topic 28 — extra lesson 1 of 2: Monday 1 February, period 5, Planned → Not finished: teach it again",
   );
 });
 

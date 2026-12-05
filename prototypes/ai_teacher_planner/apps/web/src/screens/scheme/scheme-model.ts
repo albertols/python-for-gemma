@@ -367,3 +367,8 @@ export function courseEndMonth(isoDate: string): string {
 export function continuesText(n: number, endsOn: string): string {
   return `${n === 1 ? "1 lesson continues" : `${n} lessons continue`} after this school year (the course ends ${courseEndMonth(endsOn)})`;
 }
+
+/** "Unit 1: Markets". A pack's code is often already "Unit 1", so the word is added only when it is missing. */
+export function unitLabel(u: { code: string; title: string }): string {
+  return `${/^unit\b/i.test(u.code) ? u.code : `Unit ${u.code}`}: ${u.title}`;
+}

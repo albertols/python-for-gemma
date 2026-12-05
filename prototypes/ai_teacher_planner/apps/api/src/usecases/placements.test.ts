@@ -101,6 +101,40 @@ test("on the board a logged outcome wins, a stored history state stays, and a pa
   expect(JSON.stringify(repos.plans.head(COURSE))).toBe(head);
 });
 
+test("a half-done lesson carries on in a later slot, titled (continued), and it is one lesson", async () => {
+  const s = await planned();
+  const { repos, packs } = s;
+  const today = "2026-11-20";
+  const head = repos.plans.head(COURSE);
+  repos.facts.append([
+    {
+      groupId: "13 1",
+      lessonId: "ch1#2",
+      slotKey: "13 1|2026-10-28|2",
+      outcome: "half",
+      recordedOn: today,
+      note: null,
+    },
+  ]);
+  const proposal = proposePlan(repos, packs, COURSE, today);
+  acceptPlan(
+    repos,
+    packs,
+    COURSE,
+    today,
+    { baseRevisionId: head?.id ?? null, candidateKey: proposal.candidateKey },
+    { id: "r:half", createdAt: "2026-11-20T09:00:00Z" },
+  );
+  const { placements } = placementsIn(repos, "2026-10-26", "2027-06-30", today);
+  const mine = placements.filter(
+    (p) => p.groupId === "13 1" && p.lessonId === "ch1#2",
+  );
+  expect(mine.map((p) => [p.state, p.title])).toEqual([
+    ["half", "Demand"],
+    ["planned", "Demand (continued)"],
+  ]);
+});
+
 test("a past spare lesson she did not edit is not shown, and one she edited is assumed", async () => {
   const { repos } = await planned();
   repos.decisions.replace(COURSE, "flexEdits", [

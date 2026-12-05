@@ -335,6 +335,7 @@ const explainRoute = createRoute({
             "cover",
             "homework",
             "skipped",
+            "half",
             "declared",
           ]),
           specPoints: z.array(
@@ -342,7 +343,13 @@ const explainRoute = createRoute({
           ),
           log: z.array(
             z.object({
-              outcome: z.enum(["taught", "cover", "skipped", "homework"]),
+              outcome: z.enum([
+                "taught",
+                "cover",
+                "skipped",
+                "half",
+                "homework",
+              ]),
               recordedOn: isoDate,
               slotKey: z.string().nullable(),
               note: z.string().nullable(),

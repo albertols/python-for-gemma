@@ -428,6 +428,7 @@ const placementState = z.enum([
   "cover",
   "homework",
   "skipped",
+  "half",
   "declared",
 ]);
 /** A Placement (packages/domain plan.ts), as the engine stores it in a snapshot. */

@@ -55,7 +55,13 @@ const record = createRoute({
               z.object({
                 groupId: z.string(),
                 lessonId: z.string(),
-                outcome: z.enum(["taught", "cover", "skipped", "homework"]),
+                outcome: z.enum([
+                  "taught",
+                  "cover",
+                  "skipped",
+                  "half",
+                  "homework",
+                ]),
                 note: z
                   .string()
                   .nullable()

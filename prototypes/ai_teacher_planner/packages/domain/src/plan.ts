@@ -48,7 +48,7 @@ export interface LessonLogEntry {
   groupId: GroupId;
   lessonId: LessonId;
   slotKey: SlotKey | null;
-  outcome: "taught" | "cover" | "skipped" | "homework";
+  outcome: "taught" | "cover" | "skipped" | "half" | "homework";
   recordedOn: IsoDate;
   note: string | null;
 }
@@ -108,6 +108,7 @@ export type PlacementState =
   | "cover"
   | "homework"
   | "skipped"
+  | "half"
   | "declared";
 export interface Placement {
   groupId: GroupId;

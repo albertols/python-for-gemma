@@ -28,7 +28,7 @@ export interface ExplainView {
   specPoints: { code: string; title: string }[];
   /** What she recorded for this lesson, in the order she wrote it. */
   log: {
-    outcome: "taught" | "cover" | "skipped" | "homework";
+    outcome: "taught" | "cover" | "skipped" | "half" | "homework";
     recordedOn: IsoDate;
     slotKey: SlotKey | null;
     note: string | null;

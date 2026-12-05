@@ -12,7 +12,8 @@ export const STATE_LABEL: Record<PlacementState, string> = {
   taught: "Taught",
   cover: "Cover",
   homework: "Set as homework",
-  skipped: "Skipped",
+  skipped: "Not finished: teach it again",
+  half: "Half done: carry on next lesson",
   declared: "Declared",
 };
 

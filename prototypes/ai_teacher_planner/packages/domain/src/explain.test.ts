@@ -226,6 +226,51 @@ describe("explainPlacement", () => {
     ).toMatchObject({ rule: "history", sentence: "This is in the past." });
   });
 
+  test("a lesson she marked half done carries on, and says so", () => {
+    const log = [
+      {
+        seq: 1,
+        groupId: "13 1",
+        lessonId: "c1#3",
+        slotKey: "13 1|2026-11-13|6",
+        outcome: "half" as const,
+        recordedOn: "2026-11-16",
+        note: null,
+      },
+    ];
+    const inputs = {
+      ...paceWorld(),
+      today: "2026-11-16",
+      previous: pace.snapshot,
+      log,
+    };
+    const plan = { inputs, snapshot: sequence(inputs) };
+    const placed = plan.snapshot.placements.filter(
+      (p) => p.groupId === "13 1" && p.lessonId === "c1#3",
+    );
+    expect(placed.map((p) => p.state)).toEqual(["half", "planned"]);
+    expect(
+      explainPlacement({
+        ...plan,
+        groupId: "13 1",
+        lessonId: "c1#3",
+        slotKey: placed[1]?.slotKey as string,
+      }),
+    ).toMatchObject({
+      rule: "half-done",
+      sentence: "You marked this lesson half done, so it carries on here.",
+    });
+    // the half-done lesson itself is behind her
+    expect(
+      explainPlacement({
+        ...plan,
+        groupId: "13 1",
+        lessonId: "c1#3",
+        slotKey: placed[0]?.slotKey as string,
+      }).rule,
+    ).toBe("history");
+  });
+
   test("an extra lesson gives the reason it was given", () => {
     const plan = planned(spreadWorld());
     const extra = plan.snapshot.placements.find(

@@ -112,6 +112,25 @@ describe("itemSpans", () => {
     });
   });
 
+  test("a half-done lesson taught again is one lesson, done only when the second one is", () => {
+    const half = placement({
+      lessonId: "c1#1",
+      slotKey: "13 1|2026-11-09|5",
+      state: "half",
+    });
+    const again = placement({
+      lessonId: "c1#1",
+      slotKey: "13 1|2026-11-18|2",
+    });
+    expect(span("c1", "13 1", withPlacements([half, again]))).toMatchObject({
+      lessons: 1,
+      delivered: 0,
+    });
+    expect(
+      span("c1", "13 1", withPlacements([half, { ...again, state: "taught" }])),
+    ).toMatchObject({ lessons: 1, delivered: 1 });
+  });
+
   test("delivered follows the board: a past planned lesson is assumed, her log comes first, a future lesson is not done", () => {
     const s = withPlacements([
       placement({ lessonId: "c1#1", slotKey: "13 1|2026-11-09|5" }),

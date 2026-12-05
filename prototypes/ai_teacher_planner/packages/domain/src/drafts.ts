@@ -10,7 +10,7 @@ import {
   reportsFor,
 } from "./assessment-rule.ts";
 import { addDays, daysBetween, type IsoDate } from "./dates.ts";
-import { freezeHorizonEnd, slotDate } from "./history.ts";
+import { freezeHorizonEnd, isNotTaught, slotDate } from "./history.ts";
 import { expandLessons } from "./lessons.ts";
 import type {
   AssessmentPlacement,
@@ -174,7 +174,7 @@ export function realInputsKey(inputs: PlanInputs): string {
       purpose: e.purpose,
     })),
     skips: inputs.log
-      .filter((e) => e.outcome === "skipped")
+      .filter((e) => e.outcome === "skipped" || e.outcome === "half")
       .map((e) => ({
         groupId: e.groupId,
         lessonId: e.lessonId,
@@ -874,7 +874,7 @@ export function draftCovers(args: {
             // and delivered history with no slot (declared, homework, …)
             p.slotKey === null
             ? DONE_STATES.has(p.state)
-            : p.state !== "skipped" &&
+            : !isNotTaught(p) &&
               before(p.slotKey, d.slotKey, d.slotUse === "in-lesson"),
       );
     const covered = new Set<string>();
