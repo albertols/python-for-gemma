@@ -40,6 +40,7 @@ import {
   describeCard,
   withClips,
 } from "./board-plan.ts";
+import { OpenLessonDrawer } from "./LessonDrawer.tsx";
 import { OpenMoveLesson } from "./MoveDialog.tsx";
 import { prefillOf, SlotCell } from "./SlotCell.tsx";
 
@@ -358,7 +359,7 @@ test("on the board a lesson's cell has a menu that opens A lesson was lost; with
   expect(html(cell)).not.toContain("Lesson menu");
 });
 
-test("with the move dialog too, a card has two focus stops: its title as a button and its menu", () => {
+test("with the board's drawer, a card has two focus stops: its title as a button and its menu, whose first item opens the drawer", () => {
   const cell = cellAt(
     boardFor(FORTNIGHT, days, paceWorld().slots, [SEED_TIMETABLE], () => [], {
       cards: planCards,
@@ -374,7 +375,11 @@ test("with the move dialog too, a card has two focus stops: its title as a butto
       createElement(
         OpenMoveLesson.Provider,
         { value: { today: "2026-11-09", open: () => {} } },
-        createElement(SlotCell, { cell, colour: "g1", reason: null }),
+        createElement(
+          OpenLessonDrawer.Provider,
+          { value: { open: () => {} } },
+          createElement(SlotCell, { cell, colour: "g1", reason: null }),
+        ),
       ),
     ),
   );
@@ -389,6 +394,16 @@ test("with the move dialog too, a card has two focus stops: its title as a butto
   expect(out).toContain('data-group="13 1"');
   // without the board's dialogs (Today, a picture) the title is plain text, as before
   expect(html(cell)).not.toContain("data-title-stop");
+  // without the drawer, the title opens nothing, so it is not a button
+  const noDrawer = renderToStaticMarkup(
+    createElement(
+      OpenMoveLesson.Provider,
+      { value: { today: "2026-11-09", open: () => {} } },
+      createElement(SlotCell, { cell, colour: "g1", reason: null }),
+    ),
+  );
+  expect(noDrawer).toContain("Lesson menu");
+  expect(noDrawer).not.toContain("data-title-stop");
 });
 
 test("a lesson she pinned says Pinned by you, drawn and described", () => {

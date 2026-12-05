@@ -1183,6 +1183,53 @@ export function usePins(courseId: string, enabled: boolean) {
   });
 }
 
+export type ExplainData = InferResponseType<
+  (typeof api.api.plans)[":courseId"]["explain"]["$get"],
+  200
+>;
+
+/**
+ * The lesson drawer's facts (M5 Task 5.6): why the plan put the lesson there,
+ * its state as the board shows it, its specification points, its log and her
+ * notes. The notes it brings fill the lesson's own note query when that has
+ * not been read yet, so the drawer's plan box does not ask again. Under
+ * "board", so any change of the plan drops it.
+ */
+export function useExplain(
+  courseId: string,
+  lesson: { groupId: string; lessonId: string; slotKey: string } | null,
+) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: [
+      "board",
+      "explain",
+      courseId,
+      lesson?.groupId,
+      lesson?.lessonId,
+      lesson?.slotKey,
+    ],
+    enabled: lesson !== null && courseId !== "",
+    staleTime: 0,
+    queryFn: async () => {
+      const data = await call<ExplainData>(() =>
+        api.api.plans[":courseId"].explain.$get({
+          param: { courseId },
+          query: {
+            groupId: lesson?.groupId ?? "",
+            lessonId: lesson?.lessonId ?? "",
+            slotKey: lesson?.slotKey ?? "",
+          },
+        }),
+      );
+      const key = ["lesson-note", lesson?.groupId, lesson?.lessonId];
+      if (data.notes && qc.getQueryData(key) === undefined)
+        qc.setQueryData(key, data.notes);
+      return data;
+    },
+  });
+}
+
 export type SpansData = InferResponseType<
   (typeof api.api.plans)[":courseId"]["spans"]["$get"],
   200

@@ -16,16 +16,15 @@ export const STATE_LABEL: Record<PlacementState, string> = {
   declared: "Declared",
 };
 
-/** The index's explanation of a spare lesson, word for word. */
-export const SPARE_EXPLANATION =
-  "A lesson this group has before the next checkpoint that the other groups do not. Use it for exam practice, support activities or independent study.";
+/** The index's explanation of a spare lesson, the revision block's, and an extra lesson's "why": the domain's, so "Why is this here?" and the cards say the same words. */
+export {
+  extraWhy,
+  REVISION_EXPLANATION,
+  SPARE_EXPLANATION,
+} from "@planner/domain";
 
 /** A spare lesson's name on the board when she has not renamed it. */
 export const SPARE_WORD = "Spare lesson";
-
-/** What a lesson of the revision block is for (plan Task 2.3; spec, the revision block). */
-export const REVISION_EXPLANATION =
-  "One of this group's last lessons before the exam, kept for revision and exam practice. New content is planned to finish before them.";
 
 export const PURPOSE_LABEL: Record<NonNullable<FlexEdit["purpose"]>, string> = {
   "exam-practice": "Exam practice",
@@ -47,8 +46,6 @@ export const extraSub = (
   of: number | null,
   extra = true,
 ): string => `${index} of ${of}${extra ? ` · ${EXTRA_MARK}` : ""}`;
-/** What "Why is this here?" says on an extra lesson, and what a reader hears after its name. */
-export const extraWhy = (reason: string): string => `Extra lesson: ${reason}`;
 
 /** The two answers to a draft: keep it as her own, or leave it out for this report. */
 export const MAKE_IT_MINE = "Make it mine";

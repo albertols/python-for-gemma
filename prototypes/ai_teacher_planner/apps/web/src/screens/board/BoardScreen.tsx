@@ -55,6 +55,11 @@ import {
   type LessonChangeRequest,
   OpenLessonChange,
 } from "./LessonChangeDialog.tsx";
+import {
+  type DrawerRequest,
+  LessonDrawer,
+  OpenLessonDrawer,
+} from "./LessonDrawer.tsx";
 import { MonthPanel, monthName } from "./MonthView.tsx";
 import {
   DragTargets,
@@ -252,6 +257,28 @@ export function BoardScreen() {
   const closeChange = () => {
     setChange(null);
     if (changeFrom.current?.isConnected) changeFrom.current.focus();
+  };
+  // the lesson drawer: which card, and where the focus goes back to (the card's title, or its menu)
+  const [drawer, setDrawer] = useState<DrawerRequest | null>(null);
+  const drawerFrom = useRef<HTMLElement | null>(null);
+  const openDrawer = useMemo(
+    () => ({
+      open: (request: DrawerRequest, returnTo: HTMLElement | null) => {
+        drawerFrom.current = returnTo;
+        setDrawer(request);
+      },
+    }),
+    [],
+  );
+  const closeDrawer = () => {
+    setDrawer(null);
+    if (drawerFrom.current?.isConnected) drawerFrom.current.focus();
+  };
+  // an action in the drawer is the menu's: the drawer closes and the action's dialog opens, returning to the card
+  const drawerAction = (id: Parameters<DrawerRequest["choose"]>[0]) => {
+    const from = drawer;
+    setDrawer(null);
+    from?.choose(id, drawerFrom.current);
   };
   // the pins panel, and its button for the focus to go back to
   const [pinsOpen, setPinsOpen] = useState(false);
@@ -698,59 +725,70 @@ export function BoardScreen() {
           <OpenLostLesson.Provider value={openLost}>
             <OpenMoveLesson.Provider value={openMove}>
               <OpenLessonChange.Provider value={openChange}>
-                <DragTargets.Provider value={dragTargets}>
-                  {view === "unit" ? (
-                    spans.data && unitCourse ? (
-                      <UnitPanel
-                        courseTitle={unitCourse.title}
-                        data={spans.data}
-                        groups={chosen}
+                <OpenLessonDrawer.Provider value={openDrawer}>
+                  <DragTargets.Provider value={dragTargets}>
+                    {view === "unit" ? (
+                      spans.data && unitCourse ? (
+                        <UnitPanel
+                          courseTitle={unitCourse.title}
+                          data={spans.data}
+                          groups={chosen}
+                          colours={colours}
+                        />
+                      ) : spans.isError ? (
+                        <p role="status" className="text-muted-foreground">
+                          {spans.error.message}
+                        </p>
+                      ) : withPlan.length === 0 && courses.data ? (
+                        <EmptyState title="No plan yet">
+                          A course appears here once its plan is accepted.
+                        </EmptyState>
+                      ) : (
+                        <Loading what="the unit" />
+                      )
+                    ) : view === "month" ? (
+                      month && today ? (
+                        <MonthPanel
+                          month={monthShown}
+                          cells={month}
+                          groups={chosen}
+                          colours={colours}
+                          today={today}
+                          dayHref={dayHref}
+                        />
+                      ) : (
+                        <Loading what={`${monthName(monthShown)}`} />
+                      )
+                    ) : oneWeek && dayView && dayDate ? (
+                      <DayPanel
+                        week={oneWeek}
+                        date={dayDate}
                         colours={colours}
                       />
-                    ) : spans.isError ? (
-                      <p role="status" className="text-muted-foreground">
-                        {spans.error.message}
-                      </p>
-                    ) : withPlan.length === 0 && courses.data ? (
-                      <EmptyState title="No plan yet">
-                        A course appears here once its plan is accepted.
-                      </EmptyState>
-                    ) : (
-                      <Loading what="the unit" />
-                    )
-                  ) : view === "month" ? (
-                    month && today ? (
-                      <MonthPanel
-                        month={monthShown}
-                        cells={month}
-                        groups={chosen}
+                    ) : oneWeek ? (
+                      <WeekPanel week={oneWeek} colours={colours} />
+                    ) : board && current ? (
+                      <FortnightGrid
+                        w1={board.w1}
+                        w2={board.w2}
+                        breakBefore={current.breakBefore}
                         colours={colours}
-                        today={today}
-                        dayHref={dayHref}
                       />
-                    ) : (
-                      <Loading what={`${monthName(monthShown)}`} />
-                    )
-                  ) : oneWeek && dayView && dayDate ? (
-                    <DayPanel week={oneWeek} date={dayDate} colours={colours} />
-                  ) : oneWeek ? (
-                    <WeekPanel week={oneWeek} colours={colours} />
-                  ) : board && current ? (
-                    <FortnightGrid
-                      w1={board.w1}
-                      w2={board.w2}
-                      breakBefore={current.breakBefore}
-                      colours={colours}
-                    />
-                  ) : noFortnight ? null : (
-                    <Loading what="the fortnight" />
-                  )}
-                </DragTargets.Provider>
+                    ) : noFortnight ? null : (
+                      <Loading what="the fortnight" />
+                    )}
+                  </DragTargets.Provider>
+                </OpenLessonDrawer.Provider>
               </OpenLessonChange.Provider>
             </OpenMoveLesson.Provider>
           </OpenLostLesson.Provider>
         </DragBoard>
       </div>
+      <LessonDrawer
+        request={drawer}
+        onClose={closeDrawer}
+        onAction={drawerAction}
+      />
       <MoveDialog request={move} onClose={closeMove} onMoved={onMoved} />
       <LessonChangeDialog
         request={change}

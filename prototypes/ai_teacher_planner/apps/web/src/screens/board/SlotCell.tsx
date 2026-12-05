@@ -20,6 +20,7 @@ import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
 import { useDragCard, useDropSlot } from "./dnd-adapter.tsx";
 import { OpenLessonChange } from "./LessonChangeDialog.tsx";
+import { type DrawerRequest, OpenLessonDrawer } from "./LessonDrawer.tsx";
 import { LessonMenu } from "./LessonMenu.tsx";
 import { DragTargets, OpenMoveLesson } from "./MoveDialog.tsx";
 import { type LessonAction, lessonActions } from "./move-model.ts";
@@ -129,6 +130,7 @@ export function SlotCell({
   const openLost = useContext(OpenLostLesson);
   const openMove = useContext(OpenMoveLesson);
   const openChange = useContext(OpenLessonChange);
+  const openDrawer = useContext(OpenLessonDrawer);
   // a lesson being dragged: this slot may take it, refuse it (with the planner's reason), or not react at all
   const drag = useContext(DragTargets);
   const slotKey = `${cell.slot?.groupId ?? ""}|${cell.date}|${cell.period}`;
@@ -191,7 +193,7 @@ export function SlotCell({
       : declared
         ? `Declared: ${declared.join(", ")}`
         : null;
-    // the one model the menu lists (and the lesson drawer will): Move to…, the plan changes of Task 5.4, A lesson was lost…
+    // the one model the menu and the lesson drawer list: Move to…, the plan changes of Task 5.4, A lesson was lost…
     const actions =
       card !== null && card.kind !== "assessment"
         ? lessonActions(
@@ -215,12 +217,6 @@ export function SlotCell({
       moveAction.unavailable === null &&
       !cancelled &&
       card !== null;
-    /** Enter on the title: the lesson drawer's job (5.6); until it exists the title opens the lesson's menu. */
-    const openMenu = (e: MouseEvent<HTMLButtonElement>) =>
-      e.currentTarget
-        .closest("td")
-        ?.querySelector<HTMLElement>("[data-lesson-menu] button")
-        ?.click();
     const choose = (id: LessonAction["id"], returnTo: HTMLElement | null) => {
       if (id === "lost" && openLost)
         openLost(prefillOf({ ...cell, groupId: slot.groupId }), returnTo);
@@ -249,6 +245,24 @@ export function SlotCell({
           returnTo,
         );
     };
+    // the lesson drawer for this card: Enter on its title, or "Open the lesson" in its menu
+    const drawer: DrawerRequest | null =
+      card && menu
+        ? {
+            card,
+            groupId: slot.groupId,
+            date: cell.date,
+            period: cell.period,
+            room: slot.room,
+            doubleWith: cell.doublePartner,
+            actions,
+            choose,
+          }
+        : null;
+    const openThis =
+      openDrawer && drawer
+        ? (returnTo: HTMLElement | null) => openDrawer.open(drawer, returnTo)
+        : undefined;
     // M on a focus stop of the card (its title, its menu button, a spare lesson's own button) opens Move to…
     const onKeyDown = (e: KeyboardEvent<HTMLTableCellElement>) => {
       if (e.key.toLowerCase() !== "m" || e.ctrlKey || e.metaKey || e.altKey)
@@ -290,6 +304,7 @@ export function SlotCell({
             onLeft={weekdayOf(cell.date) >= 4}
             actions={actions}
             onChoose={choose}
+            onOpen={openThis}
           />
         ) : null}
         <DragCard
@@ -316,7 +331,12 @@ export function SlotCell({
               card={card}
               status={slot.status}
               popoverOnLeft={weekdayOf(cell.date) >= 4}
-              onOpen={menu ? openMenu : undefined}
+              onOpen={
+                openThis
+                  ? (e: MouseEvent<HTMLButtonElement>) =>
+                      openThis(e.currentTarget)
+                  : undefined
+              }
             />
           ) : declared ? (
             <span

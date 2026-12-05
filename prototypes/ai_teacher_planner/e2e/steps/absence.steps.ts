@@ -500,11 +500,11 @@ When(
       name: /^Lesson menu, 13 3, Thursday 26 November/,
     });
     await expect(panel).toBeFocused();
-    // the menu lists "Move to…" first, then the plan changes of Task 5.4, then the action asked for
+    // the menu lists "Open the lesson" and "Move to…" first, then the plan changes of Task 5.4, then the action asked for
     const wanted = panel.getByRole("button", { name: action });
     for (
       let tabs = 0;
-      tabs < 6 && !(await wanted.evaluate((b) => b === document.activeElement));
+      tabs < 8 && !(await wanted.evaluate((b) => b === document.activeElement));
       tabs++
     )
       await page.keyboard.press("Tab");

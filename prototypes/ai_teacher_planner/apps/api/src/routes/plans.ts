@@ -1,9 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { SPARE_PURPOSES } from "@planner/domain";
+import { PLACEMENT_RULES, SPARE_PURPOSES } from "@planner/domain";
 import type { Config } from "../config.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
 import { acceptPlan } from "../usecases/accept-plan.ts";
+import { explainFor } from "../usecases/explain.ts";
 import { moveTargetsFor } from "../usecases/move-targets.ts";
 import { pinsFor } from "../usecases/pins.ts";
 import { placementsIn } from "../usecases/placements.ts";
@@ -13,6 +14,7 @@ import { savePositions } from "../usecases/positions.ts";
 import { planStatus, proposePlan } from "../usecases/propose-plan.ts";
 import { spansFor } from "../usecases/spans.ts";
 import { undoPlan } from "../usecases/undo-plan.ts";
+import { note as lessonNote } from "./lesson-notes.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
 import {
@@ -302,6 +304,60 @@ const spansRoute = createRoute({
   },
 });
 
+const explainRoute = createRoute({
+  method: "get",
+  path: "/api/plans/{courseId}/explain",
+  ...guard("lesson-plans", "view"),
+  request: {
+    params,
+    query: z.object({
+      groupId: z.string().min(1),
+      lessonId: z.string().min(1),
+      /** Which placement, when the lesson has more than one (a skipped lesson planned again). */
+      slotKey: z.string().min(1).optional(),
+    }),
+  },
+  responses: {
+    200: {
+      description:
+        "The lesson drawer (M5 Task 5.6): why the head she sees puts this lesson (or assessment) where it is, as `explainPlacement` reads it from the plan (a rule, its sentence, and the date with the calendar's week label, the timetable cell and the lesson's place in the scheme); the state the board shows; the specification points its chapter covers, from the locked pack; what she logged for it; and her plan and files for it (null for a spare lesson). Reads only",
+      content: json(
+        z.object({
+          explanation: z.object({
+            rule: z.enum(PLACEMENT_RULES),
+            sentence: z.string(),
+            inputs: z.array(z.object({ label: z.string(), value: z.string() })),
+          }),
+          state: z.enum([
+            "planned",
+            "assumed",
+            "taught",
+            "cover",
+            "homework",
+            "skipped",
+            "declared",
+          ]),
+          specPoints: z.array(
+            z.object({ code: z.string(), title: z.string() }),
+          ),
+          log: z.array(
+            z.object({
+              outcome: z.enum(["taught", "cover", "skipped", "homework"]),
+              recordedOn: isoDate,
+              slotKey: z.string().nullable(),
+              note: z.string().nullable(),
+            }),
+          ),
+          notes: lessonNote.nullable(),
+        }),
+      ),
+    },
+    404: errorResponse(
+      "There is no such course, plan or group, or the plan does not place that lesson",
+    ),
+  },
+});
+
 export function planRoutes(deps: {
   config: Config;
   repos: Repos;
@@ -366,6 +422,18 @@ export function planRoutes(deps: {
     .openapi(pinsRoute, (c) =>
       c.json(
         pinsFor(repos, packs, c.req.valid("param").courseId, today()),
+        200,
+      ),
+    )
+    .openapi(explainRoute, (c) =>
+      c.json(
+        explainFor(
+          repos,
+          packs,
+          c.req.valid("param").courseId,
+          c.req.valid("query"),
+          today(),
+        ),
         200,
       ),
     )

@@ -27,7 +27,8 @@ const material = z.object({
   size: z.number().int(),
   createdAt: z.string(),
 });
-const note = z.object({
+/** One lesson's note and files, as the lesson notes and the lesson drawer (`/explain`) send it. */
+export const note = z.object({
   groupId: z.string(),
   lessonId: z.string(),
   text: z.string(),
