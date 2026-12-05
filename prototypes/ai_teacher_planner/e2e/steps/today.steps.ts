@@ -56,11 +56,55 @@ Then("I see {string}", async ({ page }, text: string) => {
 Then(
   "I see the lesson {string} at {word} in room {int}",
   async ({ page }, group: string, time: string, room: number) => {
-    const row = page
-      .getByRole("row")
+    const card = page
+      .getByRole("list", { name: "Today's lessons in period order" })
+      .getByRole("listitem")
       .filter({ hasText: group })
       .filter({ hasText: time });
-    await expect(row).toContainText(`Room ${room}`);
+    await expect(card).toContainText(`Room ${room}`);
+  },
+);
+
+Then("Today's header says {string}", async ({ page }, words: string) => {
+  await expect(page.locator("main header")).toContainText(words);
+});
+
+Given("13 1 has a plan and a file for today's lesson", async ({ request }) => {
+  // 20 November: Markets, lesson 2 of 4
+  const query = "groupId=13%201&lessonId=ch3%232";
+  const note = await request.put(`/api/lesson-notes?${query}`, {
+    data: { text: "Case study on pricing" },
+  });
+  expect(note.ok()).toBe(true);
+  const file = await request.post(`/api/lesson-notes/materials?${query}`, {
+    headers: { "x-planner-upload": "1" },
+    multipart: {
+      file: {
+        name: "Starter.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.4\n%synthetic test file\n"),
+      },
+    },
+  });
+  expect(file.ok()).toBe(true);
+});
+
+Then("Today's header counts the lessons", async ({ page }) => {
+  await expect(page.locator("main header")).toContainText(/\d+ lessons? today/);
+});
+
+Then(
+  "the lesson {string} shows its plan {string} and file {string} on its card",
+  async ({ page }, group: string, plan: string, file: string) => {
+    const card = page
+      .getByRole("list", { name: "Today's lessons in period order" })
+      .getByRole("listitem")
+      .filter({ hasText: group })
+      .first();
+    await expect(card).toContainText(plan);
+    await expect(card.getByRole("link", { name: file })).toBeVisible();
+    // the group is named in words, not only in its colour
+    await expect(card).toContainText(group);
   },
 );
 

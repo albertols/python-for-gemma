@@ -191,7 +191,12 @@ export function CheckInView({
   };
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-2 text-lg font-semibold">
+      <h2
+        id={headingId}
+        className={
+          shown.length === 0 ? "sr-only" : "mb-2 text-lg font-semibold"
+        }
+      >
         Did these happen as planned?
       </h2>
       {status}

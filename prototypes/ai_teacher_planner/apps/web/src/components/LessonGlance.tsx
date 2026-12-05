@@ -6,6 +6,7 @@ export const PREVIEW_LINES = 3;
 const PREVIEW_CHARACTERS = 160;
 /** How many files a card names before "Show all". */
 export const PREVIEW_FILES = 3;
+const SMALL_TEXT = "text-[11px] leading-tight";
 
 /** The first lines of a plan, and whether there is more of it. */
 export function planPreview(text: string): { shown: string; more: boolean } {
@@ -42,12 +43,15 @@ export function GlanceBody({
   open,
   onToggle,
   words,
+  textClass = SMALL_TEXT,
 }: {
   notes: readonly GlanceNote[];
   open: boolean;
   onToggle: () => void;
   /** The card's own words, so "Show all" says which card it is for. */
   words: string;
+  /** The text size; the board's cards are small, Today's are not. */
+  textClass?: string | undefined;
 }) {
   const several = notes.length > 1;
   const empty = notes.every((n) => n.text === "" && n.materials.length === 0);
@@ -56,12 +60,12 @@ export function GlanceBody({
   );
   if (empty)
     return (
-      <p className="mt-1 text-[11px] leading-tight" data-glance>
+      <p className={`mt-1 ${textClass}`} data-glance>
         No plan or files yet.
       </p>
     );
   return (
-    <div className="mt-1 space-y-1 text-[11px] leading-tight" data-glance>
+    <div className={`mt-1 space-y-1 ${textClass}`} data-glance>
       {notes.map((n) => {
         const { shown } = planPreview(n.text);
         const files = open ? n.materials : n.materials.slice(0, PREVIEW_FILES);
@@ -117,10 +121,12 @@ export function LessonGlance({
   groupId,
   lessonIds,
   words,
+  textClass,
 }: {
   groupId: string;
   lessonIds: readonly string[];
   words: string;
+  textClass?: string | undefined;
 }) {
   const all = useLessonNotesAll();
   const [open, setOpen] = useState(false);
@@ -148,6 +154,7 @@ export function LessonGlance({
       open={open}
       onToggle={() => setOpen((o) => !o)}
       words={words}
+      textClass={textClass}
     />
   );
 }

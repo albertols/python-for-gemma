@@ -7,13 +7,29 @@ export function RemindersList({
 }: {
   reminders: TodayData["reminders"];
 }) {
-  if (reminders.length === 0)
-    return (
-      <p className="text-muted-foreground">
-        No report deadlines, parents' evenings or official exams in the next two
-        weeks.
-      </p>
-    );
+  return (
+    <>
+      <h2
+        id="coming-up-title"
+        className={
+          reminders.length === 0 ? "sr-only" : "mb-2 text-lg font-semibold"
+        }
+      >
+        Coming up
+      </h2>
+      {reminders.length === 0 ? (
+        <p className="text-muted-foreground">
+          No report deadlines, parents' evenings or official exams in the next
+          two weeks.
+        </p>
+      ) : (
+        <ReminderItems reminders={reminders} />
+      )}
+    </>
+  );
+}
+
+function ReminderItems({ reminders }: { reminders: TodayData["reminders"] }) {
   return (
     <ul className="space-y-2">
       {reminders.map((r) => (

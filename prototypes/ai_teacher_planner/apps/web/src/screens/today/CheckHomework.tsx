@@ -30,7 +30,14 @@ export function CheckHomework() {
   }, [checked]);
   return (
     <section aria-labelledby="check-homework-title">
-      <h2 id="check-homework-title" className="mb-2 text-lg font-semibold">
+      <h2
+        id="check-homework-title"
+        className={
+          items.length === 0 && !checked
+            ? "sr-only"
+            : "mb-2 text-lg font-semibold"
+        }
+      >
         Check homework
       </h2>
       {homework.isError ? (

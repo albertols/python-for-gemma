@@ -18,7 +18,7 @@ async function lookAtToday(page: Page) {
 async function openPlanFor13_1(page: Page) {
   await lookAtToday(page);
   const toggle = page
-    .getByRole("button", { name: /^Plan and materials for 13 1,/ })
+    .getByRole("button", { name: /^Edit plan and materials for 13 1,/ })
     .first();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");

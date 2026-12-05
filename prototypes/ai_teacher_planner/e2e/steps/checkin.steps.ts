@@ -273,10 +273,10 @@ Then(
 );
 
 Then("Today still shows today's lessons above it", async ({ page }) => {
-  const lessons = page.getByRole("table", {
+  const lessons = page.getByRole("list", {
     name: "Today's lessons in period order",
   });
-  await expect(lessons.getByRole("row")).not.toHaveCount(1);
+  await expect(lessons.getByRole("listitem")).not.toHaveCount(0);
   const above = await lessons.boundingBox();
   const below = await checkIn(page).boundingBox();
   expect(above).not.toBeNull();

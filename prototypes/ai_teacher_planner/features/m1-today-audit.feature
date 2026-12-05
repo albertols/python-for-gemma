@@ -5,6 +5,24 @@ Feature: Today and slot audit
     Then I see "Friday 20 November 2026" and "Week 1"
     And I see the lesson "13 1" at 15:30 in room 206
 
+  # M5b Task B.5: a brighter Today. Lessons are cards in the group's colour, named in words too.
+  Scenario: Today's lessons are cards with the plan and files on them
+    Given the course has an accepted plan
+    And 13 1 has a plan and a file for today's lesson
+    When I open the app
+    Then Today's header says "Week 1"
+    And Today's header counts the lessons
+    And the lesson "13 1" shows its plan "Case study on pricing" and file "Starter.pdf" on its card
+
+  Scenario: Today on a phone does not scroll sideways
+    Given the course has an accepted plan
+    And 13 1 has a plan and a file for today's lesson
+    When the screen is 390 pixels wide
+    And I open the app
+    Then I see the lesson "13 1" at 15:30 in room 206
+    And the page does not scroll sideways
+    And the page has no serious accessibility violations in either theme
+
   Scenario: Today on a day off says why and names the next teaching day
     Given the planner says today is Monday 12 October 2026
     When I open the app
