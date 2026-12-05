@@ -473,3 +473,11 @@ The browser steps for scenario 13: open the scheme with one unreviewed suggestio
 - [ ] **Step 3: Time it with Gemma on her real data.** Planning the next fortnight for all six groups should take under 15 minutes (spec section 2). Note the time and what slowed her in the PR.
 - [ ] **Step 4: The gate.** Follow "Milestone gate" in the index.
 - [ ] **Step 5: Commit and tag.** `docs(planner): M5 gate`, then `git tag planner-m5`.
+
+### Task 5.5a: The move dialog sometimes stays open after "Record and apply"
+
+Seen on 5 Dec in full `pnpm e2e` runs after Tasks 5.3–5.5: a scenario that moves a lesson (m5-move "later fortnight", 09 "Pins survive", the drag scenario) sometimes fails because the move dialog is still open after "Record and apply" (dialog count 1, expected 0). Different scenarios fail on different runs; each passes alone; it also fails with Task 5.5's fix reverted. If the dialog can stay open in the app, she may press "Record and apply" twice or think nothing happened.
+
+- [ ] **Step 1:** Reproduce (full suite or `--repeat-each` on the move scenarios with one worker; slow the network as Task F.8 did) and find the root cause with superpowers:systematic-debugging: the app (a race between apply, refetch, the board moving `w1`, focus restore and the dialog's close), or the test.
+- [ ] **Step 2:** If the app: a failing test that reproduces it, then the fix; the dialog closes once after a successful apply whatever loads after. If the test: fix the wait, never with a fixed sleep.
+- [ ] **Step 3:** Full `pnpm e2e` three times in a row, all green. Commit `fix(web): the move dialog closes after apply` (or `test(e2e): …`).
