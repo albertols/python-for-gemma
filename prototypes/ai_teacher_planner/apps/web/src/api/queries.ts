@@ -1840,3 +1840,63 @@ export function useLessonNotesAll(enabled = true) {
       ),
   });
 }
+
+// ---- M5b, Task B.6: her topic PowerPoints from her content folder ----
+
+export type ContentFolderLessons = InferResponseType<
+  (typeof api.api)["content-folder"]["lessons"]["$get"],
+  200
+>;
+export type ContentFileData =
+  ContentFolderLessons["items"][number]["files"][number];
+export type ContentFolderCourse = InferResponseType<
+  (typeof api.api)["content-folder"]["courses"][":courseId"]["$get"],
+  200
+>;
+
+/**
+ * The presentations of her content folder for every group and scheme item, in
+ * one read. Under "board", so a new scheme or pack reads it again.
+ */
+export function useContentFolderLessons() {
+  return useQuery({
+    queryKey: ["board", "content-folder-lessons"],
+    queryFn: () =>
+      call<ContentFolderLessons>(() =>
+        api.api["content-folder"].lessons.$get(),
+      ),
+  });
+}
+
+/** One course's content folders and the chapters of its locked pack, for Setup. */
+export function useContentFolderCourse(courseId: string) {
+  return useQuery({
+    queryKey: ["content-folder-course", courseId],
+    queryFn: () =>
+      call<ContentFolderCourse>(() =>
+        api.api["content-folder"].courses[":courseId"].$get({
+          param: { courseId },
+        }),
+      ),
+  });
+}
+
+/** Link a content folder to a chapter, or remove the link (null). */
+export function useLinkContentFolder(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { chapterId: string; folderId: string | null }) =>
+      call<ContentFolderCourse>(() =>
+        api.api["content-folder"].courses[":courseId"].links.$put({
+          param: { courseId },
+          json: args,
+        }),
+      ),
+    onSuccess: (view) => {
+      qc.setQueryData(["content-folder-course", courseId], view);
+      void qc.invalidateQueries({
+        queryKey: ["board", "content-folder-lessons"],
+      });
+    },
+  });
+}

@@ -3,6 +3,7 @@ import type { Repos } from "../ports.ts";
 import { createAiRepo } from "./ai-repo.ts";
 import { createAssessmentRuleRepo } from "./assessment-rule-repo.ts";
 import { createCalendarRepo } from "./calendar-repo.ts";
+import { createContentFolderLinkRepo } from "./content-folder-link-repo.ts";
 import { createCorrectionRepo } from "./correction-repo.ts";
 import { createCourseRepo } from "./course-repo.ts";
 import { createDecisionRepo } from "./decision-repo.ts";
@@ -30,6 +31,7 @@ export function createRepos(db: Database): Repos {
     exams: createExamRepo(db),
     todos: createTodoRepo(db),
     homework: createHomeworkRepo(db),
+    contentFolderLinks: createContentFolderLinkRepo(db),
     lessonNotes: createLessonNoteRepo(db),
     ai: createAiRepo(db),
     courses: createCourseRepo(db),

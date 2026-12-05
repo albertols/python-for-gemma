@@ -17,6 +17,7 @@ import { assessmentRuleRoutes } from "./routes/assessment-rule.ts";
 import { calendarRoutes } from "./routes/calendar.ts";
 import { changeRoutes } from "./routes/changes.ts";
 import { checkInRoutes } from "./routes/checkin.ts";
+import { contentFolderRoutes } from "./routes/content-folder.ts";
 import { courseRoutes } from "./routes/courses.ts";
 import { disruptionRoutes } from "./routes/disruptions.ts";
 import { eventRoutes } from "./routes/events.ts";
@@ -41,6 +42,7 @@ import { todoRoutes } from "./routes/todos.ts";
 import { todayOf } from "./today.ts";
 import { failInterrupted } from "./usecases/ai-jobs.ts";
 import { registerEventSuggestionHandler } from "./usecases/classify-events.ts";
+import { createContentIndex } from "./usecases/content-folder.ts";
 import { firstRun } from "./usecases/first-run.ts";
 import { registerHlMapHandler } from "./usecases/hl-map.ts";
 import { registerTimetableGridHandler } from "./usecases/import-timetable-image.ts";
@@ -107,6 +109,8 @@ export function createApp(deps: AppDeps) {
   // pictures she uploads for Claude to read: only PNG or JPEG, only here
   const uploads = createPictureStore(path.join(config.dataDir, "uploads"));
   firstRun(repos);
+  // her topic presentations: names only, walked through the gateway at most every 30 seconds
+  const contentIndex = createContentIndex(gateway);
   // files a crash left behind: old half-written uploads go, files with no row are only counted
   const swept = materials.sweep({
     knownStoredNames: new Set(repos.lessonNotes.storedNames()),
@@ -177,6 +181,10 @@ export function createApp(deps: AppDeps) {
     .route("/", todoRoutes({ repos, now }))
     .route("/", homeworkRoutes({ config, repos, now }))
     .route("/", lessonNoteRoutes({ repos, store: materials, now }))
+    .route(
+      "/",
+      contentFolderRoutes({ repos, packs, gateway, contentIndex, now }),
+    )
     .route("/", todayRoutes({ config, repos, now }))
     .route("/", aiRoutes({ state: ai }))
     .route("/", courseRoutes({ repos, packs }))

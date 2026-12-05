@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CalendarImportCard } from "./CalendarImportCard.tsx";
+import { ContentFoldersCard } from "./ContentFoldersCard.tsx";
 import { DisruptionsCard } from "./DisruptionsCard.tsx";
 import { EventsCard } from "./EventsCard.tsx";
 import { ExamsCard } from "./ExamsCard.tsx";
@@ -26,6 +27,7 @@ const CARDS: Record<SetupSlug, ReactNode> = {
     <>
       <PositionsCard />
       <PacksCard />
+      <ContentFoldersCard />
     </>
   ),
   "lessons-off": (

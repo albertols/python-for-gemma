@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   BOARD_FOLDER,
   CALENDAR_WORKBOOK_PATTERN,
+  contentPresentation,
   isAllowedSegments,
   isDeniedFolderName,
   isPlanningFile,
@@ -31,6 +32,13 @@ export interface ResourceEntry {
   size: number;
 }
 
+/** One of her topic presentations (Task B.6): where it is, root-relative, and what `list` says of it. */
+export interface PresentationFile {
+  path: string;
+  size: number;
+  modifiedAt: string;
+}
+
 export interface ResourceGateway {
   isAllowed(relPath: string): boolean;
   read(relPath: string): Promise<Uint8Array>;
@@ -42,6 +50,12 @@ export interface ResourceGateway {
   find(
     pattern: "calendar-workbook" | "timetable-image" | "planning-files",
   ): Promise<string[]>;
+  /**
+   * Her topic presentations (Task B.6): every file `contentPresentation` accepts,
+   * at its real path too, sorted by path. Names, sizes and dates only: nothing
+   * is opened. No resources folder gives an empty list.
+   */
+  presentations(): Promise<PresentationFile[]>;
 }
 
 export const MAX_READ_BYTES = 100 * 1024 * 1024;
@@ -227,6 +241,59 @@ export function createResourceGateway(
     return found.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
 
+  /**
+   * Walks `<board>/1. Content` only through `list`, like `findPlanningFiles`:
+   * every folder and file has passed the allowlist, the denied folder names
+   * and the symlink check, and each real file must itself be a content
+   * presentation. Each real folder and file is visited once.
+   */
+  async function findPresentations(): Promise<PresentationFile[]> {
+    const found: PresentationFile[] = [];
+    const seen = new Set<string>();
+    async function walk(dir: string, depth: number): Promise<void> {
+      if (depth > MAX_WALK_DEPTH) return;
+      let entries: ResourceEntry[];
+      try {
+        entries = await list(dir);
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const child = `${dir}/${e.name}`;
+        const real = await resolveReal(child.split("/")).catch(() => null);
+        if (real === null || seen.has(real.abs)) continue;
+        seen.add(real.abs);
+        if (e.kind === "dir") await walk(child, depth + 1);
+        else if (
+          contentPresentation(child.split("/")) !== null &&
+          contentPresentation(real.segments) !== null
+        )
+          found.push({ path: child, size: e.size, modifiedAt: e.modifiedAt });
+      }
+    }
+    let boards: ResourceEntry[];
+    try {
+      boards = await list("");
+    } catch {
+      return [];
+    }
+    for (const board of boards) {
+      if (board.kind !== "dir" || !BOARD_FOLDER.test(board.name)) continue;
+      let inside: ResourceEntry[];
+      try {
+        inside = await list(board.name);
+      } catch {
+        continue;
+      }
+      for (const e of inside)
+        if (e.kind === "dir" && /^1\. content$/i.test(e.name))
+          await walk(`${board.name}/${e.name}`, 0);
+    }
+    return found.sort((a, b) =>
+      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+    );
+  }
+
   return {
     isAllowed(relPath) {
       const segments = normaliseRelPath(relPath);
@@ -252,6 +319,8 @@ export function createResourceGateway(
     },
 
     list,
+
+    presentations: findPresentations,
 
     async find(pattern) {
       if (pattern === "planning-files") return findPlanningFiles();

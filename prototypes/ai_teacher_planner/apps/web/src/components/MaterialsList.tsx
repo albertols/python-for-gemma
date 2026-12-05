@@ -4,6 +4,7 @@ import {
   useAttachMaterial,
   useRemoveMaterial,
 } from "../api/queries.ts";
+import { ContentFolderFiles } from "./ContentFolderFiles.tsx";
 import { Button } from "./ui/button.tsx";
 
 /** "12 KB", "1.4 MB". */
@@ -23,6 +24,8 @@ const ACCEPT = ".pptx,.docx,.xlsx,.pdf,.png,.jpg,.jpeg";
  * The files attached to one lesson, each with Remove, and "Attach a file". A
  * file's name is her own text, so it is only ever a text node here. The API
  * checks the type and the size; the `accept` list only helps her choose.
+ * Below hers, the files of her content folder for the lesson's topic, marked
+ * "From your content folder": they are opened, never removed or attached here.
  */
 export function MaterialsList({
   groupId,
@@ -78,6 +81,7 @@ export function MaterialsList({
           ))}
         </ul>
       )}
+      <ContentFolderFiles groupId={groupId} lessonIds={[lessonId]} />
       {canAttach ? (
         <div className="mt-2">
           <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-card-foreground hover:bg-muted focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">

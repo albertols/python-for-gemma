@@ -1,0 +1,44 @@
+@e2e
+Feature: Her topic PowerPoints on every lesson of the topic
+
+  # M5b Task B.6, from Gemma's board feedback of 4 December 2026: "Having the
+  # PowerPoint linked from the Packs with the planner would be great, so that
+  # when a particular topic is being covered, that PowerPoint … can
+  # automatically be attached." The planner keeps a read-only index of the
+  # presentations in each topic's PP folder under <board>/1. Content, through
+  # the ResourceGateway: names only, nothing opened until she presses a file's
+  # name, nothing sent to a model or put in an export. An IB topic folder named
+  # by its sub-topic code ("4.1 …") is matched to the chapter with that number
+  # by itself (tested in the API); an IAL or IGCSE folder is linked to its
+  # chapter once in Setup → Groups and courses. Only topic folders whose names
+  # start with a number are offered, so a folder named after anyone never is.
+  # State "m2-planned", today Friday 20 November 2026. 13 1 has Prices (chapter
+  # ch4, "4 Invented chapter 4") 1 of 2 on Monday 30 November. The synthetic
+  # resources folder holds "Y13 Content / 30 Prices" with one PowerPoint, a
+  # folder "Revision ideas" (no number) and a "Mock Exams" folder (always denied).
+
+  Scenario: She links a content folder to a chapter, and its PowerPoint is on every lesson of it
+    Given the synthetic plan with her content folder
+    When I look at the address "/setup/groups"
+    And I link "Y13 Content / 30 Prices" to "4 Invented chapter 4" for "IAL Business Unit 4"
+    Then Setup says "4 Invented chapter 4 is linked to Y13 Content / 30 Prices."
+    And the content folders of "IAL Business Unit 4" say "1 of 6 chapters has files from your content folder."
+    When I look at the address "/board?w1=2026-11-30"
+    And I click the title of "Prices · 1 of 2"
+    Then the open card of "Prices · 1 of 2" lists "Prices slides.pptx" from your content folder
+    When I open the drawer of "Prices · 1 of 2" from its menu
+    Then the drawer lists "Prices slides.pptx" from your content folder, apart from the files she attached
+    And choosing "Prices slides.pptx" downloads it as a PowerPoint
+
+  Scenario: Only numbered topic folders are offered, never a folder named otherwise or a denied one
+    Given the synthetic plan with her content folder
+    When I look at the address "/setup/groups"
+    Then the only content folder offered for "IAL Business Unit 4" is "Y13 Content / 30 Prices"
+
+  Scenario: The content folders and a lesson's PowerPoint are accessible in both themes
+    Given the synthetic plan with her content folder, and "Y13 Content / 30 Prices" linked to chapter ch4
+    When I look at the address "/setup/groups"
+    And I open "Link a content folder to a chapter" for "IAL Business Unit 4"
+    Then the page has no serious accessibility violations in either theme
+    When I look at the address "/board?view=day&w1=2026-11-30"
+    Then the page has no serious accessibility violations in either theme

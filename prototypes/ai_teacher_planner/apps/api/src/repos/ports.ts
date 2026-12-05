@@ -162,6 +162,29 @@ export interface TodoRepo {
   remove(id: string): boolean;
 }
 
+/** A chapter's content folder she chose (M5b, Task B.6): the topic folder, root-relative. */
+export interface ContentFolderLink {
+  courseId: CourseId;
+  chapterId: string;
+  folderPath: string;
+  linkedAt: string;
+}
+
+/** Her links from a chapter to a content folder, one per chapter. Never read by a model, never exported. */
+export interface ContentFolderLinkRepo {
+  /** The course's links, sorted by chapter id. */
+  list(courseId: CourseId): ContentFolderLink[];
+  /** Sets or replaces the chapter's link. */
+  set(
+    courseId: CourseId,
+    chapterId: string,
+    folderPath: string,
+    linkedAt: string,
+  ): void;
+  /** False when the chapter had no link. */
+  remove(courseId: CourseId, chapterId: string): boolean;
+}
+
 /** Homework she set after a lesson, to check in a later one (M5b). Never read by a model, never exported. */
 export interface HomeworkRepo {
   /** Oldest first (created time, then id). */
@@ -489,6 +512,7 @@ export interface Repos {
   exams: ExamRepo;
   todos: TodoRepo;
   homework: HomeworkRepo;
+  contentFolderLinks: ContentFolderLinkRepo;
   lessonNotes: LessonNoteRepo;
   ai: AiRepo;
   courses: CourseRepo;

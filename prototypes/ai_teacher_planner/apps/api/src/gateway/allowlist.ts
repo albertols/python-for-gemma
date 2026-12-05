@@ -83,6 +83,50 @@ export function isPlanningFile(segments: string[]): boolean {
   );
 }
 
+/** The folder under each board that holds her topics (Task B.6). Compared folded, as the allowlist does. */
+const CONTENT_FOLDER = "1. content";
+const PRESENTATION_FOLDER = "pp";
+/** Her slides: PowerPoint, Keynote or PDF; not Office's `~$` lock files or macOS's `._` files. */
+export const PRESENTATION_FILE = /^(?![~.]).+\.(pptx|ppt|key|pdf)$/i;
+
+/**
+ * A presentation under a `PP` folder of `<board>/1. Content/` (Task B.6): its
+ * board, its topic folder (the folder that holds `PP`, as root-relative
+ * segments) and its name. Null for anything else, and for anything the
+ * allowlist refuses (a denied folder name anywhere on the path wins).
+ */
+export function contentPresentation(
+  segments: readonly string[],
+): { board: string; topic: string[]; name: string } | null {
+  const [board, content] = segments;
+  const name = segments.at(-1);
+  if (
+    board === undefined ||
+    content === undefined ||
+    name === undefined ||
+    !BOARD_FOLDER.test(board) ||
+    fold(content) !== CONTENT_FOLDER ||
+    !PRESENTATION_FILE.test(name)
+  )
+    return null;
+  // the first PP folder below 1. Content; a topic folder must sit between them
+  const pp = segments
+    .slice(0, -1)
+    .findIndex((s, i) => i >= 2 && fold(s) === PRESENTATION_FOLDER);
+  if (pp < 3 || !isAllowedSegments([...segments])) return null;
+  return { board, topic: segments.slice(0, pp), name };
+}
+
+/**
+ * The sub-topic code a topic folder's name starts with, such as "4.1" in
+ * "4.1 Intro to Marketing": numbers joined by dots, at least two. A plain
+ * number ("26 Topic") or words first is no code.
+ */
+export function subTopicCode(name: string): string | null {
+  const m = /^(\d+(?:\.\d+)+)(?![\d])/.exec(name.normalize("NFC").trim());
+  return m?.[1] ?? null;
+}
+
 export const CALENDAR_WORKBOOK_PATTERN = "*Secondary Calendar*.xlsx";
 export const TIMETABLE_IMAGE_PATTERN = "timetable.png";
 

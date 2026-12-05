@@ -25,7 +25,7 @@ stays: "Stays on the Mac" {
     class: win
     shape: cylinder
   }
-  db: "SQLite file\nplans, decisions, assessment rule,\nextra-time list, AI log" {
+  db: "SQLite file\nplans, decisions, assessment rule,\nextra-time list, AI log,\nchapter-to-content-folder links" {
     class: win
     shape: cylinder
   }
@@ -51,7 +51,7 @@ denied: "Denied" {
   creds: "Credentials\nand tokens" {class: denied}
 }
 
-gateway: "ResourceGateway\nallowlist" {class: warn}
+gateway: "ResourceGateway\nallowlist; topic PowerPoints indexed\nby name, read only on Open,\nnever sent to a model or exported" {class: warn}
 upload: "Upload checks\ntype, first bytes, size" {class: warn}
 she: "Gemma attaches a file" {class: concept}
 denyrules: "Claude deny rules" {class: warn}
@@ -60,7 +60,7 @@ github: "GitHub repo" {class: later}
 nofetch: "No outbound fetching\napps/api, packages/domain" {class: warn}
 internet: "The internet\n(only the model's own\nweb tools reach it)" {class: denied}
 
-stays.resources -> gateway: "planning sheets,\nspecs, chapter slides" {class: flow}
+stays.resources -> gateway: "planning sheets,\nspecs, topic PowerPoints\n(numbered topic folders only)" {class: flow}
 she -> upload: "multipart, x-planner-upload" {class: flow}
 upload -> stays.materials: "stored by uuid" {class: flow}
 upload -> stays.uploads: "pictures, stored by uuid" {class: flow}

@@ -39,6 +39,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0017_course_end",
     "0018_log_half",
     "0019_homework_reminders",
+    "0020_content_folder_links",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -62,6 +63,7 @@ test("migrating an empty database creates the tables and records the version", (
       "unit_totals",
       "hl_map_locks",
       "homework",
+      "content_folder_links",
     ]),
   );
   expect(db.prepare("select version from schema_migrations").all()).toEqual([
@@ -84,6 +86,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0017_course_end" },
     { version: "0018_log_half" },
     { version: "0019_homework_reminders" },
+    { version: "0020_content_folder_links" },
   ]);
 });
 
@@ -172,6 +175,7 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     "0017_course_end",
     "0018_log_half",
     "0019_homework_reminders",
+    "0020_content_folder_links",
   ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
@@ -203,6 +207,7 @@ test("0016: a revision stored before it keeps its snapshot and has no record of 
     "0017_course_end",
     "0018_log_half",
     "0019_homework_reminders",
+    "0020_content_folder_links",
   ]);
   expect(
     db.prepare("select id, snapshot, decisions from plan_revisions").all(),
@@ -224,7 +229,11 @@ test("0018: the lesson log keeps its rows and ids and now takes 'half'", () => {
   ).toThrow();
   expect(
     migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
-  ).toEqual(["0018_log_half", "0019_homework_reminders"]);
+  ).toEqual([
+    "0018_log_half",
+    "0019_homework_reminders",
+    "0020_content_folder_links",
+  ]);
   put.run("13 1", "c1#2", null, "half", "2026-11-16", "ran out of time");
   expect(
     db

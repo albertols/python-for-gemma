@@ -1,6 +1,7 @@
 // Starts the planner for the browser tests: a fresh temporary data folder filled
 // with the synthetic school year, a resources folder holding only synthetic files
-// (the calendar workbook, two planning files and the specification; never the real ones),
+// (the calendar workbook, two planning files, the specification and a few topic
+// PowerPoints; never the real ones),
 // and the API on its own port. Playwright's webServer runs this file. The folder's
 // name is fixed (support/paths.ts) so a step can swap in another calendar version.
 import { spawn, spawnSync } from "node:child_process";
@@ -66,6 +67,20 @@ fs.writeFileSync(
   path.join(specDir, "IAL BUSINESS SPECIFICATION.pdf"),
   syntheticUnitPdf(),
 );
+// Her topic PowerPoints (Task B.6), invented: a topic folder named by its number with one
+// PowerPoint, a folder named otherwise (never offered) and a Mock Exams folder (always denied).
+const contentDir = path.join(resourcesDir, "ial", "1. Content", "Y13 Content");
+for (const [folder, name] of [
+  ["30 Prices", "Prices slides.pptx"],
+  ["Revision ideas", "Ideas.pptx"],
+  ["Mock Exams", "Mock.pptx"],
+] as const) {
+  fs.mkdirSync(path.join(contentDir, folder, "PP"), { recursive: true });
+  fs.writeFileSync(
+    path.join(contentDir, folder, "PP", name),
+    "invented presentation",
+  );
+}
 // A file that is not a workbook at all, to see what she is told.
 fs.writeFileSync(
   path.join(planningDir, "Unreadable Sheet.xlsx"),

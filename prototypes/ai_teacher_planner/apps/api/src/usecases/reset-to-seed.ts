@@ -48,6 +48,9 @@ function syntheticGateway(file: string, bytes: Uint8Array): ResourceGateway {
     async find(pattern) {
       return pattern === "calendar-workbook" && file === FILE ? [FILE] : [];
     },
+    async presentations() {
+      return [];
+    },
   };
 }
 

@@ -71,6 +71,8 @@ flowchart LR
     classDef ai      fill:#8E6BAF,color:#fff,stroke:#5D3F7A
 ```
 
+**Your topic PowerPoints are listed by name only.** So that each lesson can show the slides for its topic, the planner keeps a list of the files in each topic's `PP` folder under `1. Content`: the file name, its size and the date it changed. It makes that list through the same doorway, so the denied folders never appear, and it only lists topic folders whose names start with a number ("4.1 Intro to Marketing", "26 …"): a folder named any other way could be named after a student, so it is left out. No file is opened until you press its name to open it, and nothing from these files, not even a name, is sent to Claude or put in an export. Links you make in Setup from a chapter to a folder are stored in the planner's own database on your Mac.
+
 Two things to remember:
 
 - **If you add a new folder of student work,** tell Alberto or ask Claude to "add a deny rule for this folder". The allowlist already keeps the planner out, but the deny rule is what stops a normal Claude session from opening it.

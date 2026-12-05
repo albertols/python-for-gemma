@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { type MaterialData, useLessonNotesAll } from "../api/queries.ts";
+import {
+  type ContentFileData,
+  type MaterialData,
+  useContentFolderLessons,
+  useLessonNotesAll,
+} from "../api/queries.ts";
+import { ContentFileList, contentFilesFor } from "./ContentFolderFiles.tsx";
 
 /** How much of a plan a card shows before "Show all": a few lines, and never a wall of one long line. */
 export const PREVIEW_LINES = 3;
@@ -37,15 +43,20 @@ const lessonWord = (lessonId: string): string => {
  * (all of it after "Show all") and the file names as links that download them.
  * It draws in the card's own colours, so the card's contrast is kept; a file's
  * name is her own text, only ever a text node. Editing stays in the drawer.
+ * The files of her content folder for the lesson's topic follow, marked
+ * "From your content folder", once for the card.
  */
 export function GlanceBody({
   notes,
+  contentFiles = [],
   open,
   onToggle,
   words,
   textClass = SMALL_TEXT,
 }: {
   notes: readonly GlanceNote[];
+  /** Her content-folder files for the card's lessons (Task B.6). */
+  contentFiles?: readonly ContentFileData[];
   open: boolean;
   onToggle: () => void;
   /** The card's own words, so "Show all" says which card it is for. */
@@ -54,10 +65,14 @@ export function GlanceBody({
   textClass?: string | undefined;
 }) {
   const several = notes.length > 1;
-  const empty = notes.every((n) => n.text === "" && n.materials.length === 0);
-  const more = notes.some(
-    (n) => planPreview(n.text).more || n.materials.length > PREVIEW_FILES,
-  );
+  const empty =
+    contentFiles.length === 0 &&
+    notes.every((n) => n.text === "" && n.materials.length === 0);
+  const more =
+    contentFiles.length > PREVIEW_FILES ||
+    notes.some(
+      (n) => planPreview(n.text).more || n.materials.length > PREVIEW_FILES,
+    );
   if (empty)
     return (
       <p className={`mt-1 ${textClass}`} data-glance>
@@ -97,6 +112,9 @@ export function GlanceBody({
           </div>
         );
       })}
+      <ContentFileList
+        files={open ? contentFiles : contentFiles.slice(0, PREVIEW_FILES)}
+      />
       {more ? (
         <button
           type="button"
@@ -129,6 +147,8 @@ export function LessonGlance({
   textClass?: string | undefined;
 }) {
   const all = useLessonNotesAll();
+  // the content folder never holds the plan up: its files join when they come
+  const content = useContentFolderLessons();
   const [open, setOpen] = useState(false);
   if (all.isPending)
     return (
@@ -151,6 +171,11 @@ export function LessonGlance({
   return (
     <GlanceBody
       notes={notes}
+      contentFiles={
+        content.data
+          ? contentFilesFor(content.data.items, groupId, lessonIds)
+          : []
+      }
       open={open}
       onToggle={() => setOpen((o) => !o)}
       words={words}

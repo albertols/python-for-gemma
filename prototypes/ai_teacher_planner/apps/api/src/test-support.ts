@@ -11,6 +11,7 @@ import { openDatabase } from "./db/connection.ts";
 import { migrate } from "./db/migrate.ts";
 import {
   CALENDAR_WORKBOOK_PATTERN,
+  contentPresentation,
   isPlanningFile,
   matchesGlob,
   TIMETABLE_IMAGE_PATTERN,
@@ -58,6 +59,16 @@ export function fakeGateway(
         modifiedAt: "2026-11-20T00:00:00.000Z",
         size: files[name]?.length ?? 0,
       }));
+    },
+    async presentations() {
+      return Object.keys(files)
+        .filter((name) => contentPresentation(name.split("/")) !== null)
+        .sort()
+        .map((name) => ({
+          path: name,
+          size: files[name]?.length ?? 0,
+          modifiedAt: "2026-11-20T00:00:00.000Z",
+        }));
     },
     async find(pattern) {
       if (pattern === "planning-files")
