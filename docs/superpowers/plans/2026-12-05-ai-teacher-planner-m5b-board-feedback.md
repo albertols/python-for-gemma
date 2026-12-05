@@ -17,7 +17,7 @@
 
 She opted out of design questions ("dive in and I can let you know as we go"); the layout calls below are the controller's and can be changed.
 
-**Architecture:** Mostly web. Homework reminders add a table (migration `0018_homework_reminders.sql`) and routes. Topic PowerPoints add a read-only index over the existing allowlist (`{ial,ibdp,igcse}/1. Content/**/PP/**`) through `ResourceGateway`; names and paths only, never file contents, never to a model. "Half done" adds one lesson-log outcome to the engine.
+**Architecture:** Mostly web. Homework reminders add a table (migration `0019_homework_reminders.sql`) and routes. Topic PowerPoints add a read-only index over the existing allowlist (`{ial,ibdp,igcse}/1. Content/**/PP/**`) through `ResourceGateway`; names and paths only, never file contents, never to a model. "Half done" adds one lesson-log outcome to the engine.
 
 **Tech Stack:** As the index. Nothing new.
 
@@ -49,6 +49,8 @@ The index's Global Constraints, Conventions and Shared contract apply (`docs/sup
 
 - [ ] Each board view gets a **"←" and "→" button either side of the date heading** (accessible names "Previous day"/"Next day", "Previous fortnight", … matching the view), plus the keyboard: **Alt+← / Alt+→** on the board. The existing text buttons go; "Today"/"This fortnight" stays as one button.
 - [ ] At the year's edges the arrow is disabled with a reason ("Nothing before 4 September").
+- [ ] **Double-click a day** (its column heading or an empty part of the column) in the week or fortnight view opens that day in the Day view; the keyboard equivalent is Enter on the day's column heading, which becomes a button named "Open {weekday} {date}". (Gemma, 5 Dec: "it would be nice to be able to double click on a day in week or fortnight view in the planner and be able to open the Day.")
+- [ ] **The date lookup goes to that day:** "Go to the … with this date" opens the Day view of the date she typed, whatever view she was in; switching to Week, Fortnight or Month then shows the week, fortnight or month that holds it with **that day highlighted** (outline and the words "Selected day", not colour alone). The chosen day travels in the address (`day=`) so it survives a reload. (Gemma, 5 Dec: "when I search for a particular day in the date lookup it does not appear as a Day … then if I click week or fortnight it shows that day highlighted.")
 - [ ] Tests first; axe both themes; 390 px.
 - [ ] Commit `feat(web): arrows to move between days and fortnights`.
 
@@ -62,7 +64,7 @@ The index's Global Constraints, Conventions and Shared contract apply (`docs/sup
 
 ### Task B.4: Homework reminders
 
-- [ ] Migration `0018_homework_reminders.sql`: one row per homework she sets on a lesson: course, group, lesson id, text (≤ 200 characters, "No student names."), due (`next-lesson` or a date), checked at (null until checked). Routes under `/api/homework` (guard `lesson-plans` edit for writes, view for reads).
+- [ ] Migration `0019_homework_reminders.sql` (0018 went to Task B.1's half-done outcome): one row per homework she sets on a lesson: course, group, lesson id, text (≤ 200 characters, "No student names."), due (`next-lesson` or a date), checked at (null until checked). Routes under `/api/homework` (guard `lesson-plans` edit for writes, view for reads).
 - [ ] From the lesson (drawer and menu): **"Add homework"** with the text and "Due: next lesson with {group}" (default) or a date.
 - [ ] **Today** shows "Check homework: {group}, {text}" on the due day (resolved: the group's next lesson after the one it was set in, or the date; if that day has no lesson with the group — holiday, cancelled, cover — the next day she teaches them). **The next lesson's card** shows the same reminder at the top. **"Checked"** removes it (stored; undo by "Not checked yet" in the lesson's drawer).
 - [ ] Separate from "Set as homework" (which replaces a lesson); the menu labels make that clear ("Add homework for after this lesson" vs "Replace this lesson with homework").
