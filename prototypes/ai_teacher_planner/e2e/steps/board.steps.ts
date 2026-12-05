@@ -25,7 +25,20 @@ function isoOf(text: string): string {
 const week = (page: import("@playwright/test").Page, n: 1 | 2) =>
   page.getByRole("region", { name: new RegExp(`^Week ${n}`) });
 const dateField = (page: import("@playwright/test").Page) =>
-  page.getByLabel("Go to the fortnight with this date");
+  page.getByLabel("Go to the day with this date");
+/** The date lookup opens that day; the fortnight holding it is one click on the view switch. */
+const showFortnight = async (page: import("@playwright/test").Page) => {
+  await page
+    .locator("label")
+    .filter({
+      has: page.getByRole("radio", { name: "Fortnight", exact: true }),
+    })
+    .click();
+  await expect(
+    page.getByRole("radio", { name: "Fortnight", exact: true }),
+  ).toBeChecked();
+  await expect(page.getByRole("region", { name: /^Week \d/ })).toHaveCount(2);
+};
 
 When("I open the board", async ({ page }) => {
   await page.goto("/board");
@@ -46,6 +59,7 @@ When(
   async ({ page }, d, m, y) => {
     await dateField(page).fill(isoOf(`${d} ${m} ${y}`));
     await expect(page).toHaveURL(/w1=/);
+    await showFortnight(page);
     await expect(page.getByRole("table").first()).toBeVisible();
   },
 );
@@ -86,6 +100,7 @@ When("I open the week of 22 Feb", async ({ page }) => {
   await expect(page.getByRole("table").first()).toBeVisible();
   await dateField(page).fill("2027-02-22");
   await expect(page).toHaveURL(/w1=2027-02-22/);
+  await showFortnight(page);
 });
 
 Then("it is Week 1", async ({ page }) => {

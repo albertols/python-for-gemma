@@ -29,6 +29,10 @@ export function longDate(iso: string): string {
 export const fullDayWithYear = (iso: string): string =>
   `${fmt(iso, { weekday: "long" })} ${longDate(iso)}`;
 
+/** "4 September", a day and its month in full. */
+export const dayMonth = (iso: string): string =>
+  fmt(iso, { day: "numeric", month: "long" });
+
 /** "12 Oct", for a block's dates. */
 export const shortDate = (iso: string): string =>
   fmt(iso, { day: "numeric", month: "short" });

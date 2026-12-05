@@ -28,13 +28,19 @@ import {
   ErrorState,
   Loading,
 } from "../../components/ui/states.tsx";
-import { longDate } from "../../lib/dates.ts";
+import {
+  dayMonth,
+  fullDayWithYear,
+  longDate,
+  shortDate,
+} from "../../lib/dates.ts";
 import { possibleOf } from "../../lib/possible.ts";
 import {
   CancelLessonsDialog,
   type LostLessonPrefill,
   OpenLostLesson,
 } from "../today/CancelLessonsDialog.tsx";
+import { BoardNav, type Step } from "./BoardNav.tsx";
 import {
   boardFor,
   fortnightContaining,
@@ -79,6 +85,7 @@ import {
   nextWeekday,
   parseView,
   previousWeekday,
+  pupilEdges,
   shiftMonth,
 } from "./view-model.ts";
 
@@ -116,13 +123,18 @@ export function BoardScreen() {
 
   const list = fortnights.data;
   const asked = params.get("w1");
+  const chosenDay = params.get("day");
+  // The day she chose (the date lookup, a day opened), kept in the address so a reload keeps it.
+  const selectedDay = chosenDay && isIsoDate(chosenDay) ? chosenDay : null;
   // A new address (Back, a pasted link) must not keep an old date-field message.
-  const [seenAsked, setSeenAsked] = useState(asked);
-  if (seenAsked !== asked) {
-    setSeenAsked(asked);
+  const address = `${asked ?? ""}|${chosenDay ?? ""}`;
+  const [seenAsked, setSeenAsked] = useState(address);
+  if (seenAsked !== address) {
+    setSeenAsked(address);
     setNotice(null);
   }
-  const askedDate = asked && isIsoDate(asked) ? asked : null;
+  // an old link has `w1=` only; a link with only `day=` is read the same way
+  const askedDate = asked && isIsoDate(asked) ? asked : selectedDay;
   const index = useMemo(() => {
     if (!list || list.length === 0) return -1;
     if (askedDate) {
@@ -148,11 +160,12 @@ export function BoardScreen() {
   }, [mondays, askedDate, config.data?.today]);
   // The day view shows the asked date (a weekend gives the Monday after); with no date, today.
   const dayDate = useMemo(() => {
-    const from = askedDate ?? config.data?.today;
+    const asked = selectedDay ?? askedDate;
+    const from = asked ?? config.data?.today;
     const last = mondays.at(-1);
     if (!from || !last) return null;
-    return dayToShow(mondays, from) ?? (askedDate ? null : addDays(last, 4));
-  }, [mondays, askedDate, config.data?.today]);
+    return dayToShow(mondays, from) ?? (asked ? null : addDays(last, 4));
+  }, [mondays, askedDate, selectedDay, config.data?.today]);
   const mondayShown = weekIndex >= 0 ? mondays[weekIndex] : undefined;
   // the Monday of the week the week and day views draw
   const weekOnShow = dayView
@@ -202,6 +215,18 @@ export function BoardScreen() {
   const unitCourse =
     withPlan.find((c) => c.id === params.get("course")) ?? withPlan[0];
   const spans = useItemSpans(unitCourse?.id ?? "", view === "unit");
+  // the first and the last week of the year, to say where the arrows stop
+  const firstMonday = mondays[0] ?? null;
+  const lastMonday = mondays.at(-1) ?? null;
+  const firstWeek = useBoardDays(
+    firstMonday,
+    firstMonday ? addDays(firstMonday, 6) : null,
+  );
+  const lastWeek = useBoardDays(
+    lastMonday,
+    lastMonday ? addDays(lastMonday, 6) : null,
+  );
+  const edges = pupilEdges(firstWeek.data, lastWeek.data);
   const clips = useLessonNoteSummary();
   const stranded = useStrandedSlots();
   // "A lesson was lost" from a lesson's menu: which lesson, and where the focus goes back to
@@ -358,6 +383,30 @@ export function BoardScreen() {
     return () => clearTimeout(t);
   }, [moved]);
 
+  // Alt with the left or right arrow steps the board, wherever the focus is except a field or an open dialog
+  const arrows = useRef<{ previous: Step; next: Step } | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const here = e.target as HTMLElement | null;
+      if (
+        here?.closest(
+          'input, textarea, select, [contenteditable="true"], [role="dialog"]',
+        ) ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const step =
+        e.key === "ArrowLeft" ? arrows.current?.previous : arrows.current?.next;
+      if (!step) return;
+      e.preventDefault();
+      if (step.reason === null) step.go();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const failed = [
     config,
     fortnights,
@@ -388,12 +437,33 @@ export function BoardScreen() {
     );
 
   /** Move to a date, keeping the filter and the view. */
-  const openAt = (w1: string | undefined | null) => {
+  const openAt = (w1: string | undefined | null, day?: string) => {
     if (!w1) return;
     setNotice(null);
     const next = new URLSearchParams(params);
     next.set("w1", w1);
+    // moving on leaves the chosen day behind, unless the move is to a day
+    if (day) next.set("day", day);
+    else next.delete("day");
     setParams(next);
+  };
+  /** One day in the Day view, chosen: the double-click, the date lookup and a day of the month. */
+  const dayAddress = (date: string) => {
+    const next = new URLSearchParams(params);
+    next.set("view", "day");
+    next.set("w1", date);
+    next.set("day", date);
+    next.delete("course");
+    return next;
+  };
+  const openDay = (date: string) => {
+    setNotice(null);
+    setParams(dayAddress(date));
+  };
+  const lookUp = (value: string) => {
+    const found = dayToShow(mondays, value);
+    if (found) openDay(found);
+    else setNotice(noDayOn(value));
   };
   const open = (f: Fortnight | undefined | null) => openAt(f && startOf(f));
   /** Whether the lesson of that day is on screen: the day view shows one day, the others a range. */
@@ -455,13 +525,7 @@ export function BoardScreen() {
     setParams(next);
   };
   /** A day of the month view opens in the day view, keeping the filter. */
-  const dayHref = (date: string) => {
-    const next = new URLSearchParams(params);
-    next.set("view", "day");
-    next.set("w1", date);
-    next.delete("course");
-    return `/board?${next.toString()}`;
-  };
+  const dayHref = (date: string) => `/board?${dayAddress(date).toString()}`;
   const knownGroups = timetable.data.groups.map((g) => g.id);
   const chosen = parseGroups(params.get("groups"), knownGroups);
   const setChosen = (value: ReadonlySet<string> | null) => {
@@ -517,6 +581,104 @@ export function BoardScreen() {
   const lastMonth = monthOf(rangeOf(lastFortnight)?.to ?? "");
   const today = config.data?.today;
 
+  const before = edges.first
+    ? `Nothing before ${dayMonth(edges.first)}`
+    : "Nothing before the start of the year";
+  const after = edges.last
+    ? `Nothing after ${dayMonth(edges.last)}`
+    : "Nothing after the end of the year";
+  const stop = (name: string, go: () => void, reason: string | null): Step => ({
+    name,
+    go,
+    reason,
+  });
+  const nav = (() => {
+    if (view === "unit") return null;
+    if (view === "day") {
+      const earlier = dayDate ? previousWeekday(mondays, dayDate) : null;
+      const later = dayDate ? nextWeekday(mondays, dayDate) : null;
+      const atStart =
+        !earlier || (edges.first && dayDate && dayDate <= edges.first);
+      const atEnd = !later || (edges.last && dayDate && dayDate >= edges.last);
+      return {
+        label: dayDate ? fullDayWithYear(dayDate) : "",
+        previous: stop(
+          "Previous day",
+          () => openAt(earlier, earlier ?? undefined),
+          atStart ? before : null,
+        ),
+        next: stop(
+          "Next day",
+          () => openAt(later, later ?? undefined),
+          atEnd ? after : null,
+        ),
+        back: {
+          name: "Today",
+          go: () => {
+            const here = today ? dayToShow(mondays, today) : null;
+            openAt(here, here ?? undefined);
+          },
+        },
+      };
+    }
+    if (view === "week")
+      return {
+        label: weekOnShow ? `Week of ${longDate(weekOnShow)}` : "",
+        previous: stop(
+          "Previous week",
+          () => openAt(mondays[weekIndex - 1]),
+          weekIndex <= 0 ? before : null,
+        ),
+        next: stop(
+          "Next week",
+          () => openAt(mondays[weekIndex + 1]),
+          weekIndex < 0 || weekIndex >= mondays.length - 1 ? after : null,
+        ),
+        back: {
+          name: "This week",
+          go: () =>
+            openAt(
+              (today ? weekToShow(mondays, today) : null) ?? mondays.at(-1),
+            ),
+        },
+      };
+    if (view === "month")
+      return {
+        label: monthShown ? monthName(monthShown) : "",
+        previous: stop(
+          "Previous month",
+          () => openAt(`${shiftMonth(monthShown, -1)}-01`),
+          !monthShown || monthShown <= firstMonth ? before : null,
+        ),
+        next: stop(
+          "Next month",
+          () => openAt(`${shiftMonth(monthShown, 1)}-01`),
+          !monthShown || monthShown >= lastMonth ? after : null,
+        ),
+        back: { name: "This month", go: () => openAt(today) },
+      };
+    const from = current ? startOf(current) : "";
+    const to = rangeOf(current)?.to ?? "";
+    return {
+      label: from && to ? `${shortDate(from)} to ${shortDate(to)}` : "",
+      previous: stop(
+        "Previous fortnight",
+        () => open(list[index - 1]),
+        index <= 0 ? before : null,
+      ),
+      next: stop(
+        "Next fortnight",
+        () => open(list[index + 1]),
+        index < 0 || index >= list.length - 1 ? after : null,
+      ),
+      back: {
+        name: "This fortnight",
+        go: () => open(today ? fortnightContaining(list, today) : list.at(-1)),
+      },
+    };
+  })();
+  arrows.current = nav ? { previous: nav.previous, next: nav.next } : null;
+
   return (
     <section aria-labelledby="board-title">
       <h1 id="board-title" className="text-2xl font-semibold">
@@ -541,133 +703,21 @@ export function BoardScreen() {
           </label>
         ) : (
           <>
-            {view === "week" ? (
-              <>
-                <Button
-                  type="button"
-                  disabled={weekIndex <= 0}
-                  onClick={() => openAt(mondays[weekIndex - 1])}
-                >
-                  Previous week
-                </Button>
-                <Button
-                  type="button"
-                  disabled={weekIndex < 0 || weekIndex >= mondays.length - 1}
-                  onClick={() => openAt(mondays[weekIndex + 1])}
-                >
-                  Next week
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    openAt(
-                      (today ? weekToShow(mondays, today) : null) ??
-                        mondays.at(-1),
-                    );
-                  }}
-                >
-                  This week
-                </Button>
-              </>
-            ) : view === "day" ? (
-              <>
-                <Button
-                  type="button"
-                  disabled={!dayDate || !previousWeekday(mondays, dayDate)}
-                  onClick={() =>
-                    dayDate && openAt(previousWeekday(mondays, dayDate))
-                  }
-                >
-                  Previous day
-                </Button>
-                <Button
-                  type="button"
-                  disabled={!dayDate || !nextWeekday(mondays, dayDate)}
-                  onClick={() =>
-                    dayDate && openAt(nextWeekday(mondays, dayDate))
-                  }
-                >
-                  Next day
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    openAt(today ? dayToShow(mondays, today) : null);
-                  }}
-                >
-                  Today
-                </Button>
-              </>
-            ) : view === "month" ? (
-              <>
-                <Button
-                  type="button"
-                  disabled={!monthShown || monthShown <= firstMonth}
-                  onClick={() => openAt(`${shiftMonth(monthShown, -1)}-01`)}
-                >
-                  Previous month
-                </Button>
-                <Button
-                  type="button"
-                  disabled={!monthShown || monthShown >= lastMonth}
-                  onClick={() => openAt(`${shiftMonth(monthShown, 1)}-01`)}
-                >
-                  Next month
-                </Button>
-                <Button type="button" onClick={() => openAt(today)}>
-                  This month
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  disabled={index <= 0}
-                  onClick={() => open(list[index - 1])}
-                >
-                  Previous fortnight
-                </Button>
-                <Button
-                  type="button"
-                  disabled={index < 0 || index >= list.length - 1}
-                  onClick={() => open(list[index + 1])}
-                >
-                  Next fortnight
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    open(
-                      today ? fortnightContaining(list, today) : list.at(-1),
-                    );
-                  }}
-                >
-                  This fortnight
-                </Button>
-              </>
-            )}
+            {nav ? (
+              <BoardNav
+                label={nav.label}
+                previous={nav.previous}
+                next={nav.next}
+                back={nav.back}
+              />
+            ) : null}
             <label className="flex flex-col text-sm">
-              {`Go to the ${view === "fortnight" ? "fortnight" : view} with this date`}
+              Go to the day with this date
               <input
                 type="date"
                 className="rounded-md border border-border bg-card px-2 py-1.5 text-card-foreground"
                 onChange={(e) => {
-                  const value = e.target.value;
-                  if (!value) return;
-                  if (view === "week") {
-                    const found = weekContaining(mondays, mondayOf(value));
-                    if (found) openAt(found);
-                    else setNotice(noWeekOn(value));
-                  } else if (view === "day") {
-                    const found = dayToShow(mondays, value);
-                    if (found) openAt(found);
-                    else setNotice(noDayOn(value));
-                  } else if (view === "month") openAt(value);
-                  else {
-                    const found = fortnightContaining(list, value);
-                    if (found) open(found);
-                    else setNotice(noFortnightOn(value));
-                  }
+                  if (e.target.value) lookUp(e.target.value);
                 }}
               />
             </label>
@@ -755,6 +805,7 @@ export function BoardScreen() {
                           colours={colours}
                           today={today}
                           dayHref={dayHref}
+                          selected={selectedDay}
                         />
                       ) : (
                         <Loading what={`${monthName(monthShown)}`} />
@@ -766,13 +817,20 @@ export function BoardScreen() {
                         colours={colours}
                       />
                     ) : oneWeek ? (
-                      <WeekPanel week={oneWeek} colours={colours} />
+                      <WeekPanel
+                        week={oneWeek}
+                        colours={colours}
+                        selected={selectedDay}
+                        onOpenDay={openDay}
+                      />
                     ) : board && current ? (
                       <FortnightGrid
                         w1={board.w1}
                         w2={board.w2}
                         breakBefore={current.breakBefore}
                         colours={colours}
+                        selected={selectedDay}
+                        onOpenDay={openDay}
                       />
                     ) : noFortnight ? null : (
                       <Loading what="the fortnight" />

@@ -1,5 +1,5 @@
 import { PERIOD_TIMES, type Period } from "@planner/domain";
-import { dayHeading } from "../../lib/dates.ts";
+import { dayHeading, fullDay } from "../../lib/dates.ts";
 import type { BoardWeek } from "./board-model.ts";
 import { SlotCell } from "./SlotCell.tsx";
 
@@ -21,6 +21,8 @@ export function WeekGrid({
   caption,
   colours,
   wide = false,
+  selected = null,
+  onOpenDay,
 }: {
   week: BoardWeek;
   caption: string;
@@ -28,6 +30,10 @@ export function WeekGrid({
   wide?: boolean;
   /** Group id to colour token. */
   colours: ReadonlyMap<string, string>;
+  /** The day she chose (the date lookup, a day opened): outlined and named. */
+  selected?: string | null | undefined;
+  /** Given, a day's heading is a button that opens that day, and so is a double-click on the day. */
+  onOpenDay?: ((date: string) => void) | undefined;
 }) {
   return (
     <table
@@ -41,16 +47,43 @@ export function WeekGrid({
           </th>
           {week.days.map((day) => {
             const h = dayHeading(day.date);
-            return (
-              <th
-                key={day.date}
-                scope="col"
-                className="border border-border bg-card px-1 py-1 text-sm font-semibold"
-              >
+            const chosen = day.date === selected;
+            const words = (
+              <>
                 {h.weekday}
                 <span className="block text-xs font-normal text-muted-foreground">
                   {h.date}
                 </span>
+              </>
+            );
+            return (
+              <th
+                key={day.date}
+                scope="col"
+                data-selected={chosen ? "" : undefined}
+                className={`border border-border bg-card px-1 py-1 text-sm font-semibold ${
+                  chosen
+                    ? "outline outline-2 -outline-offset-2 outline-foreground"
+                    : ""
+                }`}
+              >
+                {onOpenDay ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenDay(day.date)}
+                    className="w-full rounded px-1 font-semibold underline-offset-2 hover:underline"
+                  >
+                    <span aria-hidden="true">{words}</span>
+                    <span className="sr-only">Open {fullDay(day.date)}</span>
+                  </button>
+                ) : (
+                  words
+                )}
+                {chosen ? (
+                  <span className="mt-0.5 block text-xs font-semibold">
+                    Selected day
+                  </span>
+                ) : null}
                 {day.lastBeforeBreak ? (
                   <span className="mt-0.5 block rounded-full border border-border bg-muted px-1.5 text-xs font-medium">
                     Last day before the holiday
@@ -95,6 +128,7 @@ export function WeekGrid({
                     cell.slot ? (colours.get(cell.slot.groupId) ?? null) : null
                   }
                   reason={reasonOf(day)}
+                  onOpenDay={onOpenDay}
                 />
               );
             })}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { daysLeftInWords, fullDayWithYear, whenOf } from "./dates.ts";
+import { dayMonth, daysLeftInWords, fullDayWithYear, whenOf } from "./dates.ts";
 
 test("days left are said in words", () => {
   expect(daysLeftInWords(0)).toBe("today");
@@ -19,4 +19,9 @@ test("a run's time is said in the school's time zone, not the computer's", () =>
   expect(whenOf("2026-06-24T22:30:00.000Z", "Europe/Madrid")).toBe(
     "25 June 2026, 00:30",
   );
+});
+
+test("a day and its month are said without the year", () => {
+  expect(dayMonth("2026-09-04")).toBe("4 September");
+  expect(dayMonth("2027-06-29")).toBe("29 June");
 });

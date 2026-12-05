@@ -11,11 +11,15 @@ export function WeekPanel({
   side,
   week,
   colours,
+  selected,
+  onOpenDay,
 }: {
   /** Names an absent week and falls back for a week with no labels; a one-week view has none. */
   side?: WeekLabel;
   week: BoardWeek | null;
   colours: ReadonlyMap<string, string>;
+  selected?: string | null | undefined;
+  onOpenDay?: ((date: string) => void) | undefined;
 }) {
   const id = `board-${side ?? "week"}`;
   // A mixed week names every label it carries, in order: "Week 2 -> Week 1".
@@ -43,6 +47,8 @@ export function WeekPanel({
           week={week}
           caption={`${heading}, week of ${longDate(week.monday ?? "")}`}
           colours={colours}
+          selected={selected}
+          onOpenDay={onOpenDay}
         />
       ) : (
         <p className="rounded-lg border border-dashed border-border p-4 text-muted-foreground">
@@ -59,11 +65,15 @@ export function FortnightGrid({
   w2,
   breakBefore,
   colours,
+  selected,
+  onOpenDay,
 }: {
   w1: BoardWeek | null;
   w2: BoardWeek | null;
   breakBefore: boolean;
   colours: ReadonlyMap<string, string>;
+  selected?: string | null | undefined;
+  onOpenDay?: ((date: string) => void) | undefined;
 }) {
   return (
     <div>
@@ -73,8 +83,20 @@ export function FortnightGrid({
         </p>
       ) : null}
       <div className="grid gap-6 xl:grid-cols-2">
-        <WeekPanel side="W1" week={w1} colours={colours} />
-        <WeekPanel side="W2" week={w2} colours={colours} />
+        <WeekPanel
+          side="W1"
+          week={w1}
+          colours={colours}
+          selected={selected}
+          onOpenDay={onOpenDay}
+        />
+        <WeekPanel
+          side="W2"
+          week={w2}
+          colours={colours}
+          selected={selected}
+          onOpenDay={onOpenDay}
+        />
       </div>
     </div>
   );

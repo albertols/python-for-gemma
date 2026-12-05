@@ -117,3 +117,16 @@ export function spanWords(span: {
       : `${shortDate(span.from)} to ${shortDate(span.to)}`;
   return { dates: span.declared ? `${dates}, part declared` : dates, taught };
 }
+
+/** The first pupil day of the calendar's first week and the last of its last week, for "Nothing before 4 September". */
+export function pupilEdges(
+  firstWeek: readonly { date: IsoDate; kind: string }[] | undefined,
+  lastWeek: readonly { date: IsoDate; kind: string }[] | undefined,
+): { first: IsoDate | null; last: IsoDate | null } {
+  const pupil = (days: typeof firstWeek) =>
+    (days ?? []).filter((d) => d.kind === "pupil").map((d) => d.date);
+  return {
+    first: pupil(firstWeek)[0] ?? null,
+    last: pupil(lastWeek).at(-1) ?? null,
+  };
+}

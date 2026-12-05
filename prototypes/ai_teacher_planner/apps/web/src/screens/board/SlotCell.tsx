@@ -118,12 +118,15 @@ export function SlotCell({
   cell,
   colour,
   reason,
+  onOpenDay,
 }: {
   cell: BoardCell;
   /** The group's colour token (g1 to g6), when the cell is a lesson. */
   colour: string | null;
   /** Why the day is not a school day, shown once in the cell that spans the day. */
   reason: string | null;
+  /** A double-click on the cell itself (not on a button in it) opens its day. */
+  onOpenDay?: ((date: string) => void) | undefined;
 }) {
   const when = `${fullDay(cell.date)}, period ${cell.period}`;
   const descriptionId = useId();
@@ -153,6 +156,16 @@ export function SlotCell({
     "data-kind": cell.kind,
     "data-date": cell.date,
     "data-period": cell.period,
+    onDoubleClick: onOpenDay
+      ? (e: MouseEvent<HTMLTableCellElement>) => {
+          const hit = e.target as HTMLElement;
+          if (
+            hit.closest('button, a, input, select, textarea, [role="dialog"]')
+          )
+            return;
+          onOpenDay(cell.date);
+        }
+      : undefined,
   };
   if (cell.kind === "lesson" && cell.slot) {
     const { slot } = cell;

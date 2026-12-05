@@ -32,6 +32,7 @@ export function MonthPanel({
   colours,
   today,
   dayHref,
+  selected,
 }: {
   month: string;
   cells: readonly MonthCell[];
@@ -41,6 +42,8 @@ export function MonthPanel({
   today: IsoDate;
   /** Where a day's date leads. */
   dayHref: (date: IsoDate) => string;
+  /** The day she chose: outlined and named. */
+  selected: IsoDate | null;
 }) {
   const heading = monthName(month);
   const byDate = new Map(cells.map((c) => [c.date, c]));
@@ -93,6 +96,7 @@ export function MonthPanel({
                       groups={groups}
                       colours={colours}
                       isToday={date === today}
+                      isSelected={date === selected}
                       href={dayHref(date)}
                     />
                   );
@@ -111,12 +115,14 @@ function MonthDay({
   groups,
   colours,
   isToday,
+  isSelected,
   href,
 }: {
   cell: MonthCell;
   groups: ReadonlySet<string> | null;
   colours: ReadonlyMap<string, string>;
   isToday: boolean;
+  isSelected: boolean;
   href: string;
 }) {
   const lessons = cell.lessons.filter((l) => !groups || groups.has(l.groupId));
@@ -130,9 +136,14 @@ function MonthDay({
       data-date={cell.date}
       data-kind={cell.dayKind}
       aria-current={isToday ? "date" : undefined}
+      data-selected={isSelected ? "" : undefined}
       className={`border border-border p-1 align-top text-sm ${
         off ? "bg-muted text-muted-foreground" : "bg-card text-card-foreground"
-      } ${isToday ? "ring-2 ring-inset ring-foreground" : ""}`}
+      } ${isToday ? "ring-2 ring-inset ring-foreground" : ""} ${
+        isSelected
+          ? "outline outline-2 -outline-offset-2 outline-foreground"
+          : ""
+      }`}
     >
       <div className="flex items-center justify-between gap-1">
         <Link
@@ -148,6 +159,9 @@ function MonthDay({
           </span>
         ) : null}
       </div>
+      {isSelected ? (
+        <p className="mt-1 text-xs font-semibold">Selected day</p>
+      ) : null}
       {reason ? <p className="mt-1 text-xs">{reason}</p> : null}
       {lessons.length > 0 ? (
         <ul className="mt-1 space-y-0.5">

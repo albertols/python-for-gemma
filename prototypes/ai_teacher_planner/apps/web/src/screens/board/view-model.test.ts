@@ -7,6 +7,7 @@ import {
   nextWeekday,
   parseView,
   previousWeekday,
+  pupilEdges,
   shiftMonth,
   spanWords,
   VIEWS,
@@ -118,4 +119,23 @@ test("a span is said as dates and lessons taught, or declared", () => {
       declared: false,
     }),
   ).toEqual({ dates: "Not taught", taught: "" });
+});
+
+test("the edges of the year are the first and last pupil days of the first and last weeks", () => {
+  const first = [
+    { date: "2026-08-31", kind: "holiday" },
+    { date: "2026-09-03", kind: "holiday" },
+    { date: "2026-09-04", kind: "pupil" },
+    { date: "2026-09-05", kind: "weekend" },
+  ];
+  const last = [
+    { date: "2027-06-28", kind: "pupil" },
+    { date: "2027-06-29", kind: "pupil" },
+    { date: "2027-06-30", kind: "holiday" },
+  ];
+  expect(pupilEdges(first, last)).toEqual({
+    first: "2026-09-04",
+    last: "2027-06-29",
+  });
+  expect(pupilEdges(undefined, undefined)).toEqual({ first: null, last: null });
 });
