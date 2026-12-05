@@ -119,7 +119,8 @@ test("the menu's actions are buttons, from the same model, an unavailable one wi
   for (const label of [
     "Move to…",
     "Merge with the next lesson",
-    "Set as homework",
+    "Add homework for after this lesson",
+    "Replace this lesson with homework",
     "Unpin",
     "A lesson was lost…",
   ])

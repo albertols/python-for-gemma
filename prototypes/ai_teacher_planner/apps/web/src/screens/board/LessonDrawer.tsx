@@ -24,6 +24,7 @@ import { WhyPopover } from "../../components/WhyPopover.tsx";
 import { fullDayWithYear, longDate } from "../../lib/dates.ts";
 import { STATE_LABEL } from "../../lib/plan-words.ts";
 import type { CardModel } from "./board-plan.ts";
+import { DrawerHomework } from "./DrawerHomework.tsx";
 import type { LessonAction } from "./move-model.ts";
 
 /** One lesson card opened in the drawer: the card, where it is, and the actions its menu lists (`lessonActions`). */
@@ -71,6 +72,7 @@ export function DrawerFacts({
   onAction,
   whyOpen = false,
   plan = null,
+  homework = null,
 }: {
   request: DrawerRequest;
   data: ExplainData | undefined;
@@ -80,6 +82,8 @@ export function DrawerFacts({
   whyOpen?: boolean;
   /** Her plan for the lesson and its files: right under the details, before "Why is this here?". */
   plan?: ReactNode;
+  /** The homework set in the lesson and to check in it (B.4): after her plan. */
+  homework?: ReactNode;
 }) {
   const ids = useId();
   const { card } = request;
@@ -116,6 +120,7 @@ export function DrawerFacts({
         ) : null}
       </dl>
       {plan}
+      {homework}
       {data ? (
         <WhyPopover explanation={data.explanation} defaultOpen={whyOpen} />
       ) : error ? (
@@ -327,6 +332,15 @@ export function LessonDrawer({
             data={explain.data}
             error={explain.error?.message ?? null}
             onAction={onAction}
+            homework={
+              card.kind === "assessment" ? null : (
+                <DrawerHomework
+                  groupId={request.groupId}
+                  lessonIds={card.lessonIds}
+                  slotKey={card.slotKey}
+                />
+              )
+            }
             plan={
               card.kind === "flex" || card.kind === "assessment"
                 ? null

@@ -25,6 +25,7 @@ import { exportRoutes } from "./routes/export.ts";
 import { extraTimeRoutes } from "./routes/extra-time.ts";
 import { hlRoutes } from "./routes/hl.ts";
 import { hlMapRoutes } from "./routes/hl-map.ts";
+import { homeworkRoutes } from "./routes/homework.ts";
 import { lessonNoteRoutes } from "./routes/lesson-notes.ts";
 import { packRoutes } from "./routes/packs.ts";
 import { parityRoutes } from "./routes/parity.ts";
@@ -174,6 +175,7 @@ export function createApp(deps: AppDeps) {
     .route("/", eventRoutes({ ai, repos, now }))
     .route("/", examRoutes({ repos }))
     .route("/", todoRoutes({ repos, now }))
+    .route("/", homeworkRoutes({ config, repos, now }))
     .route("/", lessonNoteRoutes({ repos, store: materials, now }))
     .route("/", todayRoutes({ config, repos, now }))
     .route("/", aiRoutes({ state: ai }))

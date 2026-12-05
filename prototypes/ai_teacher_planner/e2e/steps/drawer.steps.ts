@@ -128,7 +128,8 @@ Then("I see its specification points with their codes", async ({ page }) => {
   for (const label of [
     "Move to…",
     "Merge with the next lesson",
-    "Set as homework",
+    "Add homework for after this lesson",
+    "Replace this lesson with homework",
     "A lesson was lost…",
   ])
     await expect(actions.getByRole("button", { name: label })).toBeVisible();

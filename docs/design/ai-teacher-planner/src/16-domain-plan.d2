@@ -21,7 +21,7 @@ inputs: "Worked out first (diagrams 5 and 15)" {
 decisions: "Her decisions and recorded facts (stored rows)" {
   class: group
 
-  pin: "Pin, Merge and FlexEdit\nlesson to a slot (her move, M5: one per\nslot and per lesson), not-after, two in one\n(M5: with the next lesson); her spare-lesson\nedit, keyed by slot, a previewed change;\nM3: cover choice, pace hold, homework\n(M5: she can take it back)" {class: win}
+  pin: "Pin, Merge and FlexEdit\nlesson to a slot (her move, M5: one per\nslot and per lesson), not-after, two in one\n(M5: with the next lesson); her spare-lesson\nedit, keyed by slot, a previewed change;\nM3: cover choice, pace hold, a lesson\nreplaced with homework (M5: she can\ntake it back)" {class: win}
   position: "Position and LessonLogEntry\nnext lesson, items done;\nwhat happened in a past lesson" {class: win}
   item: "SowItem and AssessmentSpec\nprereqs, available from;\ndated or for a report" {class: win}
   rule: "AssessmentRule (M2b)\nher choice per report" {class: win}
@@ -34,6 +34,7 @@ derived: "Derived by the engine" {
   placement: "Placement\nlesson, slot, state (history: assumed,\ntaught, skipped, half); spare and revision lessons;\nviaCover; stranded (M3), never stored" {class: concept}
   anchors: "AssessmentPlacement, Conflict,\nCheckpoint: assessment, block end,\nrevision, exam; Overflow, absorbed" {class: concept}
   draft: "DraftPlacement (M2b)\nreport, group, slot, window,\nfallback; ages like a lesson" {class: concept}
+  hwdue: "HomeworkReminder (M5b)\nset in: the lesson's first placement;\nchecked in: the group's next lesson she\nteaches (no cancelled, cover or holiday);\nfollows the lesson when it moves" {class: concept}
   hl: "CoreFinish and HlStatus (M4)\nwhen IB S finishes each core topic, with\neach group's own counts; HL topic done,\nteachable, unlocks or blocked" {class: concept}
 }
 
@@ -56,6 +57,8 @@ derived.placement -> derived.anchors: "unplaced or refused" {class: flow}
 derived.placement -> derived.hl: "the core group's last lesson\nof each topic" {class: flow}
 decisions.item -> derived.hl: "prereqs, available from" {class: flow}
 derived.placement -> proposal: "diffed against the head" {class: flow}
+inputs.slot -> derived.hwdue: {class: flow}
+derived.placement -> derived.hwdue: "read from the head" {class: flow}
 proposal -> revision: "saved on accept, only if the head\nand the candidate are unchanged" {class: flow}
 
 vars: {

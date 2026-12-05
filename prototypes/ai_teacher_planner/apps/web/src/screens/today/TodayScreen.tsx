@@ -29,6 +29,7 @@ import {
 } from "../../lib/plan-words.ts";
 import { possibleOf } from "../../lib/possible.ts";
 import { CancelLessonsDialog } from "./CancelLessonsDialog.tsx";
+import { CheckHomework } from "./CheckHomework.tsx";
 import { CheckIn } from "./CheckIn.tsx";
 import { RemindersList } from "./RemindersList.tsx";
 import { TodoNotes } from "./TodoNotes.tsx";
@@ -391,6 +392,9 @@ export function TodayScreen() {
       </div>
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div>
+          <div className="mb-8">
+            <CheckHomework />
+          </div>
           <div>
             <h2 className="mb-2 text-lg font-semibold">Lessons</h2>
             <Lessons today={data} />

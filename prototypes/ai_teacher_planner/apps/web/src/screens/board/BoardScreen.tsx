@@ -15,12 +15,15 @@ import {
   useCourses,
   useEvents,
   useFortnights,
+  useHomework,
   useItemSpans,
   useLastDaysBeforeBreaks,
   useLessonNoteSummary,
   useMoveTargets,
   useTimetable,
 } from "../../api/queries.ts";
+import { HomeworkAtSlot } from "../../components/HomeworkCheck.tsx";
+import { homeworkByCheckSlot } from "../../components/homework-model.ts";
 import { PlanArea, useStrandedSlots } from "../../components/PlanNotices.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import {
@@ -40,6 +43,12 @@ import {
   type LostLessonPrefill,
   OpenLostLesson,
 } from "../today/CancelLessonsDialog.tsx";
+import {
+  AddHomeworkDialog,
+  type AddHomeworkRequest,
+  OpenAddHomework,
+  savedWords,
+} from "./AddHomeworkDialog.tsx";
 import { BoardNav, type Step } from "./BoardNav.tsx";
 import {
   boardFor,
@@ -284,6 +293,30 @@ export function BoardScreen() {
     setChange(null);
     if (changeFrom.current?.isConnected) changeFrom.current.focus();
   };
+  // "Add homework for after this lesson" (B.4): which lesson, and where the focus goes back to
+  const [addHomework, setAddHomework] = useState<AddHomeworkRequest | null>(
+    null,
+  );
+  const addHomeworkFrom = useRef<HTMLElement | null>(null);
+  const openAddHomework = useMemo(
+    () => ({
+      open: (request: AddHomeworkRequest, returnTo: HTMLElement | null) => {
+        addHomeworkFrom.current = returnTo;
+        setAddHomework(request);
+      },
+    }),
+    [],
+  );
+  const closeAddHomework = () => {
+    setAddHomework(null);
+    if (addHomeworkFrom.current?.isConnected) addHomeworkFrom.current.focus();
+  };
+  // homework to check, at the top of the one lesson she checks it in
+  const homework = useHomework();
+  const homeworkAt = useMemo(
+    () => homeworkByCheckSlot(homework.data?.items ?? []),
+    [homework.data],
+  );
   // the lesson drawer: which card, and where the focus goes back to (the card's title, or its menu)
   const [drawer, setDrawer] = useState<DrawerRequest | null>(null);
   const drawerFrom = useRef<HTMLElement | null>(null);
@@ -786,68 +819,75 @@ export function BoardScreen() {
             <OpenMoveLesson.Provider value={openMove}>
               <OpenLessonChange.Provider value={openChange}>
                 <OpenLessonDrawer.Provider value={openDrawer}>
-                  <LessonExpansion.Provider value={expansion}>
-                    <DragTargets.Provider value={dragTargets}>
-                      {view === "unit" ? (
-                        spans.data && unitCourse ? (
-                          <UnitPanel
-                            courseTitle={unitCourse.title}
-                            data={spans.data}
-                            groups={chosen}
-                            colours={colours}
-                          />
-                        ) : spans.isError ? (
-                          <p role="status" className="text-muted-foreground">
-                            {spans.error.message}
-                          </p>
-                        ) : withPlan.length === 0 && courses.data ? (
-                          <EmptyState title="No plan yet">
-                            A course appears here once its plan is accepted.
-                          </EmptyState>
-                        ) : (
-                          <Loading what="the unit" />
-                        )
-                      ) : view === "month" ? (
-                        month && today ? (
-                          <MonthPanel
-                            month={monthShown}
-                            cells={month}
-                            groups={chosen}
-                            colours={colours}
-                            today={today}
-                            dayHref={dayHref}
-                            selected={selectedDay}
-                          />
-                        ) : (
-                          <Loading what={`${monthName(monthShown)}`} />
-                        )
-                      ) : oneWeek && dayView && dayDate ? (
-                        <DayPanel
-                          week={oneWeek}
-                          date={dayDate}
-                          colours={colours}
-                        />
-                      ) : oneWeek ? (
-                        <WeekPanel
-                          week={oneWeek}
-                          colours={colours}
-                          selected={selectedDay}
-                          onOpenDay={openDay}
-                        />
-                      ) : board && current ? (
-                        <FortnightGrid
-                          w1={board.w1}
-                          w2={board.w2}
-                          breakBefore={current.breakBefore}
-                          colours={colours}
-                          selected={selectedDay}
-                          onOpenDay={openDay}
-                        />
-                      ) : noFortnight ? null : (
-                        <Loading what="the fortnight" />
-                      )}
-                    </DragTargets.Provider>
-                  </LessonExpansion.Provider>
+                  <OpenAddHomework.Provider value={openAddHomework}>
+                    <HomeworkAtSlot.Provider value={homeworkAt}>
+                      <LessonExpansion.Provider value={expansion}>
+                        <DragTargets.Provider value={dragTargets}>
+                          {view === "unit" ? (
+                            spans.data && unitCourse ? (
+                              <UnitPanel
+                                courseTitle={unitCourse.title}
+                                data={spans.data}
+                                groups={chosen}
+                                colours={colours}
+                              />
+                            ) : spans.isError ? (
+                              <p
+                                role="status"
+                                className="text-muted-foreground"
+                              >
+                                {spans.error.message}
+                              </p>
+                            ) : withPlan.length === 0 && courses.data ? (
+                              <EmptyState title="No plan yet">
+                                A course appears here once its plan is accepted.
+                              </EmptyState>
+                            ) : (
+                              <Loading what="the unit" />
+                            )
+                          ) : view === "month" ? (
+                            month && today ? (
+                              <MonthPanel
+                                month={monthShown}
+                                cells={month}
+                                groups={chosen}
+                                colours={colours}
+                                today={today}
+                                dayHref={dayHref}
+                                selected={selectedDay}
+                              />
+                            ) : (
+                              <Loading what={`${monthName(monthShown)}`} />
+                            )
+                          ) : oneWeek && dayView && dayDate ? (
+                            <DayPanel
+                              week={oneWeek}
+                              date={dayDate}
+                              colours={colours}
+                            />
+                          ) : oneWeek ? (
+                            <WeekPanel
+                              week={oneWeek}
+                              colours={colours}
+                              selected={selectedDay}
+                              onOpenDay={openDay}
+                            />
+                          ) : board && current ? (
+                            <FortnightGrid
+                              w1={board.w1}
+                              w2={board.w2}
+                              breakBefore={current.breakBefore}
+                              colours={colours}
+                              selected={selectedDay}
+                              onOpenDay={openDay}
+                            />
+                          ) : noFortnight ? null : (
+                            <Loading what="the fortnight" />
+                          )}
+                        </DragTargets.Provider>
+                      </LessonExpansion.Provider>
+                    </HomeworkAtSlot.Provider>
+                  </OpenAddHomework.Provider>
                 </OpenLessonDrawer.Provider>
               </OpenLessonChange.Provider>
             </OpenMoveLesson.Provider>
@@ -860,6 +900,14 @@ export function BoardScreen() {
         onAction={drawerAction}
       />
       <MoveDialog request={move} onClose={closeMove} onMoved={onMoved} />
+      <AddHomeworkDialog
+        request={addHomework}
+        onClose={closeAddHomework}
+        onSaved={(h) => {
+          closeAddHomework();
+          setNotice(savedWords(h));
+        }}
+      />
       <LessonChangeDialog
         request={change}
         today={config.data?.today ?? ""}

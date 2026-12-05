@@ -236,6 +236,37 @@ export const todoLists = z.object({
   stillToDo: z.array(todoNote),
 });
 
+// ---- M5b: homework reminders ----
+
+export const homeworkDue = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("next-lesson") }),
+  z.object({ kind: z.literal("date"), date: isoDate }),
+]);
+/** The text is checked by the use case (200 characters, not empty), so the rule has one home. The course is the group's. */
+export const homeworkInput = z.object({
+  groupId: z.string().min(1),
+  lessonId: z.string().min(1),
+  text: z.string(),
+  due: homeworkDue,
+});
+export const homeworkPatch = z.object({ checked: z.boolean() });
+const homeworkLesson = z.object({ slotKey: z.string(), date: isoDate });
+export const homeworkView = z.object({
+  id: z.string(),
+  courseId: z.string(),
+  groupId: z.string(),
+  lessonId: z.string(),
+  text: z.string(),
+  due: homeworkDue,
+  checkedAt: z.string().nullable(),
+  createdAt: z.string(),
+  /** The lesson it was set in: the lesson's first placement in the head plan; null when the plan does not place it. */
+  setIn: homeworkLesson.nullable(),
+  /** The one lesson she checks it in; null when there is none. */
+  checkIn: homeworkLesson.nullable(),
+  status: z.enum(["upcoming", "due", "overdue", "no-lesson", "checked"]),
+});
+
 // ---- M2: courses, packs, scheme, positions, plans ----
 
 /** Engine shapes the API only passes through; their TypeScript type comes from the domain. */

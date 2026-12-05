@@ -595,6 +595,62 @@ export function useRemoveTodo() {
   });
 }
 
+export type HomeworkData = InferResponseType<
+  typeof api.api.homework.$get,
+  200
+>["items"][number];
+export type HomeworkBody = InferRequestType<
+  typeof api.api.homework.$post
+>["json"];
+
+/**
+ * Every homework she set, each resolved to the lesson she checks it in. Under
+ * the board's key: a plan change (a move) can change that lesson, so anything
+ * that refreshes the board refreshes this too.
+ */
+export function useHomework() {
+  return useQuery({
+    queryKey: ["board", "homework"],
+    queryFn: () =>
+      call<{ items: HomeworkData[] }>(() => api.api.homework.$get()),
+  });
+}
+
+export function useAddHomework() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (json: HomeworkBody) =>
+      call<HomeworkData>(() => api.api.homework.$post({ json })),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ["board", "homework"] }),
+  });
+}
+
+/** "Checked" or "Not checked yet": a note she saves, not a plan change, so no preview. */
+export function useCheckHomework() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, checked }: { id: string; checked: boolean }) =>
+      call<HomeworkData>(() =>
+        api.api.homework[":id"].$patch({ param: { id }, json: { checked } }),
+      ),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ["board", "homework"] }),
+  });
+}
+
+export function useRemoveHomework() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      call<{ ok: true }>(() =>
+        api.api.homework[":id"].$delete({ param: { id } }),
+      ),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ["board", "homework"] }),
+  });
+}
+
 export type CourseRow = InferResponseType<
   typeof api.api.courses.$get,
   200

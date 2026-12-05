@@ -11,6 +11,7 @@ import { createEventRepo } from "./event-repo.ts";
 import { createExamRepo } from "./exam-repo.ts";
 import { createExtraTimeRepo } from "./extra-time-repo.ts";
 import { createFactRepo } from "./fact-repo.ts";
+import { createHomeworkRepo } from "./homework-repo.ts";
 import { createLessonNoteRepo } from "./lesson-note-repo.ts";
 import { createPlanRepo } from "./plan-repo.ts";
 import { createSchemeRepo } from "./scheme-repo.ts";
@@ -28,6 +29,7 @@ export function createRepos(db: Database): Repos {
     events: createEventRepo(db),
     exams: createExamRepo(db),
     todos: createTodoRepo(db),
+    homework: createHomeworkRepo(db),
     lessonNotes: createLessonNoteRepo(db),
     ai: createAiRepo(db),
     courses: createCourseRepo(db),

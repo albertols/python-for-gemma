@@ -15,6 +15,7 @@ import type {
   FlexEdit,
   Group,
   GroupOverride,
+  Homework,
   HomeworkMode,
   LabelCorrection,
   LessonLogEntry,
@@ -157,6 +158,18 @@ export interface TodoRepo {
     id: string,
     patch: { text?: string | undefined; done?: boolean | undefined },
   ): TodoNote | null;
+  /** False when there was none. */
+  remove(id: string): boolean;
+}
+
+/** Homework she set after a lesson, to check in a later one (M5b). Never read by a model, never exported. */
+export interface HomeworkRepo {
+  /** Oldest first (created time, then id). */
+  list(): Homework[];
+  get(id: string): Homework | null;
+  insert(homework: Homework): void;
+  /** Stores when she checked it, or null for "Not checked yet". Null when there is no such homework. */
+  setChecked(id: string, checkedAt: string | null): Homework | null;
   /** False when there was none. */
   remove(id: string): boolean;
 }
@@ -475,6 +488,7 @@ export interface Repos {
   events: EventRepo;
   exams: ExamRepo;
   todos: TodoRepo;
+  homework: HomeworkRepo;
   lessonNotes: LessonNoteRepo;
   ai: AiRepo;
   courses: CourseRepo;

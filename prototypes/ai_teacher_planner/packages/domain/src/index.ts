@@ -17,6 +17,7 @@ export * from "./history.ts";
 export * from "./hl.ts";
 export * from "./hl-helper.ts";
 export * from "./hl-sequence.ts";
+export * from "./homework.ts";
 export * from "./lessons.ts";
 export * from "./moves.ts";
 export * from "./pace.ts";

@@ -17,24 +17,43 @@ import {
   SPLIT_FIRST,
 } from "@planner/domain";
 import type { ChangeBody, MoveTargetData } from "../../api/queries.ts";
+import { ADD_HOMEWORK_LABEL } from "../../components/homework-model.ts";
 import { fullDay } from "../../lib/dates.ts";
 import type { CardModel } from "./board-plan.ts";
 
 /** One thing she can do with a lesson on the board; the drawer (5.6) lists the same ones. */
 export interface LessonAction {
-  id: "move" | "merge" | "split" | "homework" | "unpin" | "spare" | "lost";
+  id:
+    | "move"
+    | "merge"
+    | "split"
+    | "add-homework"
+    | "homework"
+    | "unpin"
+    | "spare"
+    | "lost";
   label: string;
   /** Why it cannot be done for this lesson; null when it can. */
   unavailable: string | null;
 }
 /** The actions that are a plan change she previews in the lesson's change dialog (Task 5.4). */
-export type ChangeActionId = Exclude<LessonAction["id"], "move" | "lost">;
+export type ChangeActionId = Exclude<
+  LessonAction["id"],
+  "move" | "lost" | "add-homework"
+>;
 
 export const MOVE_LABEL = "Move to…";
 export const LOST_LABEL = "A lesson was lost…";
 export const MERGE_LABEL = "Merge with the next lesson";
 export const SPLIT_LABEL = "Split merged lessons";
-export const HOMEWORK_LABEL = "Set as homework";
+/** M3's homework mode: the lesson is taken out of class. Not the same as homework for after a lesson (`ADD_HOMEWORK_LABEL`). */
+export const HOMEWORK_LABEL = "Replace this lesson with homework";
+/** Why homework for after a lesson cannot go on a spare lesson (the API refuses it too). */
+export const HOMEWORK_ON_SPARE =
+  "Homework goes on a lesson from your scheme of work: a spare lesson can change when the plan changes.";
+/** Why it cannot go on a lesson that is not taught in class. */
+export const HOMEWORK_NOT_IN_CLASS =
+  "Homework to check goes on a lesson you teach in class.";
 export const UNPIN_LABEL = "Unpin";
 export const SPARE_LABEL = "Rename or set a purpose";
 /** The pins panel's way back from homework (the lesson has no card while it is homework). */
@@ -62,7 +81,9 @@ function moveRefusal(card: CardModel, date: IsoDate, today: IsoDate) {
 /**
  * The actions of one lesson card, in menu order: the single model the board's
  * menu and the lesson drawer both list. Move to…; then, for her own lesson,
- * merge with the next (or split a merged pair) and set as homework; Unpin when
+ * merge with the next (or split a merged pair); "Add homework for after this
+ * lesson" (a note she saves, B.4: listed with its reason on a spare lesson);
+ * "Replace this lesson with homework" (a plan change); Unpin when
  * it is pinned; for a spare lesson, rename or set a purpose; and A lesson was
  * lost…. What the board cannot know (the freeze horizon, the next lesson) the
  * dialog asks the planner. `available` says which dialogs the screen can open
@@ -71,10 +92,16 @@ function moveRefusal(card: CardModel, date: IsoDate, today: IsoDate) {
 export function lessonActions(
   card: CardModel,
   where: { date: IsoDate; today: IsoDate },
-  available: { move: boolean; lost: boolean; change?: boolean } = {
+  available: {
+    move: boolean;
+    lost: boolean;
+    change?: boolean;
+    addHomework?: boolean;
+  } = {
     move: true,
     lost: true,
     change: true,
+    addHomework: true,
   },
 ): LessonAction[] {
   const { date, today } = where;
@@ -86,8 +113,19 @@ export function lessonActions(
       label: MOVE_LABEL,
       unavailable: moveRefusal(card, date, today),
     });
+  const spare = card.kind === "flex";
+  const addHomework: LessonAction | null = available.addHomework
+    ? {
+        id: "add-homework",
+        label: ADD_HOMEWORK_LABEL,
+        unavailable: spare
+          ? HOMEWORK_ON_SPARE
+          : card.state === "homework" || card.state === "declared"
+            ? HOMEWORK_NOT_IN_CLASS
+            : null,
+      }
+    : null;
   if (available.change) {
-    const spare = card.kind === "flex";
     const pair = card.lessonIds.length > 1;
     if (!spare) {
       actions.push(
@@ -105,6 +143,7 @@ export function lessonActions(
                     : null),
             },
       );
+      if (addHomework) actions.push(addHomework);
       actions.push({
         id: "homework",
         label: HOMEWORK_LABEL,
@@ -121,13 +160,14 @@ export function lessonActions(
     }
     if (card.pinned)
       actions.push({ id: "unpin", label: UNPIN_LABEL, unavailable: null });
+    if (spare && addHomework) actions.push(addHomework);
     if (spare)
       actions.push({
         id: "spare",
         label: SPARE_LABEL,
         unavailable: past ?? (card.revision ? REVISION_BLOCK : null),
       });
-  }
+  } else if (addHomework) actions.push(addHomework);
   if (available.lost)
     actions.push({ id: "lost", label: LOST_LABEL, unavailable: null });
   return actions;

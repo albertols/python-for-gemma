@@ -12,6 +12,8 @@ import { expect, test } from "vitest";
 import type { CardModel } from "./board-plan.ts";
 import {
   groupByWeek,
+  HOMEWORK_NOT_IN_CLASS,
+  HOMEWORK_ON_SPARE,
   lessonActions,
   moveBody,
   moveStep,
@@ -36,13 +38,44 @@ const card = (over: Partial<CardModel> = {}): CardModel => ({
 });
 const TODAY = "2026-11-20";
 
-test("a lesson ahead of today lists Move to… first, then merge and homework, then A lesson was lost…", () => {
+test("a lesson ahead of today lists Move to… first, then merge, the two homework actions, then A lesson was lost…", () => {
   expect(lessonActions(card(), { date: "2026-11-30", today: TODAY })).toEqual([
     { id: "move", label: "Move to…", unavailable: null },
     { id: "merge", label: "Merge with the next lesson", unavailable: null },
-    { id: "homework", label: "Set as homework", unavailable: null },
+    {
+      id: "add-homework",
+      label: "Add homework for after this lesson",
+      unavailable: null,
+    },
+    {
+      id: "homework",
+      label: "Replace this lesson with homework",
+      unavailable: null,
+    },
     { id: "lost", label: "A lesson was lost…", unavailable: null },
   ]);
+});
+
+test("homework for after a lesson can be added to a past, pinned, merged or extra lesson; not to a spare lesson or one not taught in class", () => {
+  const where = { date: "2026-11-16", today: TODAY };
+  for (const c of [
+    card({ state: "assumed" }),
+    card({ state: "taught" }),
+    card({ pinned: true }),
+    card({ lessonIds: ["ch4#1", "ch4#2"] }),
+    card({ extra: { n: 1, of: 2, reason: "x" } }),
+  ])
+    expect(why(lessonActions(c, where), "add-homework")).toBeNull();
+  const spare = card({ kind: "flex", lessonIds: ["flex:13 1:cp#1"] });
+  expect(why(lessonActions(spare, where), "add-homework")).toBe(
+    HOMEWORK_ON_SPARE,
+  );
+  expect(
+    why(lessonActions(card({ state: "homework" }), where), "add-homework"),
+  ).toBe(HOMEWORK_NOT_IN_CLASS);
+  expect(
+    why(lessonActions(card({ state: "declared" }), where), "add-homework"),
+  ).toBe(HOMEWORK_NOT_IN_CLASS);
 });
 
 const ids = (actions: { id: string }[]) => actions.map((a) => a.id);
@@ -56,7 +89,13 @@ test("a merged pair offers Split merged lessons instead of merging, and cannot b
     date: "2026-11-30",
     today: TODAY,
   });
-  expect(ids(pair)).toEqual(["move", "split", "homework", "lost"]);
+  expect(ids(pair)).toEqual([
+    "move",
+    "split",
+    "add-homework",
+    "homework",
+    "lost",
+  ]);
   expect(pair[1]).toEqual({
     id: "split",
     label: "Split merged lessons",
@@ -70,7 +109,14 @@ test("a pinned lesson offers Unpin, and is not merged or set as homework while i
     date: "2026-11-30",
     today: TODAY,
   });
-  expect(ids(pinned)).toEqual(["move", "merge", "homework", "unpin", "lost"]);
+  expect(ids(pinned)).toEqual([
+    "move",
+    "merge",
+    "add-homework",
+    "homework",
+    "unpin",
+    "lost",
+  ]);
   expect(why(pinned, "unpin")).toBeNull();
   expect(why(pinned, "merge")).toBe(PINNED_FIRST);
   expect(why(pinned, "homework")).toBe(PINNED_FIRST);
@@ -101,6 +147,11 @@ test("a spare lesson offers Rename or set a purpose instead of merge and homewor
   const actions = lessonActions(spare, { date: "2026-12-04", today: TODAY });
   expect(actions).toEqual([
     { id: "move", label: "Move to…", unavailable: null },
+    {
+      id: "add-homework",
+      label: "Add homework for after this lesson",
+      unavailable: HOMEWORK_ON_SPARE,
+    },
     { id: "spare", label: "Rename or set a purpose", unavailable: null },
     { id: "lost", label: "A lesson was lost…", unavailable: null },
   ]);

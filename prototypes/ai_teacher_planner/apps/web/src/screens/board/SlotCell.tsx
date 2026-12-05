@@ -8,6 +8,10 @@ import {
   useContext,
   useId,
 } from "react";
+import {
+  HomeworkAtSlot,
+  HomeworkCheck,
+} from "../../components/HomeworkCheck.tsx";
 import { LessonCard, stateOutline } from "../../components/LessonCard.tsx";
 import { LessonGlance } from "../../components/LessonGlance.tsx";
 import { fullDay } from "../../lib/dates.ts";
@@ -17,6 +21,7 @@ import {
   type LostLessonPrefill,
   OpenLostLesson,
 } from "../today/CancelLessonsDialog.tsx";
+import { OpenAddHomework } from "./AddHomeworkDialog.tsx";
 import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
 import { useDragCard, useDropSlot } from "./dnd-adapter.tsx";
@@ -143,6 +148,8 @@ export function SlotCell({
   const openMove = useContext(OpenMoveLesson);
   const openChange = useContext(OpenLessonChange);
   const openDrawer = useContext(OpenLessonDrawer);
+  const openAddHomework = useContext(OpenAddHomework);
+  const homeworkAt = useContext(HomeworkAtSlot);
   const expansion = useContext(LessonExpansion);
   // a lesson being dragged: this slot may take it, refuse it (with the planner's reason), or not react at all
   const drag = useContext(DragTargets);
@@ -229,6 +236,7 @@ export function SlotCell({
               move: openMove !== null,
               lost: openLost !== null,
               change: openChange !== null,
+              addHomework: openAddHomework !== null,
             },
           )
         : [];
@@ -243,7 +251,23 @@ export function SlotCell({
     const choose = (id: LessonAction["id"], returnTo: HTMLElement | null) => {
       if (id === "lost" && openLost)
         openLost(prefillOf({ ...cell, groupId: slot.groupId }), returnTo);
-      if (id !== "lost" && id !== "move" && openChange && card)
+      if (id === "add-homework" && openAddHomework && card)
+        openAddHomework.open(
+          {
+            groupId: slot.groupId,
+            lessonId: card.lessonIds[0] ?? "",
+            title: card.extra ? card.title : drawerTitle(card),
+            date: cell.date,
+          },
+          returnTo,
+        );
+      if (
+        id !== "lost" &&
+        id !== "move" &&
+        id !== "add-homework" &&
+        openChange &&
+        card
+      )
         openChange.open(
           {
             action: id,
@@ -303,6 +327,8 @@ export function SlotCell({
       e.preventDefault();
       choose("move", target);
     };
+    // homework she checks in this lesson: at the top of the card, in this one lesson only (B.4)
+    const toCheck = homeworkAt?.get(slotKey) ?? [];
     // a panel (a spare lesson's, a draft's, an extra lesson's, the lesson menu) must not be cut off by the cell
     const clip =
       menu || card?.kind === "flex" || card?.rule || card?.extra
@@ -336,6 +362,22 @@ export function SlotCell({
             onOpen={openThis}
           />
         ) : null}
+        {toCheck.map((h) => (
+          <HomeworkCheck
+            key={h.id}
+            item={h}
+            compact
+            // the reminder goes: the focus goes to the card's title (or its menu)
+            onChecked={(_, from) =>
+              from
+                .closest("td")
+                ?.querySelector<HTMLElement>(
+                  "[data-title-stop], button[aria-expanded]",
+                )
+                ?.focus()
+            }
+          />
+        ))}
         <DragCard
           lesson={
             card && carriable
