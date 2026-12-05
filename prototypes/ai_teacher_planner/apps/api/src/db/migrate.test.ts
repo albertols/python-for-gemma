@@ -1,0 +1,198 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { expect, test } from "vitest";
+import { openDatabase } from "./connection.ts";
+import { migrate } from "./migrate.ts";
+
+const realDir = path.join(import.meta.dirname, "migrations");
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "planner-mig-"));
+const tables = (db: ReturnType<typeof openDatabase>) =>
+  (
+    db.prepare("select name from sqlite_master where type = 'table'").all() as {
+      name: string;
+    }[]
+  )
+    .map((r) => r.name)
+    .sort();
+
+test("migrating an empty database creates the tables and records the version", () => {
+  const db = openDatabase(":memory:");
+  const r = migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} });
+  expect(r.applied).toEqual([
+    "0001_calendar_timetable",
+    "0002_report_raw_text",
+    "0003_disruptions",
+    "0004_calendar_corrections",
+    "0005_event_classifications",
+    "0006_external_exams",
+    "0007_todos",
+    "0008_ai",
+    "0009_scheme_plans",
+    "0010_ai_run_note",
+    "0011_lesson_notes",
+    "0012_assessment_rule",
+    "0013_extra_time",
+    "0014_unit_totals",
+    "0015_hl_map",
+    "0016_revision_decisions",
+    "0017_course_end",
+  ]);
+  expect(tables(db)).toEqual(
+    expect.arrayContaining([
+      "calendar_imports",
+      "calendar_rows",
+      "assessment_rule_choices",
+      "assessment_rules",
+      "draft_skips",
+      "disruptions",
+      "extra_time_lists",
+      "extra_time_settings",
+      "groups",
+      "lesson_materials",
+      "lesson_notes",
+      "parents_evenings",
+      "report_windows",
+      "schema_migrations",
+      "settings",
+      "terms",
+      "timetable_versions",
+      "unit_totals",
+      "hl_map_locks",
+    ]),
+  );
+  expect(db.prepare("select version from schema_migrations").all()).toEqual([
+    { version: "0001_calendar_timetable" },
+    { version: "0002_report_raw_text" },
+    { version: "0003_disruptions" },
+    { version: "0004_calendar_corrections" },
+    { version: "0005_event_classifications" },
+    { version: "0006_external_exams" },
+    { version: "0007_todos" },
+    { version: "0008_ai" },
+    { version: "0009_scheme_plans" },
+    { version: "0010_ai_run_note" },
+    { version: "0011_lesson_notes" },
+    { version: "0012_assessment_rule" },
+    { version: "0013_extra_time" },
+    { version: "0014_unit_totals" },
+    { version: "0015_hl_map" },
+    { version: "0016_revision_decisions" },
+    { version: "0017_course_end" },
+  ]);
+});
+
+test("migrating twice applies nothing the second time", () => {
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} });
+  const second = migrate(db, {
+    migrationsDir: realDir,
+    beforeMigrating: () => {},
+  });
+  expect(second.applied).toEqual([]);
+});
+
+test("an existing database is backed up before a new migration runs", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "0001_a.sql"), "create table a (x integer);");
+  const db = openDatabase(":memory:");
+  const calls: string[] = [];
+  migrate(db, {
+    migrationsDir: dir,
+    beforeMigrating: () => calls.push("backup"),
+  });
+  expect(calls).toEqual([]); // empty database: nothing to protect
+  fs.writeFileSync(path.join(dir, "0002_b.sql"), "create table b (x integer);");
+  const r = migrate(db, {
+    migrationsDir: dir,
+    beforeMigrating: () => {
+      calls.push("backup");
+      expect(tables(db)).not.toContain("b"); // before the SQL runs
+    },
+  });
+  expect(calls).toEqual(["backup"]);
+  expect(r.applied).toEqual(["0002_b"]);
+});
+
+test("a failing migration leaves the database as it was", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "0001_a.sql"), "create table a (x integer);");
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: dir, beforeMigrating: () => {} });
+  fs.writeFileSync(
+    path.join(dir, "0002_bad.sql"),
+    "create table b (x integer); this is not sql;",
+  );
+  expect(() =>
+    migrate(db, { migrationsDir: dir, beforeMigrating: () => {} }),
+  ).toThrow();
+  expect(tables(db)).not.toContain("b");
+  expect(db.prepare("select version from schema_migrations").all()).toEqual([
+    { version: "0001_a" },
+  ]);
+});
+
+test("the migration drops a flex edit stored without a slot and keeps one with a slot", () => {
+  const upTo12 = tmp();
+  for (const f of fs.readdirSync(realDir).filter((n) => n < "0013"))
+    fs.copyFileSync(path.join(realDir, f), path.join(upTo12, f));
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: upTo12, beforeMigrating: () => {} });
+  db.prepare(
+    "insert into courses (id, title, board, revision_weeks) values ('c', 'C', 'IAL', 2)",
+  ).run();
+  const put = db.prepare(
+    "insert into plan_decisions (course_id, kind, key, data) values ('c', ?, ?, ?)",
+  );
+  put.run(
+    "flex-edit",
+    "flex:13 1:x#1",
+    JSON.stringify({ flexId: "flex:13 1:x#1", title: "old" }),
+  );
+  put.run(
+    "flex-edit",
+    "13 1|2026-11-09|5",
+    JSON.stringify({ slotKey: "13 1|2026-11-09|5", title: "mine" }),
+  );
+  put.run("pin", "p1", JSON.stringify({ id: "p1" }));
+  const second = migrate(db, {
+    migrationsDir: realDir,
+    beforeMigrating: () => {},
+  });
+  expect(second.applied).toEqual([
+    "0013_extra_time",
+    "0014_unit_totals",
+    "0015_hl_map",
+    "0016_revision_decisions",
+    "0017_course_end",
+  ]);
+  expect(
+    db.prepare("select kind, key from plan_decisions order by kind, key").all(),
+  ).toEqual([
+    { kind: "flex-edit", key: "13 1|2026-11-09|5" },
+    { kind: "pin", key: "p1" },
+  ]);
+});
+
+test("0016: a revision stored before it keeps its snapshot and has no record of the decisions it replaced", () => {
+  const upTo15 = tmp();
+  for (const f of fs.readdirSync(realDir).filter((n) => n < "0016"))
+    fs.copyFileSync(path.join(realDir, f), path.join(upTo15, f));
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: upTo15, beforeMigrating: () => {} });
+  db.prepare(
+    "insert into courses (id, title, board, revision_weeks) values ('c', 'C', 'IAL', 2)",
+  ).run();
+  db.prepare(
+    "insert into plans (id, course_id, head_id) values ('c', 'c', 'r1')",
+  ).run();
+  db.prepare(
+    "insert into plan_revisions (id, plan_id, parent_id, label, created_at, snapshot) values ('r1', 'c', null, 'First plan', 't', '{}')",
+  ).run();
+  expect(
+    migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
+  ).toEqual(["0016_revision_decisions", "0017_course_end"]);
+  expect(
+    db.prepare("select id, snapshot, decisions from plan_revisions").all(),
+  ).toEqual([{ id: "r1", snapshot: "{}", decisions: null }]);
+});

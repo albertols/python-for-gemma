@@ -1,0 +1,60 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+  d2-legend: {
+    l1: "Engine step" {class: concept}
+    l2: "Stored data" {class: win}
+    l3: "Check or teacher gate" {class: warn}
+    l5: "Later" {class: later}
+  }
+}
+
+title: |md
+  # Scheduling pipeline: from the calendar to an accepted plan
+  Fixed rules all the way. Nothing reaches the head revision until Gemma accepts the diff; how each track is planned is diagram 17, how a change is previewed and recorded is diagram 14, what reads the head is diagram 13.
+| {near: top-center}
+
+direction: right
+
+workbook: "Calendar\nworkbook" {
+  class: win
+  shape: page
+}
+report: "Import report\nodd rows listed,\nnever guessed" {class: warn}
+days: "Calendar days\nweek label,\npupil day" {class: concept}
+timetable: "Timetable\nWeek 1 | Week 2" {class: win}
+disruptions: "Disruptions\nher absence (cover),\nclosure, trip" {class: win}
+slots: "Slots\nper group,\ndate, period" {class: concept}
+sow: "Scheme of work\norder, counts, anchors,\npins; from a locked pack;\nher locked \"Needs more time\"\nlist and buffer" {class: win}
+lessons: "Lessons per group\nitem#n, overrides,\nno assessments" {class: concept}
+history: "History and freeze\nlog (latest entry wins) or assumed,\npast spare\nlessons dropped, used buffers\nstay used; today and next\nday frozen; drafts age the same" {class: concept}
+previous: "Previous plan (the head)\n+ lesson log\n(append-only)" {class: win}
+sequencing: "Sequencing per group\nposition, pins, dated anchors, her\nedited spares (by slot), revision block;\nher cover choices (keep, lost, swap), homework" {class: concept}
+exams: "Official exams\n+ course revision weeks" {class: win}
+tracks: "Plan each track\ndrafts, the core pace line and\nthe spread; the HL fill from the\ncore plan (diagram 17)" {class: concept}
+diff: "Candidate: diff, metrics + accept\nlessons and drafts that lost their slot first;\nskips and changed answers as\ncorrections; refused when the head or\nthe candidate changed;\none per plan a change touches\n(diagram 14)" {class: warn}
+head: "Head revision\nundo = parent" {
+  class: win
+  shape: cylinder
+}
+
+workbook -> days: "import" {class: flow}
+workbook -> report: {class: flow}
+days -> slots: {class: flow}
+timetable -> slots: {class: flow}
+disruptions -> slots: "folded in" {class: flow}
+previous -> history: {class: flow}
+slots -> history: "horizon, usable" {class: flow}
+history -> sequencing: "what is left to plan" {class: flow}
+slots -> sequencing: {class: flow}
+sow -> lessons: "expanded" {class: flow}
+lessons -> sequencing: {class: flow}
+exams -> sequencing: "no lessons from the exam;\nrevision counted back" {class: flow}
+sequencing -> tracks: "streams and windows;\nanchors back from drafts" {class: flow}
+workbook -> tracks: "report deadlines" {class: flow}
+sow -> tracks: "list, buffer,\nHL order" {class: flow}
+tracks -> diff: "candidate revision" {class: flow}
+diff -> head: "accepted" {class: flow}

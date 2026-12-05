@@ -49,4 +49,3 @@ def format_report(name: str, scores: list, total: int) -> str:
         pct = percentage(score, total)
         pieces.append(f"{score}/{total} ({pct}%)")
     return f"{name}: " + ", ".join(pieces)
-

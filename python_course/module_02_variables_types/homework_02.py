@@ -19,7 +19,6 @@ def full_mark_message(name: str, score: int, total: int) -> str:
     return f"{name} scored {score}/{total} ({percentage:.1f}%)"
 
 
-
 def price_with_vat(price: float) -> float:
     """Return the price after adding UK VAT (20%).
 

@@ -1,0 +1,50 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+}
+
+title: |md
+  # Domain model, 1 of 3: the school year
+  The calendar, the timetable and her corrections are stored rows. Slots are worked out from them each time and never stored.
+| {near: top-center}
+
+setup: "Calendar and timetable" {
+  class: group
+
+  day: "CalendarDay\ndate, week label, pupil day" {class: win}
+  timetable: "TimetableVersion\nweek, weekday, period, group" {class: win}
+  grp: "Group\ncode, year, track, parallel set" {class: win}
+  coursenode: "Course\nexam board, revision weeks,\nend date (if past this year);\nseeded like the groups" {class: win}
+  report: "ReportWindow\nfeeds reminders and her\nassessment rule (diagram 15)" {class: win}
+}
+
+facts: "Her corrections and recorded facts (stored rows)" {
+  class: group
+
+  labelfix: "LabelCorrection and\nFindingResolution\nher day label, her import decision" {class: win}
+  disruption: "Disruption\nscope, dates, effect, reason" {class: win}
+  eventconfirm: "EventClassification\nwording, year, dates, groups,\nperiods, until" {class: win}
+  exam: "ExternalExam\ncode, date, session, groups;\nthe plan's last checkpoint (diagram 16)" {class: win}
+  todo: "TodoNote\ntext, day or week, date, done" {class: win}
+}
+
+slot: "Slot\ngroup, date, period, status\n(open, cancelled, cover)" {class: concept}
+
+setup.day -> slot: "label and date" {class: flow}
+facts.labelfix -> setup.day: "overrides the label,\nnever lost on re-import" {class: flow}
+setup.timetable -> slot: "periods" {class: flow}
+setup.grp -> setup.timetable: "named in each entry" {class: flow}
+setup.grp -> setup.coursenode: "belongs to" {class: flow}
+facts.disruption -> slot: "cancels or covers" {class: flow}
+facts.eventconfirm -> slot: "cancels only once confirmed" {class: flow}
+facts.exam -> setup.grp: "sat by" {class: flow}
+
+vars: {
+  d2-legend: {
+    l1: "Derived by the engine;\nkept only in revision snapshots" {class: concept}
+    l2: "Stored on the Mac" {class: win}
+  }
+}

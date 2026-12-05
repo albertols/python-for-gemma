@@ -1,0 +1,16 @@
+[
+  {
+    "courseId": "ial-business-u4",
+    "enabled": true,
+    "minDaysBefore": 7,
+    "maxDaysBefore": 14,
+    "usualMarks": 20,
+    "examPractice": true,
+    "choices": {
+      "13/A level/Report 1: Short": "class",
+      "13/A level/Report 2: Short": "class",
+      "13/A level/Report 3: Long": "mocks",
+      "13/A level/Report 4: Long": "class"
+    }
+  }
+]

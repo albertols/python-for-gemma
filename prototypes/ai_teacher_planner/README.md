@@ -8,9 +8,115 @@ vision models — just the same "open a file, walk its rows, build
 objects" habit from python_course module 06, wearing module 07's
 classes.
 
-## 🎯 What this will do for you
+> 🚀 **Update, November 2026.** You answered the questions and filled in the
+> planner template, so the real planner is now designed. It will be a web
+> app (TypeScript + React) living in this same folder, **beside** the Python
+> scaffold below, which stays exactly as it is.
+>
+> - 🖼️ Start with the pictures: [`docs/design/ai-teacher-planner/`](../../docs/design/ai-teacher-planner/README.md)
+> - 📐 Then the design: [`docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md`](../../docs/superpowers/specs/2026-11-19-ai-teacher-planner-design.md)
+> - ❓ Section 22 of that design has ten questions only you can answer.
+> - ✍️ ADR-005 and Part 11 of your template are still yours to write.
+>
+> Everything below describes the original Python scaffold from the course.
 
-Once it's fully built, this prototype will read your real school staff
+## ▶️ How to start it
+
+The planner is a web app that runs on your own Mac. Nothing is sent anywhere.
+
+1. **Once only:** open a terminal in this folder and run `mise install`, then `pnpm install`. (If your Mac says `pnpm` is not found, put `~/.local/bin/mise exec --` in front.)
+2. **Every time:** run `pnpm start`. The first run takes a minute while it builds the screens. Then the planner opens in your browser at `http://127.0.0.1:4319`.
+3. **To stop it:** go back to the terminal and press `Ctrl+C`.
+
+Copy and paste, from any terminal:
+
+```bash
+cd /Users/gemmakelly/PycharmProjects/python-for-gemma/prototypes/ai_teacher_planner
+pnpm install
+pnpm start
+```
+
+Your plan lives in the `data/` folder next to this file, on your Mac only. It never leaves your computer, and the planner makes a backup copy each day.
+
+## ✨ What the planner lets you do now (milestone 2)
+
+The planner now does Unit 4 of IAL Business from start to finish, and it
+asks before it changes anything.
+
+- **Build the course pack.** The planner reads the specification and drafts
+  the units and spec points, and links your textbook chapters to them. You
+  review it, fix what is wrong and press Lock. Anything the AI wrote is
+  marked with a purple sparkle until you have reviewed it.
+- **Set up the scheme of work.** Bring in your planning sheet and assessment
+  schedule. The planner shows the lesson counts and what fits, and the
+  totals change as you type. It can suggest a different count, but only as
+  a difference you can accept or reject.
+- **Say where each group is, then ask for a plan.** You get a proposal that
+  lists every lesson that moves and why. Nothing changes until you press
+  Accept, and "Undo last change" puts the old plan back.
+- **See it on the board.** Each lesson sits on that group's own period, with
+  its chapter and "2 of 4". Spare lessons appear before an assessment. Half
+  terms and holidays have no lessons.
+- **Check in once a week.** Today asks "did these happen as planned?" for each
+  group. One click confirms the week; "Not as planned" lets you say what
+  happened and offers a new plan.
+- **Take it with you.** The Export button on the board makes an Excel file of
+  the fortnight, or a week as plain text to paste into Teams. Anything the AI
+  suggested and you have not reviewed is left out, and you are told.
+- **Read your timetable from a picture,** and keep a plan and files for each lesson.
+- **Let your report rule draft the assessments.** On the scheme screen, an
+  "Assessment rule" card lists your four Year 13 reports and what each one
+  needs (a short assessment, a long one, or "the mocks count"). If none of
+  your own assessments falls before a report, the planner drafts one in each
+  group's own lesson, a week or two beforehand, and says why it chose that
+  day. "Make it mine" turns a draft into your own assessment; "Not this time"
+  drops it, and "Draft it again" brings it back. Drafts show in the proposal
+  and on the board as "Assessment (from your rule)", and nothing changes until
+  you press Accept. Spare lessons before the revision block now read "Exam
+  practice".
+- **Give the topics that need more time your spare lessons.** On the scheme
+  screen, a "Needs more time" card lets Claude draft a list once. Each topic on
+  it has a reason, and where it says a topic is examined often, a link to the
+  page it used (marked "source not checked" if Claude could not open it). You
+  look it over, change anything you like, and lock it. Only a locked list is
+  used. The planner then spreads your spare lessons onto that list, most
+  important topics first, while keeping 2 spare lessons for each class and the
+  two revision weeks. An extra lesson is labelled "extra" on the board, and the
+  proposal shows it before you accept. You can switch it off any time.
+
+**Milestone 3, when lessons are lost.** Tell the planner about an absence or a
+closure and it shows you first what it hits: the lessons lost, the lessons it
+would move, and the lesson-log entries it would write for days already gone.
+You choose to apply it now, or to record it and decide later; nothing moves
+until you accept. For a lesson that had cover you say whether it stays, is
+swapped for another lesson or is lost. School calendar events are listed once
+for you to confirm, with Claude's suggestions marked, and a new calendar file
+is read as a preview that keeps your confirmations and the dates you fixed by
+hand. The parity screen shows, before each checkpoint, how much room each
+group has, how far apart the groups are today, and, for a group that is short,
+catch-up options you can apply.
+
+**Milestone 4, the IB courses and the HL helper.** IB S and IB H now plan as two
+tracks of one course. IB H cannot teach a higher-level topic until IB S has
+finished the core topics it needs, so IB H is filled lesson by lesson with what
+is ready, and a lesson with nothing ready becomes a spare one. Claude proposes
+which core topics each HL topic needs first, with a reason; you accept, edit or
+reject each one and then lock the map. The scheme for an IB course is built from
+the locked pack, with the unit totals you type split between the topics (a split
+that does not add up is refused), and your plan stays up to date as the days
+pass when nothing has changed. The "HL helper" screen answers "What can I teach
+IB H next?": what is ready now, what unlocks later and when, whether the next
+fortnight has enough ready, and a "Teach instead" choice for each lesson that
+you preview before anything moves. Setup is now in sections, each one click away.
+
+Still to come: IGCSE, and the rest of the board editing. The design is in the pictures linked above.
+
+Claude helps with the AI buttons, so Claude Code needs to be signed in on
+your Mac. If it is not, the AI buttons say so and everything else works.
+
+## 🎯 What the original Python scaffold was for
+
+This prototype was first meant to read your real school staff
 calendar and turn it into two things you currently have to work out by
 hand each term:
 

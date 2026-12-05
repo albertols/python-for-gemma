@@ -14,7 +14,7 @@ def greet_the_class() -> str:
         'Hello, Year 12 Business!'
     """
     # TODO: return the exact text "Hello, Year 12 Business!" — capitals and the "!" matter.
-    return 'Hello, Year 12 Business!'
+    return "Hello, Year 12 Business!"
 
 
 def school_motto() -> str:

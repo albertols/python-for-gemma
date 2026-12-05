@@ -63,7 +63,7 @@ print(type(is_present))
 # 🧪 TRY IT: run type("17") and compare it with type(17) — one is text
 # that LOOKS like a number, the other is a real number. Predict the
 # output before you check it.
-print (type(17))
+print(type(17))
 
 # ── 4. NAMING VARIABLES WELL — snake_case AND MEANING ───────────
 # Python variable names conventionally use snake_case: lowercase

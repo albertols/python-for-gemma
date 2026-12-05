@@ -1,0 +1,66 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+}
+
+title: |md
+  # Domain model, 3 of 3: from slots and lessons to a saved plan
+  Her decisions are stored rows; placements, anchors and the HL statuses are worked out on each plan run. Only an accepted plan is saved, as a revision.
+| {near: top-center}
+
+inputs: "Worked out first (diagrams 5 and 15)" {
+  class: group
+
+  slot: "Slot\ngroup, date, period, status" {class: concept}
+  lesson: "Lesson\nitem#n per group, extras x:item#n" {class: concept}
+}
+
+decisions: "Her decisions and recorded facts (stored rows)" {
+  class: group
+
+  pin: "Pin, Merge and FlexEdit\nlesson to a slot (her move, M5: one per\nslot and per lesson), not-after, two in one\n(M5: with the next lesson); her spare-lesson\nedit, keyed by slot, a previewed change;\nM3: cover choice, pace hold, homework\n(M5: she can take it back)" {class: win}
+  position: "Position and LessonLogEntry\nnext lesson, items done;\nwhat happened in a past lesson" {class: win}
+  item: "SowItem and AssessmentSpec\nprereqs, available from;\ndated or for a report" {class: win}
+  rule: "AssessmentRule (M2b)\nher choice per report" {class: win}
+  exam: "ExternalExam and Course\nexam code; revision weeks" {class: win}
+}
+
+derived: "Derived by the engine" {
+  class: group
+
+  placement: "Placement\nlesson, slot, state (history: assumed,\ntaught, skipped); spare and revision lessons;\nviaCover; stranded (M3), never stored" {class: concept}
+  anchors: "AssessmentPlacement, Conflict,\nCheckpoint: assessment, block end,\nrevision, exam; Overflow, absorbed" {class: concept}
+  draft: "DraftPlacement (M2b)\nreport, group, slot, window,\nfallback; ages like a lesson" {class: concept}
+  hl: "CoreFinish and HlStatus (M4)\nwhen IB S finishes each core topic, with\neach group's own counts; HL topic done,\nteachable, unlocks or blocked" {class: concept}
+}
+
+proposal: "Proposal\ncandidate, diff, PlanMetrics\nbefore and after; not stored" {class: concept}
+revision: "PlanChain and PlanRevision\nimmutable snapshots (JSON), each points\nto its parent and keeps the decisions its\nchange replaced; undo = parent, those put back" {
+  class: win
+  shape: cylinder
+}
+
+inputs.lesson -> derived.placement: {class: flow}
+inputs.slot -> derived.placement: {class: flow}
+decisions.pin -> derived.placement: "fixes; an edited spare\nkeeps its slot" {class: flow}
+decisions.position -> inputs.lesson: "declares what is behind her" {class: flow}
+decisions.position -> derived.placement: "the log settles history" {class: flow}
+decisions.item -> derived.anchors: "anchored to a slot" {class: flow}
+decisions.exam -> derived.anchors: "a checkpoint by its code,\nthe plan's last; revision weeks" {class: flow}
+decisions.rule -> derived.draft: "drafts an assessment 7 to 14 days\nbefore each report it marks" {class: flow}
+derived.draft -> derived.anchors: "an anchor for its group;\nno lesson: a conflict" {class: flow}
+derived.placement -> derived.anchors: "unplaced or refused" {class: flow}
+derived.placement -> derived.hl: "the core group's last lesson\nof each topic" {class: flow}
+decisions.item -> derived.hl: "prereqs, available from" {class: flow}
+derived.placement -> proposal: "diffed against the head" {class: flow}
+proposal -> revision: "saved on accept, only if the head\nand the candidate are unchanged" {class: flow}
+
+vars: {
+  d2-legend: {
+    l1: "Derived by the engine;\nkept only in revision snapshots" {class: concept}
+    l2: "Stored on the Mac" {class: win}
+  }
+}

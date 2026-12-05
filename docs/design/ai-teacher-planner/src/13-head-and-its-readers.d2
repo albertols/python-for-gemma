@@ -1,0 +1,55 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+  d2-legend: {
+    l1: "Engine step" {class: concept}
+    l2: "Stored data" {class: win}
+    l3: "Check or teacher gate" {class: warn}
+    l5: "Later" {class: later}
+  }
+}
+
+title: |md
+  # The head and its readers: after Gemma accepts a plan
+  Every screen reads the head revision, parity, the catch-up options and the HL helper read the fresh plan on top of it; the check-in alone writes, and only to the lesson log, never to the head.
+| {near: top-center}
+
+direction: right
+
+accept: "Accept\n(diagram 06)" {class: warn}
+head: "Head revision\nplacements, drafts, the spread;\nundo = parent" {
+  class: win
+  shape: cylinder
+}
+parity: "Parity (M3)\nslack before each checkpoint, jitter,\ngap today, each group's next lesson,\nteacher-led lessons missed per unit" {class: concept}
+log: "Lesson log\nappend-only; the latest\nanswer for a lesson wins" {class: win}
+catchup: "Catch-up options (M3)\ncondense, homework, hold the others,\nuse a buffer, wait; each decision\nproposed on the head" {class: concept}
+hlhelper: "HL helper (M4)\nstatuses, teachable now, runway,\nnext fortnight with alternatives,\nPaper 3 mock, hl-prerequisite flags" {class: concept}
+fresh: "Fresh plan made today\nthe pipeline of diagram 06,\non top of the head" {class: concept}
+
+reads: "Read from the head revision" {
+  class: group
+  grid-columns: 1
+  grid-gap: 12
+
+  board: "Board and Today\nplacements, drafts, extra lessons;\nthe unit view: when each group\ncovers each chapter (spans);\nthe lesson drawer: why a lesson\nis there, read from the head (explain)" {class: concept}
+  checkin: "Check-in: assumed lessons,\nextras and drafts" {class: concept}
+  uptodate: "Up to date? a fresh plan\nagainst the head; stranded lessons\nneed a decision (M3)" {class: warn}
+  coverage: "Coverage (M6)" {class: later}
+  reminders: "Reminders" {class: concept}
+}
+
+accept -> head: "new revision" {class: flow}
+head -> reads: {class: flow}
+reads.checkin -> log: "appends her answer" {class: flow}
+log -> fresh: {class: flow}
+head -> fresh: "previous plan" {class: flow}
+fresh -> reads.uptodate: "compared: history states\nand the spread's budget aside" {class: flow}
+fresh -> parity: "counted on it: lessons\nnot yet re-planned included" {class: flow}
+fresh -> catchup: "for a group short\nbefore a checkpoint" {class: flow}
+catchup -> accept: "chosen: the change\napply route (diagram 14)" {class: flow}
+fresh -> hlhelper: "read on it" {class: flow}
+hlhelper -> accept: "a slot pin or Finish by:\nthe change apply route" {class: flow}

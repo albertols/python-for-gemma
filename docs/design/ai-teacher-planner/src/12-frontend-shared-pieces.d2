@@ -1,0 +1,47 @@
+...@_style
+
+vars: {
+  d2-legend: {
+    l1: "Our code" {class: concept}
+    l4: "AI involved" {class: ai}
+  }
+}
+
+title: |md
+  # Frontend shared pieces: what every screen reuses
+  Eight pieces; the purple ones are where AI shows up. Every plan change is previewed (proposal dialog or change preview) before it is stored.
+| {near: top-center}
+
+grid-columns: 1
+grid-gap: 70
+
+screens: "Every screen (diagram 4)" {class: group}
+
+shared: "Shared pieces" {
+  class: group
+  grid-rows: 2
+  grid-columns: 4
+  grid-gap: 16
+
+  badge: "AI badge + popover\nsparkle, dashed outline,\nprovider, model, sources" {class: ai}
+  diff: "Proposal dialog + diff\nsummary, conflicts, changes;\naccept or cancel, stale refusal" {class: concept}
+  change: "Change preview + cover choices\nlessons hit, teacher-led lost, a diff\nper plan; record and apply, decide\nlater or cancel (M3: lost lessons;\nM5: a move, record and apply only;\nevent confirmations, re-import);\ncatch-up options: apply or cancel" {class: concept}
+  card: "Lesson card + menu\ntitle and menu focus stops, state in\nwords, Pinned by you, spare lesson,\nassessment chip; Move to… dialog" {class: concept}
+  drawer: "Activity drawer + job chip\nevery AI run, live progress,\naccept, edit, reject, filter to\nwaiting, link to its screen" {class: ai}
+  legend: "Legend\nwhat each mark means" {class: ai}
+  client: "API client\ntyped from\nOpenAPI" {class: concept}
+  engineimport: "Engine import\ninstant previews" {class: concept}
+}
+
+outside: "What the web app talks to" {
+  class: group
+  grid-rows: 1
+  grid-columns: 2
+  grid-gap: 16
+
+  api: "Local API\nREST + progress events" {class: concept}
+  engine: "Engine: packages/domain\npure TypeScript, runs in the browser" {class: concept}
+}
+
+screens -> shared: "use" {class: flow}
+shared -> outside: "API client calls the API;\nengine import runs the engine" {class: flow}
