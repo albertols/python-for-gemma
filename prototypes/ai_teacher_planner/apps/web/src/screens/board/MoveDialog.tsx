@@ -3,6 +3,7 @@ import {
   type IsoDate,
   type LessonId,
   outOfOrder,
+  outOfOrderAhead,
   type SlotKey,
 } from "@planner/domain";
 import {
@@ -33,6 +34,7 @@ import {
   moveBody,
   moveStep,
   optionWords,
+  outOfOrderAheadSentence,
   outOfOrderSentence,
 } from "./move-model.ts";
 
@@ -222,20 +224,24 @@ function MovePreview({
   const itemTitle = new Map(
     (inputs.data?.items ?? []).map((i) => [i.id, i.title]),
   );
-  const late =
-    candidate && inputs.data
-      ? outOfOrderSentence(
-          title,
-          outOfOrder(
-            candidate,
-            inputs.data.slots,
-            inputs.data.items,
-            request.groupId,
-            request.lessonId,
-          ),
-          (id) => itemTitle.get(id) ?? id,
-        )
-      : null;
+  const lates: string[] = [];
+  if (candidate && inputs.data) {
+    const { slots, items } = inputs.data;
+    const name = (id: string) => itemTitle.get(id) ?? id;
+    const find = (
+      list: typeof outOfOrder,
+      say: typeof outOfOrderSentence,
+    ): void => {
+      const sentence = say(
+        title,
+        list(candidate, slots, items, request.groupId, request.lessonId),
+        name,
+      );
+      if (sentence) lates.push(sentence);
+    };
+    find(outOfOrder, outOfOrderSentence);
+    find(outOfOrderAhead, outOfOrderAheadSentence);
+  }
   return (
     <div className="space-y-3">
       <h3
@@ -248,14 +254,15 @@ function MovePreview({
       <Button type="button" onClick={onBack} disabled={flow.saving}>
         Choose another slot
       </Button>
-      {late ? (
+      {lates.map((late) => (
         <p
+          key={late}
           role="status"
           className="rounded-md border-l-4 border-foreground bg-muted p-3 font-medium"
         >
           {late}
         </p>
-      ) : null}
+      ))}
       <ChangeFlowView
         flow={flow}
         idle="Working out what it would change..."

@@ -59,6 +59,24 @@ Feature: Board views
     And I focus the first lesson and press M
     Then the "Move to…" dialog opens
 
+  # Task 5.8a, from the gate's keyboard pass.
+  Scenario: A lesson's menu stays inside the window at the right edge
+    When I open the address "/board?view=day&w1=2026-11-30&groups=13+1"
+    And I open the menu of the first lesson
+    Then the open panel is inside the window
+    And the open panel has no serious accessibility violations in both themes
+    When I press Escape
+    Then focus is back on the menu button
+
+  Scenario: The spare lesson's details open next to its card, and Escape gives the focus back
+    When I open the address "/board?w1=2026-11-23"
+    And I open the details of 13 3's spare lesson on Thursday 26 November
+    Then the open panel is inside the window
+    And the open panel is next to its card
+    And the open panel has no serious accessibility violations in both themes
+    When I press Escape
+    Then focus is back on the "Spare lesson" button
+
   Scenario: The views fit a phone
     When the screen is 390 pixels wide
     And I open the address "/board?view=day&w1=2026-11-30"

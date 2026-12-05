@@ -276,3 +276,88 @@ Then(
     expect(mine.every((p) => p.state === "assumed")).toBe(true);
   },
 );
+
+// ---- pop-ups stay inside the window (Task 5.8a) ----
+
+/** The one open pop-up panel (a Disclosure's non-modal dialog). */
+const panelOf = (page: Page): Locator =>
+  page.locator("td[data-lessons] [role=dialog]");
+
+When("I open the menu of the first lesson", async ({ page }) => {
+  const menu = page
+    .locator("td[data-lessons] [data-lesson-menu] button")
+    .first();
+  await expect(menu).toBeVisible();
+  await menu.click();
+  await expect(panelOf(page)).toBeVisible();
+});
+
+When(
+  "I open the details of 13 3's spare lesson on Thursday 26 November",
+  async ({ page }) => {
+    await page
+      .locator('td[data-date="2026-11-26"][data-period="4"]')
+      .getByRole("button", { name: "Spare lesson" })
+      .click();
+    await expect(panelOf(page)).toBeVisible();
+  },
+);
+
+Then("the open panel is inside the window", async ({ page }) => {
+  const box = await panelOf(page).boundingBox();
+  const view = page.viewportSize();
+  if (!box || !view) throw new Error("no panel or no window");
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(view.height);
+});
+
+Then("the open panel is next to its card", async ({ page }) => {
+  const panel = await panelOf(page).boundingBox();
+  const card = await page
+    .locator('td[data-date="2026-11-26"][data-period="4"]')
+    .boundingBox();
+  if (!panel || !card) throw new Error("no panel or no card");
+  // it overlaps the card's columns and starts within a short step of the card
+  expect(panel.x).toBeLessThan(card.x + card.width);
+  expect(panel.x + panel.width).toBeGreaterThan(card.x);
+  expect(Math.abs(panel.y - (card.y + card.height))).toBeLessThan(200);
+});
+
+Then(
+  "the open panel has no serious accessibility violations in both themes",
+  async ({ page }) => {
+    // a click on the theme button would close the panel, so the theme is set on the page itself
+    const was = await page.locator("html").getAttribute("data-theme");
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(
+        (t) => document.documentElement.setAttribute("data-theme", t),
+        theme,
+      );
+      await expect(panelOf(page)).toBeVisible();
+      await expectNoSeriousViolations(page);
+    }
+    await page.evaluate(
+      (t) =>
+        t
+          ? document.documentElement.setAttribute("data-theme", t)
+          : document.documentElement.removeAttribute("data-theme"),
+      was,
+    );
+  },
+);
+
+Then("focus is back on the menu button", async ({ page }) => {
+  await expect(
+    page.locator("td[data-lessons] [data-lesson-menu] button").first(),
+  ).toBeFocused();
+});
+
+Then("focus is back on the {string} button", async ({ page }, name: string) => {
+  await expect(
+    page
+      .locator('td[data-date="2026-11-26"][data-period="4"]')
+      .getByRole("button", { name }),
+  ).toBeFocused();
+});

@@ -1,4 +1,11 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { layers } from "./layers.ts";
 
 /**
@@ -54,6 +61,34 @@ export function Disclosure({
       button.current?.focus();
     }
   }, [open]);
+
+  // A small panel stays inside the window: it slides sideways when it would run off an edge,
+  // and opens above its button when there is no room below (and room above).
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const trigger = button.current;
+    if (!open || side || !el || !trigger) return;
+    const margin = 8;
+    const fit = () => {
+      el.style.transform = "";
+      const r = el.getBoundingClientRect();
+      const width = document.documentElement.clientWidth;
+      const height = document.documentElement.clientHeight;
+      let dx = 0;
+      if (r.right > width - margin) dx = width - margin - r.right;
+      if (r.left + dx < margin) dx = margin - r.left;
+      let dy = 0;
+      if (r.bottom > height - margin) {
+        const above = trigger.getBoundingClientRect().top - 4 - r.height;
+        dy = above >= margin ? above - r.top : height - margin - r.bottom;
+      }
+      if (dx !== 0 || dy !== 0)
+        el.style.transform = `translate(${dx}px, ${dy}px)`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, side]);
 
   // A side panel is modal: everything outside it is inert while it is open.
   useEffect(() => {

@@ -201,6 +201,28 @@ export function outOfOrderSentence(
   lessonIds: readonly LessonId[],
   itemTitle: (itemId: string) => string,
 ): string | null {
+  return clashSentence(moved, lessonIds, itemTitle, "before", "earlier");
+}
+
+/**
+ * The same for a lesson moved later: the lessons after it in her scheme that
+ * now come before it. Null when none.
+ */
+export function outOfOrderAheadSentence(
+  moved: string,
+  lessonIds: readonly LessonId[],
+  itemTitle: (itemId: string) => string,
+): string | null {
+  return clashSentence(moved, lessonIds, itemTitle, "after", "later");
+}
+
+function clashSentence(
+  moved: string,
+  lessonIds: readonly LessonId[],
+  itemTitle: (itemId: string) => string,
+  word: "before" | "after",
+  inScheme: "earlier" | "later",
+): string | null {
   const byItem = new Map<string, { lessons: number[]; extras: number[] }>();
   for (const id of lessonIds) {
     const p = parseLessonId(id);
@@ -224,7 +246,7 @@ export function outOfOrderSentence(
   });
   if (parts.length === 0) return null;
   const many = lessonIds.length > 1;
-  return `${moved} will be taught before ${parts.join("; ")}, which ${many ? "come" : "comes"} earlier in your scheme.`;
+  return `${moved} will be taught ${word} ${parts.join("; ")}, which ${many ? "come" : "comes"} ${inScheme} in your scheme.`;
 }
 
 /**

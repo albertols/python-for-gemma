@@ -16,6 +16,7 @@ import {
   moveBody,
   moveStep,
   optionWords,
+  outOfOrderAheadSentence,
   outOfOrderSentence,
 } from "./move-model.ts";
 
@@ -230,6 +231,14 @@ test("lessons now taught out of order are named by chapter, in the planner's wor
     outOfOrderSentence("Markets 3 of 4", ["m#1", "m#2", "m#4"], item),
   ).toBe(
     "Markets 3 of 4 will be taught before Markets, lessons 1, 2 and 4, which come earlier in your scheme.",
+  );
+});
+
+test("lessons a later move leaves ahead of it are named too", () => {
+  const item = (id: string) => (id === "m" ? "Markets" : "Supply");
+  expect(outOfOrderAheadSentence("Markets 3 of 4", [], item)).toBeNull();
+  expect(outOfOrderAheadSentence("Markets 3 of 4", ["m#4"], item)).toBe(
+    "Markets 3 of 4 will be taught after Markets, lesson 4, which comes later in your scheme.",
   );
 });
 

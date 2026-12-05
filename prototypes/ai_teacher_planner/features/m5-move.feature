@@ -30,6 +30,13 @@ Feature: Moving a lesson
     Then the preview names the lessons that come earlier in the scheme but are now taught after it
     And I can still apply it
 
+  # Task 5.8a: moving a lesson later puts the lessons behind it ahead of it.
+  Scenario: A move to a later slot says which later lessons are now taught before it
+    When I focus 13 5's Markets 3 of 4 and press M
+    And I choose Monday 30 November, period 6, with the arrow keys and Enter
+    Then the preview says Markets 3 of 4 will be taught after Markets, lesson 4
+    And I can still apply it
+
   Scenario: A slot with an assessment cannot be chosen
     When I open "Move to…" for a 13 1 lesson
     Then the assessment's slot is listed as not allowed, with the reason

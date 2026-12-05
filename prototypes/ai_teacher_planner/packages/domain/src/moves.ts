@@ -466,6 +466,33 @@ export function outOfOrder(
   groupId: GroupId,
   lessonId: LessonId,
 ): LessonId[] {
+  return orderClashes(candidate, slots, items, groupId, lessonId, "behind");
+}
+
+/**
+ * The other way round: the lessons that come after `lessonId` in scheme order
+ * but are taught before it in `candidate`, in scheme order. Moving a lesson
+ * later does this (the lessons behind it fill its old slot), and the preview
+ * says so as well. Her choice; it is only said.
+ */
+export function outOfOrderAhead(
+  candidate: PlanSnapshot,
+  slots: readonly Slot[],
+  items: readonly SowItem[],
+  groupId: GroupId,
+  lessonId: LessonId,
+): LessonId[] {
+  return orderClashes(candidate, slots, items, groupId, lessonId, "ahead");
+}
+
+function orderClashes(
+  candidate: PlanSnapshot,
+  slots: readonly Slot[],
+  items: readonly SowItem[],
+  groupId: GroupId,
+  lessonId: LessonId,
+  which: "behind" | "ahead",
+): LessonId[] {
   const orderOf = new Map(items.map((i) => [i.id, i.order]));
   /** Scheme order: the item's order, its own lessons, then its extras. */
   const rank = (id: LessonId): [number, string, number, number] | null => {
@@ -501,8 +528,12 @@ export function outOfOrder(
   const out = new Map<LessonId, [number, string, number, number]>();
   for (const p of mine) {
     const r = rank(p.lessonId);
-    if (r && before(r, movedRank) < 0 && later(p.slotKey, moved.slotKey))
-      out.set(p.lessonId, r);
+    if (!r) continue;
+    const clash =
+      which === "behind"
+        ? before(r, movedRank) < 0 && later(p.slotKey, moved.slotKey)
+        : before(r, movedRank) > 0 && later(moved.slotKey, p.slotKey);
+    if (clash) out.set(p.lessonId, r);
   }
   return [...out].sort(([, a], [, b]) => before(a, b)).map(([id]) => id);
 }

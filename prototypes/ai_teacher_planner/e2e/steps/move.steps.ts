@@ -218,6 +218,37 @@ Then(
   },
 );
 
+When("I focus 13 5's Markets 3 of 4 and press M", async ({ page, request }) => {
+  await resetTo(request, "m2-planned");
+  await page.goto("/board?w1=2026-11-23&groups=13+5");
+  const stop = page.getByRole("button", { name: /^Open Markets · 3 of 4/ });
+  await expect(stop).toBeVisible();
+  await stop.focus();
+  await page.keyboard.press("m");
+  await expect(dialog(page)).toBeVisible();
+  await expect(listbox(page)).toBeFocused();
+});
+
+When(
+  "I choose Monday 30 November, period 6, with the arrow keys and Enter",
+  async ({ page }) => {
+    await chooseWithArrows(page, "Monday 30 November, period 6:");
+  },
+);
+
+Then(
+  "the preview says Markets 3 of 4 will be taught after Markets, lesson 4",
+  async ({ page }) => {
+    await expect(
+      dialog(page)
+        .getByRole("status")
+        .filter({ hasText: "will be taught after" }),
+    ).toHaveText(
+      "Markets 3 of 4 will be taught after Markets, lesson 4, which comes later in your scheme.",
+    );
+  },
+);
+
 Then("I can still apply it", async ({ page }) => {
   await expect(
     dialog(page).getByRole("button", { name: "Record and apply" }),

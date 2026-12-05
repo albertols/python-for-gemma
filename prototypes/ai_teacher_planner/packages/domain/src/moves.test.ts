@@ -8,6 +8,7 @@ import {
   moveChange,
   moveTargets,
   outOfOrder,
+  outOfOrderAhead,
   pinRefusal,
   placementRefusalFor,
 } from "./moves.ts";
@@ -513,6 +514,49 @@ describe("outOfOrder", () => {
     expect(
       outOfOrder(w.head, w.world.slots, w.world.items, "13 1", "c2#1"),
     ).toEqual(["c1#2"]);
+  });
+});
+
+describe("outOfOrderAhead", () => {
+  test("moving a lesson later lists the later lessons now taught before it", () => {
+    const w = planned((x) => ({
+      ...x,
+      pins: [slotPin("m", "c1#2", "13 1|2026-11-30|5")],
+    }));
+    const { slots, items } = w.world;
+    const ahead = outOfOrderAhead(w.head, slots, items, "13 1", "c1#2");
+    expect(ahead[0]).toBe("c1#3");
+    expect(ahead).toContain("c2#1");
+    expect(ahead).not.toContain("c1#1");
+    // each of them is in the other list's sense out of order against c1#2
+    expect(outOfOrder(w.head, slots, items, "13 1", "c1#2")).toEqual([]);
+  });
+
+  test("nothing moved: nothing is ahead", () => {
+    const w = planned();
+    expect(
+      outOfOrderAhead(w.head, w.world.slots, w.world.items, "13 1", "c1#2"),
+    ).toEqual([]);
+  });
+
+  test("moving a lesson earlier lists none", () => {
+    const w = planned();
+    const change = moveChange({
+      courseId: IAL,
+      groupId: "13 1",
+      lessonId: "c3#1",
+      toSlotKey: "13 1|2026-11-11|2",
+      pins: [],
+    });
+    if (change.kind !== "decisions") throw new Error("a decisions change");
+    const candidate = sequence({
+      ...w.world,
+      pins: change.pins ?? [],
+      previous: w.head,
+    });
+    expect(
+      outOfOrderAhead(candidate, w.world.slots, w.world.items, "13 1", "c3#1"),
+    ).toEqual([]);
   });
 });
 
