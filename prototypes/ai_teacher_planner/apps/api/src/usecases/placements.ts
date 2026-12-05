@@ -13,13 +13,14 @@ import {
   type FlexEdit,
   type GroupId,
   type IsoDate,
-  type LessonLogEntry,
   lessonsFor,
+  loggedOutcomes,
   type Placement,
   type Provenance,
   parseLessonId,
   type ReportKey,
   type SowItem,
+  shownState,
 } from "@planner/domain";
 import type { Repos } from "../repos/ports.ts";
 
@@ -101,40 +102,7 @@ const partsOf = (slotKey: string) => {
   return { date, period: Number(period) };
 };
 
-/**
- * The latest log entry that points at each past placement, keyed by group,
- * lesson and slot. An entry with a slot points at that slot; one without points
- * at the lesson's latest placement dated on or before the day she recorded it.
- */
-export function loggedOutcomes(
-  log: readonly LessonLogEntry[],
-  placements: readonly Placement[],
-): Map<string, LessonLogEntry["outcome"]> {
-  const key = (groupId: string, lessonId: string, slotKey: string) =>
-    `${groupId}\u0000${lessonId}\u0000${slotKey}`;
-  const out = new Map<string, LessonLogEntry["outcome"]>();
-  // in the order written, whatever order `log` arrives in: for one placement
-  // the highest `seq` wins, whatever day it says it was recorded on
-  for (const e of [...log].sort((a, b) => a.seq - b.seq)) {
-    let slotKey = e.slotKey;
-    if (slotKey === null)
-      slotKey =
-        placements
-          .filter(
-            (p) =>
-              p.groupId === e.groupId &&
-              p.lessonId === e.lessonId &&
-              p.slotKey !== null &&
-              partsOf(p.slotKey).date <= e.recordedOn,
-          )
-          .map((p) => p.slotKey as string)
-          .sort((a, b) => cmp(partsOf(a).date, partsOf(b).date))
-          .at(-1) ?? null;
-    if (slotKey !== null)
-      out.set(key(e.groupId, e.lessonId, slotKey), e.outcome);
-  }
-  return out;
-}
+export { loggedOutcomes };
 
 /**
  * What every plan's head puts in the days from `from` to `to`, for the board:
@@ -176,14 +144,8 @@ export function placementsIn(
       repos.facts.log(groupIds),
       head.snapshot.placements,
     );
-    const shown = (p: Placement, date: IsoDate): Placement["state"] => {
-      const outcome = logged.get(
-        `${p.groupId}\u0000${p.lessonId}\u0000${p.slotKey}`,
-      );
-      if (outcome) return outcome;
-      if (p.state === "planned" && date < today) return "assumed";
-      return p.state;
-    };
+    const shown = (p: Placement, date: IsoDate): Placement["state"] =>
+      shownState(p, date, logged, today);
     for (const p of head.snapshot.placements) {
       if (p.slotKey === null) continue;
       const { date, period } = partsOf(p.slotKey);

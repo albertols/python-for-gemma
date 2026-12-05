@@ -33,7 +33,11 @@ export function UnitPanel({
       <h2 id="board-unit" className="mb-2 text-lg font-semibold">
         {heading}
       </h2>
-      {columns.length === 0 ? (
+      {data.items.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border p-4 text-muted-foreground">
+          This course has no chapters in its plan yet.
+        </p>
+      ) : columns.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border p-4 text-muted-foreground">
           None of the groups you chose teach this course.
         </p>

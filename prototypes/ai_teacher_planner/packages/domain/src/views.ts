@@ -2,12 +2,77 @@
 // is already planned: neither plans anything.
 import type { CalendarDay, DayKind, WeekLabel } from "./calendar.ts";
 import { addDays, type IsoDate } from "./dates.ts";
-import { isDelivered, slotDate } from "./history.ts";
+import { slotDate } from "./history.ts";
 import { parseLessonId } from "./lessons.ts";
-import type { PlanSnapshot } from "./plan.ts";
+import type {
+  LessonLogEntry,
+  Placement,
+  PlacementState,
+  PlanSnapshot,
+} from "./plan.ts";
 import type { SowItem } from "./scheme.ts";
 import type { Slot } from "./slots.ts";
 import type { Group, GroupId } from "./timetable.ts";
+
+/**
+ * The latest log entry that points at each past placement, keyed by group,
+ * lesson and slot. An entry with a slot points at that slot; one without points
+ * at the lesson's latest placement dated on or before the day she recorded it.
+ */
+export function loggedOutcomes(
+  log: readonly LessonLogEntry[],
+  placements: readonly Placement[],
+): Map<string, LessonLogEntry["outcome"]> {
+  const key = (groupId: string, lessonId: string, slotKey: string) =>
+    `${groupId}\u0000${lessonId}\u0000${slotKey}`;
+  const out = new Map<string, LessonLogEntry["outcome"]>();
+  // in the order written, whatever order `log` arrives in: for one placement
+  // the highest `seq` wins, whatever day it says it was recorded on
+  for (const e of [...log].sort((a, b) => a.seq - b.seq)) {
+    let slotKey = e.slotKey;
+    if (slotKey === null)
+      slotKey =
+        placements
+          .filter(
+            (p) =>
+              p.groupId === e.groupId &&
+              p.lessonId === e.lessonId &&
+              p.slotKey !== null &&
+              slotDate(p.slotKey) <= e.recordedOn,
+          )
+          .map((p) => p.slotKey as string)
+          .sort((a, b) =>
+            slotDate(a) < slotDate(b) ? -1 : slotDate(a) > slotDate(b) ? 1 : 0,
+          )
+          .at(-1) ?? null;
+    if (slotKey !== null)
+      out.set(key(e.groupId, e.lessonId, slotKey), e.outcome);
+  }
+  return out;
+}
+
+/** What the board shows for a placement: her logged outcome, else the stored state, else `assumed` for a lesson still planned on a day before today. */
+export function shownState(
+  p: Placement,
+  date: IsoDate,
+  logged: ReadonlyMap<string, LessonLogEntry["outcome"]>,
+  today: IsoDate,
+): PlacementState {
+  const outcome = logged.get(
+    `${p.groupId}\u0000${p.lessonId}\u0000${p.slotKey}`,
+  );
+  if (outcome) return outcome;
+  if (p.state === "planned" && date < today) return "assumed";
+  return p.state;
+}
+
+const DONE: ReadonlySet<PlacementState> = new Set([
+  "declared",
+  "assumed",
+  "taught",
+  "cover",
+  "homework",
+]);
 
 /** When one group covers one item of the scheme. */
 export interface ItemSpan {
@@ -29,12 +94,18 @@ export interface ItemSpan {
  * plan teaches the item to, for every item that is not an assessment and that
  * some group has lessons of. Items in scheme order, groups in the order given.
  * An item split across a break is still one span. Spare lessons belong to no item.
+ * A lesson counts as delivered as the board shows it (`shownState`): her log
+ * first, so a lesson she logged as skipped is not taught, and a lesson still
+ * planned before `today` counts as assumed.
  */
 export function itemSpans(
   snapshot: PlanSnapshot,
   items: readonly SowItem[],
   groups: readonly Group[],
+  today: IsoDate,
+  log: readonly LessonLogEntry[] = [],
 ): ItemSpan[] {
+  const logged = loggedOutcomes(log, snapshot.placements);
   const byItem = new Map<string, Map<GroupId, ItemSpan>>();
   for (const p of snapshot.placements) {
     const id = parseLessonId(p.lessonId);
@@ -52,10 +123,11 @@ export function itemSpans(
     };
     groupsOf.set(p.groupId, span);
     span.lessons += 1;
-    if (isDelivered(p)) span.delivered += 1;
     if (p.state === "declared") span.declared = true;
-    if (p.slotKey !== null) {
-      const date = slotDate(p.slotKey);
+    const date = p.slotKey === null ? null : slotDate(p.slotKey);
+    const state = date === null ? p.state : shownState(p, date, logged, today);
+    if (DONE.has(state)) span.delivered += 1;
+    if (date !== null) {
       if (span.from === null || date < span.from) span.from = date;
       if (span.to === null || date > span.to) span.to = date;
     }

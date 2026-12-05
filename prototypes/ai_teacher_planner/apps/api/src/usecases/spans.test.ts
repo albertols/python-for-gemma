@@ -61,6 +61,24 @@ test("each item of the scheme has a row, with its title and a span for 13 1, 13 
   }
 });
 
+test("lessons before today count as taught the way the board shows them", async () => {
+  const app = await planner("m2-planned");
+  const { body } = await spans(app);
+  const past = body.items.filter((i: Json) =>
+    i.spans.every((s: Json) => s.to !== null && s.to < "2026-11-20"),
+  );
+  expect(past.length).toBeGreaterThan(0);
+  for (const item of past)
+    for (const s of item.spans) expect(s.delivered).toBe(s.lessons);
+  // a chapter wholly after today has none done
+  const future = body.items.filter((i: Json) =>
+    i.spans.every((s: Json) => s.from !== null && s.from > "2026-11-20"),
+  );
+  expect(future.length).toBeGreaterThan(0);
+  for (const item of future)
+    for (const s of item.spans) expect(s.delivered).toBe(0);
+});
+
 test("an assessment has no row, and the rows follow the scheme's order", async () => {
   const app = await planner("m2-planned");
   const { body } = await spans(app);

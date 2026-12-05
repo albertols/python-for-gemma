@@ -1,14 +1,17 @@
 import { paceWorld, SYNTHETIC_TERMS, syntheticRows } from "@planner/fixtures";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { toCalendarDays } from "./calendar.ts";
-import type { Placement, PlanSnapshot } from "./plan.ts";
+import type { LessonLogEntry, Placement, PlanSnapshot } from "./plan.ts";
 import { sequence } from "./sequence.ts";
 import { itemSpans, monthCells } from "./views.ts";
 
 const world = paceWorld();
 const snapshot = sequence(world);
+let log: LessonLogEntry[] = [];
+// the world's own today, 9 November: nothing is behind her yet
+const TODAY = world.today;
 const spans = (s: PlanSnapshot = snapshot) =>
-  itemSpans(s, world.items, world.groups);
+  itemSpans(s, world.items, world.groups, TODAY, log);
 const span = (itemId: string, groupId: string, s?: PlanSnapshot) =>
   spans(s).find((x) => x.itemId === itemId && x.groupId === groupId);
 
@@ -28,6 +31,10 @@ const withPlacements = (placements: Placement[]): PlanSnapshot => ({
 });
 
 describe("itemSpans", () => {
+  beforeEach(() => {
+    log = [];
+  });
+
   test("an item's span runs from its first to its last lesson for each group", () =>
     expect(span("c2", "13 3")).toMatchObject({
       from: "2026-11-17",
@@ -103,6 +110,30 @@ describe("itemSpans", () => {
       delivered: 2,
       declared: false,
     });
+  });
+
+  test("delivered follows the board: a past planned lesson is assumed, her log comes first, a future lesson is not done", () => {
+    const s = withPlacements([
+      placement({ lessonId: "c1#1", slotKey: "13 1|2026-11-09|5" }),
+      placement({ lessonId: "c1#2", slotKey: "13 1|2026-11-11|2" }),
+      placement({ lessonId: "c1#3", slotKey: "13 1|2026-11-25|2" }),
+    ]);
+    log = [
+      {
+        seq: 1,
+        groupId: "13 1",
+        lessonId: "c1#2",
+        slotKey: "13 1|2026-11-11|2",
+        outcome: "skipped",
+        recordedOn: "2026-11-11",
+        note: null,
+      },
+    ];
+    expect(
+      itemSpans(s, world.items, world.groups, "2026-11-20", log).find(
+        (x) => x.itemId === "c1" && x.groupId === "13 1",
+      ),
+    ).toMatchObject({ lessons: 3, delivered: 1 });
   });
 
   test("extra lessons count in the item and spare lessons do not", () => {

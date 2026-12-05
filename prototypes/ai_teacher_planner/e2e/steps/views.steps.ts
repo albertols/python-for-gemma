@@ -251,3 +251,28 @@ Then("the month scrolls inside its own frame", async ({ page }) => {
   await frame.focus();
   await expect(frame).toBeFocused();
 });
+
+Then(
+  "a chapter that ended before today shows all its lessons as taught, as the board does",
+  async ({ page, request }) => {
+    // today is 20 November: Demand ended on 30 October for 13 1, and the board draws it as assumed
+    const row = page.locator('tr[data-item="ch1"]');
+    await expect(row.locator('td[data-group="13 1"]')).toContainText(
+      /^(.*)(\d+) of \2 taught/,
+    );
+    await expect(row.locator('td[data-group="13 1"]')).not.toContainText(
+      "0 of",
+    );
+    const res = await request.get(
+      "/api/placements?from=2026-10-26&to=2026-10-30",
+    );
+    const body = (await res.json()) as {
+      placements: { groupId: string; itemId: string | null; state: string }[];
+    };
+    const mine = body.placements.filter(
+      (p) => p.groupId === "13 1" && p.itemId === "ch1",
+    );
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((p) => p.state === "assumed")).toBe(true);
+  },
+);

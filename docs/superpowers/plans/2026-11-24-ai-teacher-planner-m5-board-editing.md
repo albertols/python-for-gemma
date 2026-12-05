@@ -304,8 +304,9 @@ Feature: Card actions
 
 ```ts
 export interface ItemSpan { itemId: string; groupId: GroupId; from: IsoDate | null; to: IsoDate | null; lessons: number; delivered: number; declared: boolean }
-export function itemSpans(snapshot: PlanSnapshot, slots: readonly Slot[], items: readonly SowItem[]): ItemSpan[];
-export interface MonthCell { date: IsoDate; dayKind: DayKind; weekLabel: WeekLabel | null; lessons: { groupId: GroupId; count: number }[] }
+// delivered counts as the board shows it (her log first, a past planned lesson is assumed); one span per group of the item's track
+export function itemSpans(snapshot: PlanSnapshot, items: readonly SowItem[], groups: readonly Group[], today: IsoDate, log?: readonly LessonLogEntry[]): ItemSpan[];
+export interface MonthCell { date: IsoDate; dayKind: DayKind; weekLabel: WeekLabel | null; reason: string | null; lessons: { groupId: GroupId; count: number }[] }
 export function monthCells(month: string /* "YYYY-MM" */, days: readonly CalendarDay[], slots: readonly Slot[]): MonthCell[];
 ```
 

@@ -28,6 +28,7 @@ Feature: Board views
   Scenario: The unit view shows when each group covers a chapter
     When I open the unit view for the Year 13 course
     Then each chapter shows a date range for 13 1, 13 3 and 13 5
+    And a chapter that ended before today shows all its lessons as taught, as the board does
 
   Scenario: The view switch works by keyboard
     Given the board is open with the accepted plan

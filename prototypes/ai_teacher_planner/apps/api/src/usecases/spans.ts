@@ -30,7 +30,13 @@ export function spansFor(
   if (!head)
     throw new ApiError(404, "not-found", "This course has no accepted plan.");
   const inputs = loadPlanInputs(repos, packs, courseId, today);
-  const spans = itemSpans(head.snapshot, inputs.items, inputs.groups);
+  const spans = itemSpans(
+    head.snapshot,
+    inputs.items,
+    inputs.groups,
+    today,
+    repos.facts.log([...new Set(inputs.groups.map((g) => g.id))]),
+  );
   return {
     items: [...inputs.items]
       .sort((a, b) => a.order - b.order)
