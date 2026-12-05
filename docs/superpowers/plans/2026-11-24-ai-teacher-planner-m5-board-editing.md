@@ -481,3 +481,15 @@ Seen on 5 Dec in full `pnpm e2e` runs after Tasks 5.3–5.5: a scenario that mov
 - [ ] **Step 1:** Reproduce (full suite or `--repeat-each` on the move scenarios with one worker; slow the network as Task F.8 did) and find the root cause with superpowers:systematic-debugging: the app (a race between apply, refetch, the board moving `w1`, focus restore and the dialog's close), or the test.
 - [ ] **Step 2:** If the app: a failing test that reproduces it, then the fix; the dialog closes once after a successful apply whatever loads after. If the test: fix the wait, never with a fixed sleep.
 - [ ] **Step 3:** Full `pnpm e2e` three times in a row, all green. Commit `fix(web): the move dialog closes after apply` (or `test(e2e): …`).
+
+### Task 5.8a: What the gate's keyboard pass found
+
+Seen by the controller in Claude in Chrome on 5 Dec (synthetic data, `m2-planned`, today 20 Nov), before Gemma's timing:
+
+1. **The out-of-order note did not show.** Moving 13 5's "Markets 3 of 4" from Tue 24 Nov to Mon 30 Nov made "Markets 4 of 4" move earlier, to Tue 24 Nov (the preview's change list says so), so 4 of 4 is now taught before 3 of 4. The move preview showed no out-of-order sentence anywhere. `MoveDialog.tsx` computes `late` from `outOfOrder(candidate, …)`; find why it is empty or not rendered here.
+2. **The lesson menu runs off the right edge of the screen in the day view** (and on any card at the right edge): its items are cut off at the window's edge. It must stay inside the window: open to the left, or flip, when there is no room.
+3. **The spare lesson's details pop-up** ("Spare lesson" button) opens at the bottom left, partly off the screen, and closing it with Escape leaves keyboard focus nowhere (the next Tab starts from the page top). It must open next to its card, inside the window, and Escape returns focus to the "Spare lesson" button.
+
+- [ ] **Step 1:** A failing test for each (unit or e2e; for 2 and 3 a browser check of the bounding box against the viewport, and of focus after Escape).
+- [ ] **Step 2:** Fix; run the touched scenarios, `pnpm test`, and the full `pnpm e2e` once.
+- [ ] **Step 3:** Commit `fix(web): what the M5 keyboard pass found`.
