@@ -9,9 +9,9 @@ Feature: Board views
 
   Scenario: One week at a time
     When I open the board
-    Then the Fortnight button is pressed and the Week button is not
-    When I switch the board to Week
-    Then the Week button is pressed and the Fortnight button is not
+    Then the Fortnight view is chosen and the Week view is not
+    When I switch the board to the week view
+    Then the Week view is chosen and the Fortnight view is not
     And I see one week, and "Next week" moves by seven days
 
   Scenario: The last day before the winter holiday is marked
@@ -27,5 +27,5 @@ Feature: Board views
     When I open the board
     And I show only 13 1 on the board
     Then the page has no serious accessibility violations
-    When I switch the board to Week
+    When I switch the board to the week view
     Then the page has no serious accessibility violations

@@ -11,6 +11,7 @@ import { courseOrThrow, loadPlanInputs } from "../usecases/plan-inputs.ts";
 
 import { savePositions } from "../usecases/positions.ts";
 import { planStatus, proposePlan } from "../usecases/propose-plan.ts";
+import { spansFor } from "../usecases/spans.ts";
 import { undoPlan } from "../usecases/undo-plan.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
@@ -265,6 +266,42 @@ const pinsRoute = createRoute({
   },
 });
 
+const spansRoute = createRoute({
+  method: "get",
+  path: "/api/plans/{courseId}/spans",
+  ...guard("lesson-plans", "view"),
+  request: { params },
+  responses: {
+    200: {
+      description:
+        "The unit view (M5 Task 5.5): each item of the course's scheme, in scheme order, with its title and, for each group of its track, when the group covers it: the dates of its first and last lesson (null for an item declared before she began), its lessons in the plan, how many are delivered, and whether it was declared. Assessments have no row. Reads only",
+      content: json(
+        z.object({
+          items: z.array(
+            z.object({
+              itemId: z.string(),
+              title: z.string(),
+              order: z.number().int(),
+              kind: z.string(),
+              spans: z.array(
+                z.object({
+                  groupId: z.string(),
+                  from: isoDate.nullable(),
+                  to: isoDate.nullable(),
+                  lessons: z.number().int(),
+                  delivered: z.number().int(),
+                  declared: z.boolean(),
+                }),
+              ),
+            }),
+          ),
+        }),
+      ),
+    },
+    404: errorResponse("There is no such course, or it has no plan"),
+  },
+});
+
 export function planRoutes(deps: {
   config: Config;
   repos: Repos;
@@ -329,6 +366,12 @@ export function planRoutes(deps: {
     .openapi(pinsRoute, (c) =>
       c.json(
         pinsFor(repos, packs, c.req.valid("param").courseId, today()),
+        200,
+      ),
+    )
+    .openapi(spansRoute, (c) =>
+      c.json(
+        spansFor(repos, packs, c.req.valid("param").courseId, today()),
         200,
       ),
     )

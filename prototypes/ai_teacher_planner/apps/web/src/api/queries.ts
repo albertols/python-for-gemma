@@ -1183,6 +1183,26 @@ export function usePins(courseId: string, enabled: boolean) {
   });
 }
 
+export type SpansData = InferResponseType<
+  (typeof api.api.plans)[":courseId"]["spans"]["$get"],
+  200
+>;
+
+/**
+ * The unit view's table: each item of a course's scheme and when each group
+ * covers it. Under "board", so any change of the plan drops it.
+ */
+export function useItemSpans(courseId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["board", "spans", courseId],
+    enabled: enabled && courseId !== "",
+    queryFn: () =>
+      call<SpansData>(() =>
+        api.api.plans[":courseId"].spans.$get({ param: { courseId } }),
+      ),
+  });
+}
+
 // ---- M3: a change she previews, then records and applies or decides later ----
 
 export type ChangeBody = InferRequestType<

@@ -35,3 +35,4 @@ export * from "./spread.ts";
 export * from "./timetable.ts";
 export * from "./timetable-diff.ts";
 export * from "./todos.ts";
+export * from "./views.ts";

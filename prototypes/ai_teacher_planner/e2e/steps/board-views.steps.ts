@@ -60,11 +60,6 @@ Then("the address keeps the filter after a reload", async ({ page }) => {
   await expectOnlyGroup(page, "13 1");
 });
 
-When("I switch the board to Week", async ({ page }) => {
-  await page.getByRole("button", { name: "Week", exact: true }).click();
-  await expect(page).toHaveURL(/view=week/);
-});
-
 Then(
   "I see one week, and {string} moves by seven days",
   async ({ page }, next: string) => {
@@ -125,14 +120,19 @@ Then("Today says {string}", async ({ page }, text: string) => {
 });
 
 Then(
-  "the {word} button is pressed and the {word} button is not",
+  "the {word} view is chosen and the {word} view is not",
   async ({ page }, on: string, off: string) => {
-    const button = (name: string) =>
-      page.getByRole("button", { name, exact: true });
-    await expect(button(on)).toHaveAttribute("aria-pressed", "true");
-    await expect(button(off)).toHaveAttribute("aria-pressed", "false");
-    // Pressed must also be visible: a ring around the chosen button only.
-    await expect(button(off)).toHaveCSS("box-shadow", "none");
-    await expect(button(on)).not.toHaveCSS("box-shadow", "none");
+    const radio = (name: string) =>
+      page.getByRole("radio", { name, exact: true });
+    await expect(radio(on)).toBeChecked();
+    await expect(radio(off)).not.toBeChecked();
+    // Chosen must also be visible: a ring around the chosen view only.
+    const ring = (name: string) =>
+      page
+        .locator("label")
+        .filter({ has: radio(name) })
+        .first();
+    await expect(ring(off)).toHaveCSS("box-shadow", "none");
+    await expect(ring(on)).not.toHaveCSS("box-shadow", "none");
   },
 );

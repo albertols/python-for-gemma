@@ -20,14 +20,19 @@ export function WeekGrid({
   week,
   caption,
   colours,
+  wide = false,
 }: {
   week: BoardWeek;
   caption: string;
+  /** One day's table: the lesson column is wide, so its text is larger (the day view). */
+  wide?: boolean;
   /** Group id to colour token. */
   colours: ReadonlyMap<string, string>;
 }) {
   return (
-    <table className="w-full table-fixed border-collapse">
+    <table
+      className={`w-full table-fixed border-collapse ${wide ? "text-base" : ""}`}
+    >
       <caption className="sr-only">{caption}</caption>
       <thead>
         <tr>
