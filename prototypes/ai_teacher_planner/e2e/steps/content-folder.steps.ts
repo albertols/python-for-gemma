@@ -18,6 +18,8 @@ const drawer = (page: Page): Locator =>
   page.getByRole("dialog", { name: /^Prices · 1 of 2/ });
 
 async function openLinks(page: Page, title: string) {
+  const details = course(page, title).locator("details");
+  if ((await details.getAttribute("open")) !== null) return;
   const summary = course(page, title).getByText(
     "Link a content folder to a chapter",
   );
@@ -129,14 +131,59 @@ Then(
 );
 
 Then(
-  "the only content folder offered for {string} is {string}",
-  async ({ page }, title: string, label: string) => {
+  "the content folders offered for {string} are {string}",
+  async ({ page }, title: string, labels: string) => {
     await openLinks(page, title);
     const select = course(page, title).getByRole("combobox").first();
     const options = await select.locator("option").allTextContents();
-    expect(options.slice(1)).toEqual([label]);
-    const text = await card(page).textContent();
-    expect(text).not.toContain("Revision ideas");
-    expect(text).not.toContain("Mock");
+    expect(options.slice(1)).toEqual(labels.split("; "));
+    const text = (await card(page).textContent()) ?? "";
+    for (const never of ["Revision ideas", "Mock", "student1", "2025"])
+      expect(text, never).not.toContain(never);
+  },
+);
+
+Then("no card lists a file from a subfolder of PP", async ({ page }) => {
+  const lists = page.getByRole("list", { name: "From your content folder" });
+  await expect(lists.first()).toBeVisible();
+  await expect(lists.first()).toContainText("Prices slides.pptx");
+  await expect(page.getByText("student1 pitch.pptx")).toHaveCount(0);
+  expect(await page.content()).not.toContain("student1");
+});
+
+Then(
+  "{string} shows the suggested folder {string} and nothing is linked yet",
+  async ({ page, request }, chapter: string, label: string) => {
+    const row = card(page)
+      .getByRole("listitem")
+      .filter({ has: page.getByLabel(chapter, { exact: true }) });
+    await expect(row).toContainText(`Suggested: ${label}`);
+    await expect(row.getByLabel(chapter, { exact: true })).toHaveValue("");
+    const view = await (
+      await request.get(`/api/content-folder/courses/${COURSE}`)
+    ).json();
+    expect(
+      view.chapters.filter((c: { matchedBy: string | null }) => c.matchedBy),
+    ).toEqual([]);
+  },
+);
+
+When(
+  "I accept the suggested folder for {string}",
+  async ({ page }, chapter: string) => {
+    await card(page)
+      .getByRole("button", {
+        name: `Accept the suggested folder for ${chapter}`,
+      })
+      .click();
+  },
+);
+
+When(
+  "I choose {string} for {string}",
+  async ({ page }, name: string, title: string) => {
+    await course(page, title)
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .click();
   },
 );

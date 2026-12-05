@@ -31,11 +31,14 @@ const IB_SLIDES = "ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1 Canary slides.pptx";
 const IB_PDF = "ibdp/1. Content/Unit 4/4.2 Next/PP/4.2 Canary handout.pdf";
 const IAL_SLIDES = "ial/1. Content/Y13/26 Topic/PP/26 Canary TEACHER.pptx";
 const DENIED = "ial/1. Content/Y13/Mock Exams/PP/mock canary.pptx";
+const BELOW_PP =
+  "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/student1 canary.pptx";
 const FILES: Record<string, Uint8Array> = {
   [IB_SLIDES]: bytes("invented slides"),
   [IB_PDF]: bytes("%PDF-invented"),
   [IAL_SLIDES]: bytes("invented IAL slides"),
   [DENIED]: bytes("never"),
+  [BELOW_PP]: bytes("never"),
 };
 
 /** m4-hl-map with the IB pack relocked with chapter numbers 4.1 to 4.6, on a gateway holding FILES. */
@@ -105,6 +108,7 @@ test("every lesson of an IB chapter lists the files of the topic folder with its
   expect(text).not.toContain("1. Content");
   expect(text).not.toContain("Unit 4");
   expect(text).not.toContain("mock");
+  expect(text).not.toContain("student1");
   // IAL waits for her link
   expect(body.items.some((i: Json) => i.groupId.startsWith("13"))).toBe(false);
 });
@@ -144,6 +148,8 @@ test("Open refuses anything outside the allowlist, a path, a folder or an unknow
   for (const rel of [
     IB_SLIDES,
     DENIED,
+    BELOW_PP,
+    "ial/1. Content/2025 student1/PP/x.pptx",
     "ial/1. Content/Y13/Unit 4 Assessments/student1/PP/work.pptx",
     "ibdp/IA/IA 2026/student1/PP/draft.pptx",
     "ibdp/1. Content/Unit 4/4.1 Intro/Planning/plan.pptx",
@@ -161,6 +167,8 @@ test("Open refuses anything outside the allowlist, a path, a folder or an unknow
   ).toBe(200);
   for (const p of [
     DENIED,
+    BELOW_PP,
+    "ial/1. Content/2025 student1/PP/x.pptx",
     "ial/1. Content/Y13/Unit 4 Assessments/student1/PP/work.pptx",
     "ibdp/IA/IA 2026/student1/PP/draft.pptx",
     "ibdp/1. Content/Unit 4/4.1 Intro/Planning/plan.pptx",
@@ -240,6 +248,56 @@ test("IAL: Link a content folder to a chapter, then every lesson of it lists the
       (i: Json) => i.groupId.startsWith("13"),
     ),
   ).toBe(false);
+});
+
+test("IAL: the suggested folders are offered, linked only when she accepts them, one or all", async () => {
+  const files = {
+    ...FILES,
+    "ial/1. Content/Y13/3 Markets/PP/3 Canary.pptx": bytes("x"),
+    "ial/1. Content/Y13/4 Prices/PP/4 Canary.pptx": bytes("x"),
+  };
+  const w = await world({ gateway: await syntheticGateway(files) });
+  const view = await get(w.app, "/api/content-folder/courses/ial-business-u4");
+  const suggested = view.body.chapters
+    .filter((c: Json) => c.suggestedFolderId !== null)
+    .map((c: Json) => c.id);
+  expect(suggested).toEqual(["ch3", "ch4"]);
+  expect(w.repos.contentFolderLinks.list("ial-business-u4")).toEqual([]);
+  const accept = (chapterIds: string[]) =>
+    w.app.request(
+      "/api/content-folder/courses/ial-business-u4/suggestions/accept",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chapterIds }),
+      },
+    );
+  expect((await accept(["ch1"])).status).toBe(422);
+  expect((await accept([])).status).toBe(422);
+  const one = await accept(["ch3"]);
+  expect(one.status).toBe(200);
+  const after = (await one.json()) as Json;
+  expect(
+    after.chapters.map((c: Json) => [
+      c.id,
+      c.matchedBy,
+      c.suggestedFolderId !== null,
+    ]),
+  ).toEqual([
+    ["ch1", null, false],
+    ["ch2", null, false],
+    ["ch3", "link", false],
+    ["ch4", null, true],
+    ["ch5", null, false],
+    ["ch6", null, false],
+  ]);
+  expect((await accept(["ch4"])).status).toBe(200);
+  const lessons = await get(w.app, "/api/content-folder/lessons");
+  expect(
+    lessons.body.items
+      .filter((i: Json) => i.groupId === "13 1")
+      .map((i: Json) => i.itemId),
+  ).toEqual(["ch3", "ch4"]);
 });
 
 test("a link is refused for another board's folder, an unknown chapter or folder, or a course with no locked pack", async () => {

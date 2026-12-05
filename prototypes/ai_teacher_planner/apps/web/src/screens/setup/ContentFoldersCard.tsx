@@ -1,10 +1,12 @@
 import { useId, useState } from "react";
 import {
   type ContentFolderCourse,
+  useAcceptContentFolderSuggestions,
   useContentFolderCourse,
   useCourses,
   useLinkContentFolder,
 } from "../../api/queries.ts";
+import { Button } from "../../components/ui/button.tsx";
 import { ErrorState, Loading } from "../../components/ui/states.tsx";
 
 type Chapter = ContentFolderCourse["chapters"][number];
@@ -30,7 +32,12 @@ export function summaryWords(view: ContentFolderCourse): string {
   if (view.folders.length === 0)
     return "No topic folders with PowerPoints were found for this course.";
   const withFiles = view.chapters.filter((c) => c.files > 0).length;
-  return `${withFiles} of ${plural(view.chapters.length, "chapter")} ${withFiles === 1 ? "has" : "have"} files from your content folder.`;
+  const files = `${withFiles} of ${plural(view.chapters.length, "chapter")} ${withFiles === 1 ? "has" : "have"} files from your content folder.`;
+  const suggested = view.chapters.filter(
+    (c) => c.suggestedFolderId !== null,
+  ).length;
+  if (suggested === 0) return files;
+  return `${files} ${plural(suggested, "suggested folder")} ${suggested === 1 ? "waits for you to accept it" : "wait for you to accept them"}.`;
 }
 
 function CourseFolders({
@@ -43,6 +50,7 @@ function CourseFolders({
   const ids = useId();
   const view = useContentFolderCourse(courseId);
   const link = useLinkContentFolder(courseId);
+  const accept = useAcceptContentFolderSuggestions(courseId);
   const [saved, setSaved] = useState<string | null>(null);
   if (view.error)
     return <ErrorState message="The content folders could not be loaded." />;
@@ -50,6 +58,23 @@ function CourseFolders({
   const data = view.data;
   const labelOf = (id: string) =>
     data.folders.find((f) => f.id === id)?.label ?? "";
+  const suggested = data.chapters.filter((c) => c.suggestedFolderId !== null);
+  const busy = link.isPending || accept.isPending;
+  const acceptThese = (chapters: Chapter[]) => {
+    setSaved(null);
+    link.reset();
+    accept.mutate(
+      chapters.map((c) => c.id),
+      {
+        onSuccess: () =>
+          setSaved(
+            chapters.length === 1 && chapters[0]
+              ? `${chapterWords(chapters[0])} is linked to ${labelOf(chapters[0].suggestedFolderId ?? "")}.`
+              : `${plural(chapters.length, "suggested folder")} linked.`,
+          ),
+      },
+    );
+  };
   return (
     <section aria-labelledby={`${ids}-title`}>
       <h3 id={`${ids}-title`} className="font-semibold">
@@ -64,8 +89,21 @@ function CourseFolders({
           </summary>
           <p className="mt-2 text-sm text-muted-foreground">
             A folder you link wins over the one matched by its number. Its
-            PowerPoints then show on every lesson of the chapter.
+            PowerPoints then show on every lesson of the chapter. A suggested
+            folder has the chapter's number; nothing is linked until you accept
+            it.
           </p>
+          {suggested.length > 1 ? (
+            <Button
+              type="button"
+              className="mt-2"
+              disabled={busy}
+              onClick={() => acceptThese(suggested)}
+            >
+              Accept all {suggested.length} suggested folders
+              <span className="sr-only"> for {title}</span>
+            </Button>
+          ) : null}
           <ul aria-labelledby={`${ids}-title`} className="mt-2 space-y-2">
             {data.chapters.map((c) => (
               <li
@@ -82,10 +120,11 @@ function CourseFolders({
                   id={`${ids}-${c.id}`}
                   className="min-w-0 max-w-full rounded-md border border-border bg-card px-2 py-1"
                   value={c.linkedFolderId ?? ""}
-                  disabled={link.isPending}
+                  disabled={busy}
                   onChange={(e) => {
                     const folderId = e.target.value || null;
                     setSaved(null);
+                    accept.reset();
                     link.mutate(
                       { chapterId: c.id, folderId },
                       {
@@ -106,6 +145,25 @@ function CourseFolders({
                     </option>
                   ))}
                 </select>
+                {c.suggestedFolderId !== null ? (
+                  <p className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <span>
+                      <span className="font-semibold">Suggested:</span>{" "}
+                      {labelOf(c.suggestedFolderId)}
+                    </span>
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => acceptThese([c])}
+                    >
+                      Accept
+                      <span className="sr-only">
+                        {" "}
+                        the suggested folder for {chapterWords(c)}
+                      </span>
+                    </Button>
+                  </p>
+                ) : null}
                 {c.linkMissing ? (
                   <p className="basis-full text-sm text-danger">
                     The folder you linked is not there any more.
@@ -122,6 +180,11 @@ function CourseFolders({
           {link.isError ? (
             <p role="alert" className="mt-2 text-danger">
               {link.error.message}
+            </p>
+          ) : null}
+          {accept.isError ? (
+            <p role="alert" className="mt-2 text-danger">
+              {accept.error.message}
             </p>
           ) : null}
         </details>

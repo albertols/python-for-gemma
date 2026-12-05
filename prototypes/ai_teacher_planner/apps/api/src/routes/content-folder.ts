@@ -3,6 +3,7 @@ import { ApiError } from "../errors.ts";
 import type { ResourceGateway } from "../gateway/resource-gateway.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import {
+  acceptSuggestions,
   type ContentIndex,
   contentTypeOf,
   courseFolders,
@@ -45,6 +46,7 @@ const courseView = z.object({
       linkedFolderId: z.string().nullable(),
       linkMissing: z.boolean(),
       files: z.number().int(),
+      suggestedFolderId: z.string().nullable(),
     }),
   ),
 });
@@ -129,6 +131,31 @@ const linkRoute = createRoute({
   },
 });
 
+const acceptRoute = createRoute({
+  method: "post",
+  path: "/api/content-folder/courses/{courseId}/suggestions/accept",
+  ...guard("lesson-plans", "edit"),
+  request: {
+    params: z.object({ courseId: z.string() }),
+    body: {
+      content: json(
+        z.object({ chapterIds: z.array(z.string().min(1)).min(1) }),
+      ),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "She accepts the suggested folder of each chapter (one, or Accept all): each becomes her link. The suggestions are worked out again on the server",
+      content: json(courseView),
+    },
+    404: errorResponse("No such course or chapter"),
+    409: errorResponse("The course's pack is not locked"),
+    422: errorResponse("A chapter has no suggested folder; nothing was linked"),
+  },
+});
+
 export function contentFolderRoutes(deps: {
   repos: Repos;
   packs: PackStore;
@@ -177,6 +204,16 @@ export function contentFolderRoutes(deps: {
         200,
       ),
     )
+    .openapi(acceptRoute, async (c) => {
+      const { courseId } = c.req.valid("param");
+      const index = await contentIndex.index();
+      acceptSuggestions(repos, packs, index, {
+        courseId,
+        chapterIds: c.req.valid("json").chapterIds,
+        now: now(),
+      });
+      return c.json(courseFolders(repos, packs, index, courseId), 200);
+    })
     .openapi(linkRoute, async (c) => {
       const { courseId } = c.req.valid("param");
       const { chapterId, folderId } = c.req.valid("json");

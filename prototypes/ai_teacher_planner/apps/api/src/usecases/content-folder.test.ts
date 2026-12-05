@@ -6,6 +6,7 @@ import { ApiError } from "../errors.ts";
 import type { PresentationFile } from "../gateway/resource-gateway.ts";
 import { seededRepos } from "../test-support.ts";
 import {
+  acceptSuggestions,
   buildIndex,
   type ContentFolder,
   courseFolders,
@@ -30,10 +31,15 @@ const file = (path: string, size = 10): PresentationFile => ({
 const IB = "ibdp/1. Content/Year 1/Unit 4";
 const PRESENTATIONS = [
   file(`${IB}/4.1 Intro/PP/4.1 slides.pptx`),
-  file(`${IB}/4.1 Intro/PP/Old/4.1 old.pdf`),
+  file(`${IB}/4.1 Intro/PP/4.1 old.pdf`),
+  // never indexed: a file in a folder below PP, a year-led topic, a named folder above the topic
+  file(`${IB}/4.1 Intro/PP/Old/4.1 older.pdf`),
+  file(`${IB}/4.1 Intro/PP/student1/student1 pitch.pptx`),
+  file("ial/1. Content/2025 student1/PP/x.pptx"),
+  file("ibdp/1. Content/student1/4.3 Third/PP/y.pptx"),
   file(`${IB}/4.2 Next/PP/4.2 slides.pptx`),
   file(`${IB}/4.10 Ten/PP/4.10.key`),
-  file("ibdp/1. Content/Other/4.2 Again/PP/more 4.2.pptx"),
+  file("ibdp/1. Content/Unit 5/4.2 Again/PP/more 4.2.pptx"),
   file("ial/1. Content/Y13/26 Topic/PP/26 TEACHER.pptx"),
   file("ial/1. Content/Y13/27 Topic/PP/27 TEACHER.pptx"),
   // a topic folder that does not start with a number is never indexed (it could be a name)
@@ -69,13 +75,13 @@ test("the index: one folder per topic folder that starts with a number, its file
   expect(index.map((f) => [f.board, f.label, f.code, f.files.length])).toEqual([
     ["ial", "Y13 / 26 Topic", null, 1],
     ["ial", "Y13 / 27 Topic", null, 1],
-    ["ibdp", "Other / 4.2 Again", "4.2", 1],
+    ["ibdp", "Unit 5 / 4.2 Again", "4.2", 1],
     ["ibdp", "Year 1 / Unit 4 / 4.1 Intro", "4.1", 2],
     ["ibdp", "Year 1 / Unit 4 / 4.10 Ten", "4.10", 1],
     ["ibdp", "Year 1 / Unit 4 / 4.2 Next", "4.2", 1],
     ["igcse", "Unit 3 / 30", null, 1],
   ]);
-  expect(JSON.stringify(index)).not.toContain("student1");
+  expect(JSON.stringify(index)).not.toMatch(/student1|older|2025/);
   const intro = folder(index, "Year 1 / Unit 4 / 4.1 Intro");
   expect(intro.files.map((f) => f.name)).toEqual([
     "4.1 old.pdf",
@@ -235,7 +241,7 @@ test("the course view: its board's folders, and each chapter with how it gets it
   const ib = courseFolders(s.repos, s.packs, index, "ib-business");
   expect(ib.pack).toBe("locked");
   expect(ib.folders.map((f) => f.label)).toEqual([
-    "Other / 4.2 Again",
+    "Unit 5 / 4.2 Again",
     "Year 1 / Unit 4 / 4.1 Intro",
     "Year 1 / Unit 4 / 4.10 Ten",
     "Year 1 / Unit 4 / 4.2 Next",
@@ -304,4 +310,99 @@ test("a file is found by its id only; anything else is a 404", () => {
     "../x",
   ])
     expect(() => fileById(index, id), id).toThrow(ApiError);
+});
+
+test("IAL and IGCSE: a chapter whose number is one plain-numbered folder's number gets that folder suggested; nothing is linked until she accepts", async () => {
+  const s = await world();
+  const ialIndex = buildIndex([
+    file("ial/1. Content/Y13/3 Markets/PP/3 slides.pptx"),
+    file("ial/1. Content/Y12/5 First/PP/5 a.pptx"),
+    file("ial/1. Content/Y13/5 Second/PP/5 b.pptx"),
+    file("ial/1. Content/Y13/04 Prices/PP/4 slides.pptx"),
+    file("ial/1. Content/Y13/26 Topic/PP/26 TEACHER.pptx"),
+    file("ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1.pptx"),
+  ]);
+  const view = () =>
+    courseFolders(s.repos, s.packs, ialIndex, "ial-business-u4");
+  const suggested = () =>
+    view().chapters.map((c) => [
+      c.number,
+      c.suggestedFolderId === null
+        ? null
+        : ialIndex.find((f) => f.id === c.suggestedFolderId)?.label,
+    ]);
+  // ch3 → "3 Markets"; ch4 → "04 Prices" (the same number); ch5 has two folders, so none
+  expect(suggested()).toEqual([
+    ["1", null],
+    ["2", null],
+    ["3", "Y13 / 3 Markets"],
+    ["4", "Y13 / 04 Prices"],
+    ["5", null],
+    ["6", null],
+  ]);
+  expect(s.repos.contentFolderLinks.list("ial-business-u4")).toEqual([]);
+  expect(
+    lessonFiles(s.repos, s.packs, ialIndex).some((i) =>
+      i.groupId.startsWith("13"),
+    ),
+  ).toBe(false);
+  // IB chapters are matched by their codes, never suggested
+  expect(
+    courseFolders(s.repos, s.packs, ialIndex, "ib-business").chapters.every(
+      (c) => c.suggestedFolderId === null,
+    ),
+  ).toBe(true);
+
+  // a suggestion she has not accepted is refused for a chapter without one, and nothing is stored
+  expect(() =>
+    acceptSuggestions(s.repos, s.packs, ialIndex, {
+      courseId: "ial-business-u4",
+      chapterIds: ["ch3", "ch5"],
+      now: NOW,
+    }),
+  ).toThrow("There is no suggested folder for chapter 5.");
+  expect(s.repos.contentFolderLinks.list("ial-business-u4")).toEqual([]);
+
+  acceptSuggestions(s.repos, s.packs, ialIndex, {
+    courseId: "ial-business-u4",
+    chapterIds: ["ch3", "ch4"],
+    now: NOW,
+  });
+  expect(
+    s.repos.contentFolderLinks
+      .list("ial-business-u4")
+      .map((l) => [l.chapterId, l.folderPath]),
+  ).toEqual([
+    ["ch3", "ial/1. Content/Y13/3 Markets"],
+    ["ch4", "ial/1. Content/Y13/04 Prices"],
+  ]);
+  // once linked, a chapter has no suggestion; the lessons have the files
+  expect(suggested()[2]).toEqual(["3", null]);
+  expect(view().chapters[2]?.matchedBy).toBe("link");
+  expect(
+    lessonFiles(s.repos, s.packs, ialIndex)
+      .filter((i) => i.groupId === "13 1")
+      .map((i) => [i.itemId, i.files.map((f) => f.name)]),
+  ).toEqual([
+    ["ch3", ["3 slides.pptx"]],
+    ["ch4", ["4 slides.pptx"]],
+  ]);
+});
+
+test("two folders with the chapter's number: the one under the course's own unit is suggested, else none", async () => {
+  const s = await world(); // the IAL course is "IAL Business Unit 4"
+  const two = (second: string) =>
+    buildIndex([
+      file("ial/1. Content/Y12 Content/Unit 2 Markets/3 Old/PP/a.pptx"),
+      file(`ial/1. Content/Y13 Content/${second}/3 New/PP/b.pptx`),
+    ]);
+  const suggestion = (index: ContentFolder[]) => {
+    const id = courseFolders(s.repos, s.packs, index, "ial-business-u4")
+      .chapters[2]?.suggestedFolderId;
+    return index.find((f) => f.id === id)?.label ?? null;
+  };
+  expect(suggestion(two("Unit 4 Global Business"))).toBe(
+    "Y13 Content / Unit 4 Global Business / 3 New",
+  );
+  expect(suggestion(two("Unit 3 Other"))).toBeNull();
 });

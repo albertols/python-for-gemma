@@ -2,7 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { contentPresentation, subTopicCode } from "./allowlist.ts";
+import {
+  contentPresentation,
+  isShownPathSegment,
+  subTopicCode,
+  topicNumber,
+} from "./allowlist.ts";
 import {
   createResourceGateway,
   type ResourceGateway,
@@ -21,10 +26,56 @@ describe("contentPresentation", () => {
       topic: ["ibdp", "1. Content", "Unit 4", "4.1 Intro"],
       name: "a.pptx",
     });
-    // files deeper inside PP belong to the same topic
     expect(
-      contentPresentation(seg("ial/1. CONTENT/26 Topic/pp/Old/b.KEY"))?.topic,
+      contentPresentation(seg("ial/1. CONTENT/26 Topic/pp/b.KEY"))?.topic,
     ).toEqual(["ial", "1. CONTENT", "26 Topic"]);
+  });
+
+  test("only files directly inside PP: never a file in any folder below it (it could be named after a student)", () => {
+    for (const p of [
+      "ibdp/1. Content/4.1 Topic/PP/student1/x.pptx",
+      "ibdp/1. Content/4.1 Topic/PP/Old/x.pptx",
+      "ibdp/1. Content/4.1 Topic/PP/4.1 more/x.pptx",
+      "ibdp/1. Content/4.1 Topic/PP/a/b/x.pptx",
+    ])
+      expect(contentPresentation(seg(p)), p).toBeNull();
+  });
+
+  test("the topic folder must start with a chapter or sub-topic number, never a year or a name", () => {
+    for (const topic of ["4.1 Intro", "26 Topic", "4.10 Ten", "30", "5 Five"])
+      expect(
+        contentPresentation(seg(`ial/1. Content/${topic}/PP/a.pptx`)),
+        topic,
+      ).not.toBeNull();
+    for (const topic of [
+      "2025 student1",
+      "2026",
+      "123 Topic",
+      "student1",
+      "Revision ideas",
+      "26Topic",
+    ])
+      expect(
+        contentPresentation(seg(`ial/1. Content/${topic}/PP/a.pptx`)),
+        topic,
+      ).toBeNull();
+  });
+
+  test("every folder between 1. Content and the topic folder must be a course or unit folder, or numbered", () => {
+    for (const p of [
+      "ibdp/1. Content/Y12/Unit 4/4.1 Intro/PP/a.pptx",
+      "ial/1. Content/Y13 Content/Unit 4 Global Business/Content/26 Topic/PP/a.pptx",
+      "igcse/1. Content/Y11 Content/Unit 3/30/PP/a.pptx",
+      "ibdp/1. Content/Year 1/Theme 2/2.1 Intro/PP/a.pptx",
+      "ibdp/1. Content/4 Marketing/4.1 Intro/PP/a.pptx",
+    ])
+      expect(contentPresentation(seg(p)), p).not.toBeNull();
+    for (const p of [
+      "ibdp/1. Content/student1/4.1 Intro/PP/a.pptx",
+      "ibdp/1. Content/Y12/student1/4.1 Intro/PP/a.pptx",
+      "ial/1. Content/2025 student1/26 Topic/PP/a.pptx",
+    ])
+      expect(contentPresentation(seg(p)), p).toBeNull();
   });
 
   test("only .pptx, .ppt, .key and .pdf; never an Office lock file or a hidden file", () => {
@@ -63,6 +114,32 @@ describe("contentPresentation", () => {
       "ibdp/1. Content/Reports/4.1 Intro/PP/a.pptx",
     ])
       expect(contentPresentation(seg(p)), p).toBeNull();
+  });
+});
+
+describe("topicNumber and isShownPathSegment", () => {
+  test("a chapter or sub-topic number: one or two digits, maybe a dot and one or two more", () => {
+    expect(topicNumber("26 Trading blocs")).toBe("26");
+    expect(topicNumber("4.1 Intro")).toBe("4.1");
+    expect(topicNumber("4.10-Ten")).toBe("4.10");
+    expect(topicNumber("7")).toBe("7");
+    for (const name of ["2025 Name", "123 Topic", "Topic 4", "26Topic", ""])
+      expect(topicNumber(name), name).toBeNull();
+  });
+
+  test("a course or unit folder name, or a numbered one, is shown; anything else is not", () => {
+    for (const name of [
+      "Y13 Content",
+      "Year 1",
+      "Unit 4 Global Business",
+      "Content",
+      "Theme 2",
+      "HL",
+      "4 Marketing",
+    ])
+      expect(isShownPathSegment(name), name).toBe(true);
+    for (const name of ["student1", "2025 student1", "Old", "Misc"])
+      expect(isShownPathSegment(name), name).toBe(false);
   });
 });
 
@@ -107,6 +184,9 @@ describe("gateway presentations", () => {
     for (const rel of [
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1 slides.pptx",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/Old/4.1 old.ppt",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/student1/student1 pitch.pptx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1 b.ppt",
+      "ibdp/1. Content/2025 student1/PP/x.pptx",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/~$4.1 slides.pptx",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/notes.docx",
       "ibdp/1. Content/Unit 4/4.1 Intro/Planning/plan.docx",
@@ -143,12 +223,12 @@ describe("gateway presentations", () => {
     const found = await gw.presentations();
     expect(found.map((f) => f.path)).toEqual([
       "ial/1. Content/Y13/26 Topic/PP/26 TEACHER.pptx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1 b.ppt",
       "ibdp/1. Content/Unit 4/4.1 Intro/PP/4.1 slides.pptx",
-      "ibdp/1. Content/Unit 4/4.1 Intro/PP/Old/4.1 old.ppt",
       "ibdp/1. Content/Unit 4/4.2 Next/PP/4.2.pdf",
     ]);
-    expect(found[1]).toMatchObject({ size: 6 });
-    expect(found[1]?.modifiedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(found[2]).toMatchObject({ size: 6 });
+    expect(found[2]?.modifiedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
   });
 
   test("no denied folder, no link out of the root and no other kind of file is ever listed", async () => {
@@ -168,6 +248,8 @@ describe("gateway presentations", () => {
       "Planning",
       "Exam Practice",
       "loose",
+      "Old",
+      "2025",
     ])
       expect(paths, never).not.toContain(never);
   });

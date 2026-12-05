@@ -90,10 +90,39 @@ const PRESENTATION_FOLDER = "pp";
 export const PRESENTATION_FILE = /^(?![~.]).+\.(pptx|ppt|key|pdf)$/i;
 
 /**
- * A presentation under a `PP` folder of `<board>/1. Content/` (Task B.6): its
- * board, its topic folder (the folder that holds `PP`, as root-relative
- * segments) and its name. Null for anything else, and for anything the
- * allowlist refuses (a denied folder name anywhere on the path wins).
+ * The chapter or sub-topic number a topic folder's name starts with: one or
+ * two digits, maybe a dot and one or two more ("26", "4.1", "4.10"). A year
+ * ("2025 …"), three digits or words first is no number.
+ */
+export function topicNumber(name: string): string | null {
+  const m = /^(\d{1,2}(?:\.\d{1,2})?)\b/.exec(name.normalize("NFC").trim());
+  return m?.[1] ?? null;
+}
+
+/** Folder names that hold a course, a year or a unit, never a person: "Y13 Content", "Unit 4 …", "Theme 2". */
+const COURSE_SEGMENT = [
+  /^(y|yr|year)\s*\d{1,2}\b/i,
+  /\b(content|contents|unit|units|topic|topics|theme|themes|chapter|chapters|section|sections|module|modules|paper|papers|core|hl|sl|business|management|economics|ib|ibdp|ial|igcse|gcse)\b/i,
+];
+
+/**
+ * May a folder between `1. Content` and a topic folder be shown and stored
+ * (Task B.6)? Only a numbered one or one named for a course, a year or a unit.
+ * A folder named any other way could be named after a student.
+ */
+export function isShownPathSegment(name: string): boolean {
+  const n = name.normalize("NFC").trim();
+  return topicNumber(n) !== null || COURSE_SEGMENT.some((r) => r.test(n));
+}
+
+/**
+ * A presentation directly inside a `PP` folder of `<board>/1. Content/` (Task
+ * B.6): its board, its topic folder (the folder that holds `PP`, as
+ * root-relative segments) and its name. The topic folder must start with a
+ * chapter or sub-topic number, and every folder between `1. Content` and it
+ * must pass `isShownPathSegment`. A file in a folder below `PP` is never one:
+ * that folder could be named after a student. Null for anything else, and for
+ * anything the allowlist refuses (a denied folder name anywhere wins).
  */
 export function contentPresentation(
   segments: readonly string[],
@@ -109,12 +138,19 @@ export function contentPresentation(
     !PRESENTATION_FILE.test(name)
   )
     return null;
-  // the first PP folder below 1. Content; a topic folder must sit between them
-  const pp = segments
-    .slice(0, -1)
-    .findIndex((s, i) => i >= 2 && fold(s) === PRESENTATION_FOLDER);
-  if (pp < 3 || !isAllowedSegments([...segments])) return null;
-  return { board, topic: segments.slice(0, pp), name };
+  // the file sits directly in PP, and a topic folder sits between 1. Content and PP
+  const pp = segments.length - 2;
+  if (pp < 3 || fold(segments[pp] ?? "") !== PRESENTATION_FOLDER) return null;
+  const topic = segments.slice(0, pp);
+  const between = topic.slice(2, -1);
+  if (
+    topicNumber(topic.at(-1) ?? "") === null ||
+    !between.every(isShownPathSegment) ||
+    between.some((s) => fold(s) === PRESENTATION_FOLDER) ||
+    !isAllowedSegments([...segments])
+  )
+    return null;
+  return { board, topic, name };
 }
 
 /**

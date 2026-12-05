@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import type { Course, CourseId, CurriculumPack } from "@planner/domain";
 import { ApiError } from "../errors.ts";
-import { contentPresentation, subTopicCode } from "../gateway/allowlist.ts";
+import {
+  contentPresentation,
+  subTopicCode,
+  topicNumber,
+} from "../gateway/allowlist.ts";
 import type {
   PresentationFile,
   ResourceGateway,
@@ -40,6 +44,8 @@ export interface ContentFolder {
   label: string;
   /** The sub-topic code its name starts with, such as "4.1"; null for a plain number. */
   code: string | null;
+  /** The chapter or sub-topic number its name starts with: "4.1", or "26" for a plain number. */
+  number: string;
   files: ContentFile[];
 }
 
@@ -58,11 +64,12 @@ const idOf = (kind: "folder" | "file", path: string) =>
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Only a topic folder whose name starts with a number is indexed: a sub-topic
- * code (IB, "4.1 …") or a chapter number (IAL and IGCSE, "26 …"). A folder
- * named any other way could be named after a student, so it is left out.
+ * Only a topic folder whose name starts with a chapter or sub-topic number is
+ * indexed (IB "4.1 …", IAL and IGCSE "26 …"), only files directly in its PP
+ * folder, and only when every folder above it is a course, year or unit folder
+ * (`contentPresentation`, checked by the gateway too). A folder named any other
+ * way could be named after a student, so it is left out.
  */
-const STARTS_WITH_NUMBER = /^\d/;
 
 export function buildIndex(
   presentations: readonly PresentationFile[],
@@ -72,7 +79,8 @@ export function buildIndex(
     const found = contentPresentation(p.path.split("/"));
     if (found === null) continue;
     const topicName = found.topic.at(-1) ?? "";
-    if (!STARTS_WITH_NUMBER.test(topicName)) continue;
+    const number = topicNumber(topicName);
+    if (number === null) continue;
     const path = found.topic.join("/");
     let folder = folders.get(path);
     if (folder === undefined) {
@@ -82,6 +90,7 @@ export function buildIndex(
         board: found.board.toLowerCase(),
         label: found.topic.slice(2).join(" / "),
         code: subTopicCode(topicName),
+        number,
         files: [],
       };
       folders.set(path, folder);
@@ -245,7 +254,43 @@ export interface CourseFoldersView {
     linkedFolderId: string | null;
     linkMissing: boolean;
     files: number;
+    /**
+     * A folder she may accept for a chapter with no link and no folder by its
+     * code: the one folder of the board whose plain leading number is the
+     * chapter's number ("26 …" for chapter 26). Never linked until she accepts.
+     */
+    suggestedFolderId: string | null;
   }[];
+}
+
+const PLAIN_NUMBER = /^\d{1,2}$/;
+
+/**
+ * The one plain-numbered folder of `mine` with the chapter's number. When there
+ * are several (a Year 12 and a Year 13 folder "3 …"), the one under a folder
+ * named for the course's own unit ("Unit 4" in "IAL Business Unit 4"). Null
+ * when there is none, or still more than one.
+ */
+function suggestionFor(
+  chapterNumber: string,
+  mine: readonly ContentFolder[],
+  courseTitle: string,
+): ContentFolder | null {
+  const n = chapterNumber.trim();
+  if (!PLAIN_NUMBER.test(n)) return null;
+  const same = mine.filter(
+    (f) =>
+      f.code === null &&
+      PLAIN_NUMBER.test(f.number) &&
+      Number(f.number) === Number(n),
+  );
+  if (same.length === 1) return same[0] ?? null;
+  const unit = /\bunit\s*(\d{1,2})\b/i.exec(courseTitle)?.[1];
+  if (unit === undefined) return null;
+  const inUnit = same.filter((f) =>
+    new RegExp(`\\bunit\\s*${unit}\\b`, "i").test(f.label),
+  );
+  return inUnit.length === 1 ? (inUnit[0] ?? null) : null;
 }
 
 /** One course's content folders and chapters, for "Link a content folder to a chapter". */
@@ -263,12 +308,14 @@ export function courseFolders(
   const pack = packs.locked(courseId);
   if (pack === null) return { courseId, pack: "none", folders, chapters: [] };
   const matches = matchChapters(repos, course, pack, index);
+  const mine = index.filter((f) => f.board === board);
   return {
     courseId,
     pack: "locked",
     folders,
     chapters: pack.chapters.map((c) => {
       const m = matches.get(c.id);
+      const open = m !== undefined && m.matchedBy === null && !m.linkMissing;
       return {
         id: c.id,
         number: c.number,
@@ -278,9 +325,53 @@ export function courseFolders(
         linkedFolderId: m?.linkedFolderId ?? null,
         linkMissing: m?.linkMissing ?? false,
         files: filesOf(m?.folders ?? []).length,
+        suggestedFolderId: open
+          ? (suggestionFor(c.number, mine, course.title)?.id ?? null)
+          : null,
       };
     }),
   };
+}
+
+/**
+ * She accepts the suggested folder for each of these chapters (one, or "Accept
+ * all"). The suggestions are worked out again here, never taken from the
+ * browser; a chapter without one refuses the whole lot, so nothing is stored.
+ */
+export function acceptSuggestions(
+  repos: Repos,
+  packs: PackStore,
+  index: readonly ContentFolder[],
+  args: { courseId: CourseId; chapterIds: readonly string[]; now: Date },
+): void {
+  requireLockedPack(packs, courseOrThrow(repos, args.courseId).id);
+  const view = courseFolders(repos, packs, index, args.courseId);
+  const chosen = args.chapterIds.map((id) => {
+    const chapter = view.chapters.find((c) => c.id === id);
+    if (chapter === undefined)
+      throw new ApiError(
+        404,
+        "not-found",
+        "There is no such chapter in the course's locked pack.",
+      );
+    const folder = index.find((f) => f.id === chapter.suggestedFolderId);
+    if (folder === undefined)
+      throw new ApiError(
+        422,
+        "no-suggestion",
+        `There is no suggested folder for chapter ${chapter.number}.`,
+      );
+    return { chapterId: id, path: folder.path };
+  });
+  repos.transaction(() => {
+    for (const c of chosen)
+      repos.contentFolderLinks.set(
+        args.courseId,
+        c.chapterId,
+        c.path,
+        args.now.toISOString(),
+      );
+  });
 }
 
 /** Links a folder to a chapter, or removes the link (`folderId` null). Not a plan change: stored as she chooses it. */

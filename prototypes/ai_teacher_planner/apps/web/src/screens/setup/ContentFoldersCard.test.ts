@@ -10,6 +10,7 @@ const chapter = (over: Record<string, unknown> = {}) => ({
   linkedFolderId: null,
   linkMissing: false,
   files: 0,
+  suggestedFolderId: null,
   ...over,
 });
 const view = (over: Record<string, unknown> = {}) => ({
@@ -50,4 +51,27 @@ test("the first option says what the chapter gets without a link", () => {
   expect(
     words(chapter({ matchedBy: "link", linkedFolderId: "f1", files: 1 })),
   ).toBe("No folder");
+});
+
+test("the summary says how many suggested folders wait for her", () => {
+  // biome-ignore lint/suspicious/noExplicitAny: loose test data
+  const words = (v: any) => summaryWords(v);
+  expect(
+    words(
+      view({
+        chapters: [
+          chapter({ suggestedFolderId: "f1" }),
+          chapter({ id: "ch2", suggestedFolderId: "f2" }),
+          chapter({ id: "ch3" }),
+        ],
+      }),
+    ),
+  ).toBe(
+    "0 of 3 chapters have files from your content folder. 2 suggested folders wait for you to accept them.",
+  );
+  expect(
+    words(view({ chapters: [chapter({ suggestedFolderId: "f1" })] })),
+  ).toBe(
+    "0 of 1 chapter have files from your content folder. 1 suggested folder waits for you to accept it.",
+  );
 });

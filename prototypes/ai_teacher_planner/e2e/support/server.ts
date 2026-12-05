@@ -67,19 +67,25 @@ fs.writeFileSync(
   path.join(specDir, "IAL BUSINESS SPECIFICATION.pdf"),
   syntheticUnitPdf(),
 );
-// Her topic PowerPoints (Task B.6), invented: a topic folder named by its number with one
-// PowerPoint, a folder named otherwise (never offered) and a Mock Exams folder (always denied).
+// Her topic PowerPoints (Task B.6), invented: topic folders named by their numbers (3 and 5
+// have the numbers of chapters 3 and 5, so they are suggested; 30 has none), a folder named
+// otherwise and a year-led one (never offered), a Mock Exams folder (always denied) and a
+// subfolder below PP (its file is never listed).
 const contentDir = path.join(resourcesDir, "ial", "1. Content", "Y13 Content");
 for (const [folder, name] of [
   ["30 Prices", "Prices slides.pptx"],
+  ["3 Markets", "Markets slides.pptx"],
+  ["5 Firms", "Firms slides.pptx"],
   ["Revision ideas", "Ideas.pptx"],
+  ["2025 student1", "Old.pptx"],
   ["Mock Exams", "Mock.pptx"],
+  ["30 Prices/PP/student1", "student1 pitch.pptx"],
 ] as const) {
-  fs.mkdirSync(path.join(contentDir, folder, "PP"), { recursive: true });
-  fs.writeFileSync(
-    path.join(contentDir, folder, "PP", name),
-    "invented presentation",
-  );
+  const dir = folder.includes("/PP/")
+    ? path.join(contentDir, folder)
+    : path.join(contentDir, folder, "PP");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), "invented presentation");
 }
 // A file that is not a workbook at all, to see what she is told.
 fs.writeFileSync(
