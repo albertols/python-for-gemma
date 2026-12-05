@@ -493,3 +493,10 @@ Seen by the controller in Claude in Chrome on 5 Dec (synthetic data, `m2-planned
 - [ ] **Step 1:** A failing test for each (unit or e2e; for 2 and 3 a browser check of the bounding box against the viewport, and of focus after Escape).
 - [ ] **Step 2:** Fix; run the touched scenarios, `pnpm test`, and the full `pnpm e2e` once.
 - [ ] **Step 3:** Commit `fix(web): what the M5 keyboard pass found`.
+
+### The gate, 5 December 2026 (what actually happened)
+
+- **Step 1:** full run green (typecheck, lint, `pnpm test`, `pnpm e2e` 251 scenarios after Task 5.8a, diagrams up to date).
+- **Step 2:** the controller's keyboard-only pass in Claude in Chrome on synthetic data: move (M, arrow keys, a refused slot ignored, preview, Record and apply, the board follows and focuses the lesson), the drawer and "Why is this here?" (Enter, Escape returns focus), merge, a spare lesson renamed, previous/next day, and all five views by arrow keys; no console errors. It found three things (Task 5.8a), fixed and reviewed before her timing. Screenshots: `m5-move.png`, `m5-drawer.png`, `m5-month.png`, `m5-unit.png` (and `m5-move-to.png` from Task 5.2).
+- **Step 3:** Gemma planned the next fortnight on her real data in **about 10 minutes** (goal: under 15), "especially if I consider attaching the materials".
+- **Her feedback** (next batch, before M6): arrows either side to move between days and fortnights; a lesson's written plan and files shown in the Day view, and by clicking a lesson on the board; in the drawer, Plan and Materials above Actions; a more appealing Today; homework added to a lesson that reminds her to check it at the next lesson or when it is due (design agreed); her topic PowerPoints from her content folders attached automatically to the lessons of that topic. Later (v2): homework sent as a Teams assignment.
