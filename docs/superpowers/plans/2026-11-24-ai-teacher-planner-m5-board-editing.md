@@ -82,7 +82,7 @@ The scan ran on `0c41d21` (M4 and its fixes built) and replayed `paceWorld()` on
 - Keep `w1=` for every view, with `view=day|week|month|unit` and no `view` for the fortnight. `groups=` works in every view; `course=` is for the unit view only.
 - Reuse `WeekGrid`/`WeekPanel` (no `WeekView.tsx`). The view switch is a radio group.
 - `MonthCell` gains `reason: string | null`. Its counts are open and cover slots.
-- `itemSpans` uses `delivered`, served by `GET /api/plans/{courseId}/spans`. Columns are the groups of each item's track.
+- `itemSpans` counts taught lessons as the board does (her log first, a past planned lesson as assumed; as built after the 5.5 review), served by `GET /api/plans/{courseId}/spans`. Columns are the groups of each item's track.
 
 **Task 5.6.**
 - `explainPlacement` derives from the snapshot, inputs and slots, never calling `sequence` or `planWindows`. Brought forward = the item is after, in scheme order, the item of the first assessment checkpoint on or after the lesson.
