@@ -92,3 +92,12 @@ The index's Global Constraints, Conventions and Shared contract apply (`docs/sup
 - [ ] Full run green; the controller's Claude in Chrome pass of every changed screen (keyboard path included) with screenshots `m5b-*.png`; diagrams and both CLAUDE.md files true.
 - [ ] Gemma tries it on her real data (restart her planner after a backup): arrows, expanding a lesson, a homework reminder, her IB PowerPoints on a lesson, Today. Note what she says in the PR.
 - [ ] Commit `docs(planner): M5b gate`, tag `planner-m5b`, push, update the PR.
+
+### Task B.6a: What the gate's Chrome pass found
+
+Seen by the controller in Claude in Chrome on 6 Dec (synthetic data), before Gemma's try-out:
+
+1. **A double-click on a day also selects the page's text** (the browser's word/paragraph selection paints the page blue). Prevent the selection for that double-click only (e.g. `preventDefault` on the second mousedown of the day column, or `user-select: none` on the column chrome), without stopping text selection elsewhere.
+2. **The expanded lesson's text in the week and fortnight grids is too small** (about 11 px; `LessonGlance` in a grid cell). Use at least the card's own body size (about 13 px) with the plan's first lines and file names readable at the default zoom; keep 390 px without sideways scroll.
+
+- [ ] Tests first (a browser check that `window.getSelection()` is empty after a double-click on a day; the computed font size of the expanded glance in a grid cell is at least 13 px), fix, run the board scenarios and `pnpm test`; axe both themes. Commit `fix(web): what the M5b Chrome pass found`.
