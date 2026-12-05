@@ -139,8 +139,16 @@ for (const state of ["m2-planned", "m4-ib"])
           p.lessonId,
           p.slotKey ?? undefined,
         );
-        expect(status, `${p.groupId} ${p.lessonId}`).toBe(200);
-        expect(body.explanation.sentence).not.toBe("");
+        const where = `${p.groupId} ${p.lessonId}: ${body.explanation?.sentence}`;
+        expect(status, where).toBe(200);
+        expect(body.explanation.sentence, where).not.toBe("");
+        expect(body.explanation.rule, where).not.toBe("unknown");
+        // a spare lesson's count is a reason only when the group has more lessons than the tightest one
+        const counts = body.explanation.sentence.match(
+          /has (\d+) lessons? before .*; the group with the fewest has (\d+)\./,
+        );
+        if (counts)
+          expect(Number(counts[1]), where).toBeGreaterThan(Number(counts[2]));
         seen += 1;
       }
     }

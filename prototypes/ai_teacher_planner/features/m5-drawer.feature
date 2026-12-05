@@ -4,9 +4,10 @@ Feature: Lesson drawer
   # Spec section 10.10, M5 Task 5.6. Every scenario starts from the accepted IAL
   # plan (seed state "m2-planned"), today Friday 20 November 2026, so the freeze
   # horizon runs to Monday 23 November. 13 1 has Prices 1 of 2 on Monday 30
-  # November (period 5) and a spare lesson on Friday 4 December (period 6), one
-  # of its lessons before the assessment on 11 December: 13 1 has 5 lessons in
-  # that window and 13 3, the tightest group, has 4. A card's title opens its
+  # November (period 5). 13 3 has a spare lesson on Thursday 26 November
+  # (period 4), before the assessment of 27 November, which 13 3 sits on 1
+  # December: 13 3 has 9 lessons before it and the tightest groups have 8, and
+  # its scheme carries on after the spare lesson. A card's title opens its
   # drawer; a spare lesson's drawer opens from its menu ("Open the lesson").
   Scenario: Why is this here
     When I open a spare lesson and choose "Why is this here?"

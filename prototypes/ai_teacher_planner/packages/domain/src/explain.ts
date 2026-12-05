@@ -56,6 +56,8 @@ export const PLACEMENT_RULES = [
   "hl-in-progress",
   "homework",
   "declared",
+  /** No rule fits: a kind of placement this file does not know. Tests assert it never appears. */
+  "unknown",
 ] as const;
 export type PlacementRule = (typeof PLACEMENT_RULES)[number];
 
@@ -77,12 +79,21 @@ export const RULE_SENTENCE = {
     "Everything due before the next assessment fits for every group, so the next lesson was brought forward.",
   merged: "You merged this lesson with the one before it.",
   cover: "You were absent. The class did this lesson as cover work.",
+  "cover-ahead":
+    "You will be absent. The class will do this lesson as cover work.",
   "swapped-in": "You chose this lesson for the cover slot.",
   history: "This is in the past.",
   "edited-spare": "You named this spare lesson, so it keeps this slot.",
   homework: "You set this as homework, so it takes no lesson.",
   declared: "You said this was taught before you started using the planner.",
-} as const satisfies Partial<Record<PlacementRule, string>>;
+  "spare-scheme-done":
+    "Everything in the scheme of work is already planned, so this is a spare lesson.",
+  unknown: "The planner cannot say why this lesson is here.",
+} as const;
+
+/** A spare lesson with more of the scheme after it, where the group has no more lessons than the tightest group before its checkpoint. */
+export const spareBeforeSentence = (checkpoint: string): string =>
+  `This is a spare lesson: everything the scheme needs before ${checkpoint} is already planned.`;
 
 /** The sentence of an assessment on its date. */
 export const anchorSentence = (date: IsoDate): string =>
@@ -280,14 +291,16 @@ export function explainPlacement(args: {
     sentence,
     inputs: facts,
   });
-  const fixed = (rule: keyof typeof RULE_SENTENCE) =>
+  const fixed = (rule: PlacementRule & keyof typeof RULE_SENTENCE) =>
     why(rule, RULE_SENTENCE[rule]);
   const date = slotKey === null ? null : slotDate(slotKey);
   const items = new Map(inputs.items.map((i) => [i.id, i]));
 
   if (assessment !== null) {
     if (date !== null && date < inputs.today) return fixed("history");
-    const dated = items.get(assessment.itemId)?.assessment?.date ?? null;
+    const item = items.get(assessment.itemId);
+    if (!item) return fixed("unknown");
+    const dated = item.assessment?.date ?? null;
     return dated === null
       ? fixed("scheme-order")
       : why("assessment-anchor", anchorSentence(dated));
@@ -303,7 +316,11 @@ export function explainPlacement(args: {
         c.choice === "swap" &&
         c.swapLessonId === lessonId,
     );
-    return fixed(swapped ? "swapped-in" : "cover");
+    if (swapped) return fixed("swapped-in");
+    // the tense follows the day: still to come, or behind her
+    return date !== null && date >= inputs.today
+      ? why("cover", RULE_SENTENCE["cover-ahead"])
+      : fixed("cover");
   }
   if (p.state !== "planned" || (date !== null && date < inputs.today))
     return fixed("history");
@@ -346,15 +363,34 @@ export function explainPlacement(args: {
       checkpoints,
       checkpointId,
     );
+    // nothing of the group's scheme after this lesson: the scheme has run out, not the pace line
+    const more =
+      snapshot.overflow.some(
+        (o) => o.groupId === groupId && o.lessonIds.length > 0,
+      ) ||
+      snapshot.placements.some((q) => {
+        const kind = parseLessonId(q.lessonId).kind;
+        return (
+          q.groupId === groupId &&
+          q.state === "planned" &&
+          q.slotKey !== null &&
+          slotKey !== null &&
+          (kind === "lesson" || kind === "extra") &&
+          bySlot(q.slotKey, slotKey) > 0
+        );
+      });
+    if (!more) return why("spare", RULE_SENTENCE["spare-scheme-done"]);
     const cp = checkpoints.find((c) => c.id === checkpointId);
     const mine = counts?.get(groupId);
     if (!counts || !cp || mine === undefined)
       return why("spare", SPARE_EXPLANATION);
     const fewest = Math.min(...counts.values());
-    const count = `${groupId} has ${lessons(mine)} before ${checkpointWords(cp, groupId)}`;
+    const before = checkpointWords(cp, groupId);
+    // the count is the reason only when this group has more lessons than the tightest one
+    if (mine <= fewest) return why("spare", spareBeforeSentence(before));
     return why(
       "spare",
-      `${SPARE_EXPLANATION} ${count}${set.length > 1 ? `; the group with the fewest has ${fewest}.` : "."}`,
+      `${SPARE_EXPLANATION} ${groupId} has ${lessons(mine)} before ${before}; the group with the fewest has ${fewest}.`,
     );
   }
 
@@ -387,7 +423,7 @@ export function explainPlacement(args: {
     if (order !== undefined && due !== undefined && order > due)
       return fixed("brought-forward");
   }
-  return fixed("scheme-order");
+  return id.kind === "lesson" ? fixed("scheme-order") : fixed("unknown");
 }
 
 /** Where a dated assessment is for the group: its lesson in the plan, else the first period of its date. */

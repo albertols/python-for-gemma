@@ -8,9 +8,9 @@ import { resetTo } from "../support/plan.ts";
 
 /** 13 1's Prices 1 of 2, Monday 30 November, period 5: its title button's name holds the words it shows. */
 const PRICES_1 = "Open Prices · 1 of 2";
-/** 13 1's spare lesson on Friday 4 December, period 6, before the assessment on 11 December. */
+/** 13 3's spare lesson on Thursday 26 November, period 4, before the assessment on 27 November (13 3 sits it on 1 December). */
 const SPARE_CELL =
-  'td[data-group="13 1"][data-date="2026-12-04"][data-period="6"]';
+  'td[data-group="13 3"][data-date="2026-11-26"][data-period="4"]';
 
 const drawer = (page: Page): Locator =>
   page.getByRole("dialog", { name: /^Prices · 1 of 2|^Spare lesson/ });
@@ -54,12 +54,12 @@ When(
   'I open a spare lesson and choose "Why is this here?"',
   async ({ page, request }) => {
     await resetTo(request, "m2-planned");
-    await page.goto("/board?w1=2026-12-04");
+    await page.goto("/board?w1=2026-11-26");
     const cell = page.locator(SPARE_CELL);
-    await expect(cell).toHaveAttribute("data-lessons", /^flex:13 1:/);
+    await expect(cell).toHaveAttribute("data-lessons", /^flex:13 3:/);
     // a spare lesson's card has its own button for its words: the drawer opens from its menu
     await press(page, cell.getByRole("button", { name: "Lesson menu" }));
-    const menu = page.getByRole("dialog", { name: /^Lesson menu, 13 1/ });
+    const menu = page.getByRole("dialog", { name: /^Lesson menu, 13 3/ });
     await expect(menu).toBeVisible();
     await press(page, menu.getByRole("button", { name: "Open the lesson" }));
     await expect(drawer(page)).toBeVisible();
@@ -79,7 +79,7 @@ Then(
       "A lesson this group has before the next checkpoint that the other groups do not.",
     );
     await expect(why(page)).toContainText(
-      "13 1 has 5 lessons before the assessment on 11 December; the group with the fewest has 4.",
+      "13 3 has 9 lessons before the assessment on 27 November; the group with the fewest has 8.",
     );
     await expect(why(page)).toContainText("(from the school calendar)");
   },
