@@ -79,7 +79,10 @@ test("headings and the sentences that say what was saved", () => {
   );
   const l = lesson("13 3", "ch1#1", "2026-10-26");
   expect(answerSentence(l, "skipped", false)).toBe(
-    "13 3, Demand 1 of 3, Monday 26 October, period 5: saved as skipped.",
+    "13 3, Demand 1 of 3, Monday 26 October, period 5: saved as not finished: teach it again.",
+  );
+  expect(answerSentence(l, "half", false)).toBe(
+    "13 3, Demand 1 of 3, Monday 26 October, period 5: saved as half done: carry on next lesson.",
   );
   expect(answerSentence(l, "homework", false)).toBe(
     "13 3, Demand 1 of 3, Monday 26 October, period 5: saved as set as homework.",

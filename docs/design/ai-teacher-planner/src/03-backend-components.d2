@@ -30,7 +30,7 @@ engine: "Engine: packages/domain\npure TypeScript, no IO" {class: concept}
 adapters: "Driven adapters, each behind a port" {
   class: group
 
-  repo: "Repository ports\n+ SQLite adapter (Drizzle)\nmigrations 0001-0016: M1b rows, AI runs\nand items, courses, scheme, decisions,\nfacts, plan revisions, lesson notes,\nassessment rule, choices, skipped drafts,\nextra-time settings and lists,\nunit totals, HL map locks,\nwhat each revision replaced" {class: concept}
+  repo: "Repository ports\n+ SQLite adapter (Drizzle)\nmigrations 0001-0018: M1b rows, AI runs\nand items, courses, scheme, decisions,\nfacts, plan revisions, lesson notes,\nassessment rule, choices, skipped drafts,\nextra-time settings and lists,\nunit totals, HL map locks,\nwhat each revision replaced,\ncourse end date, half-done log outcome" {class: concept}
   packs: "PackStore\npack JSON files,\nlocked hash in SQLite" {class: concept}
   importers: "packages/importers\ncalendar xlsx, specification PDF text,\nplanning xlsx, assessment schedule docx\n(to scheme items), locked pack to scheme\nitems, resource index" {class: concept}
   exporters: "packages/exporters\nExcel fortnight (exceljs), Teams text;\nleaves out AI items not yet reviewed\n(docx, pptx: later)" {class: concept}

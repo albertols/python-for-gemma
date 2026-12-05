@@ -121,9 +121,7 @@ export function answerSentence(
       ? outcome === "taught"
         ? SAT_AS_PLANNED.toLowerCase()
         : NOT_SAT.toLowerCase()
-      : outcome === "homework"
-        ? "set as homework"
-        : outcome;
+      : STATE_LABEL[outcome].toLowerCase();
   const said = `${lesson.groupId}, ${lessonLabel(lesson)}: saved as ${words}.`;
   return outOfDate
     ? `${said} The plan is now out of date: the notice above offers See what changes.`
