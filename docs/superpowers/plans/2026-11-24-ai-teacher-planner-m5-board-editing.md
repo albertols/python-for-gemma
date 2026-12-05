@@ -33,7 +33,7 @@ The scan ran on `0c41d21` (M4 and its fixes built) and replayed `paceWorld()` on
   - `outOfOrder(candidate, slots, items, groupId, lessonId)`;
   - `pinRefusal({ head, slots, today, pin, replacing }): string | null`.
 - Movable: state `planned`, slot after the horizon, not an extra (`parseLessonId`), assessment or draft. A merged second lesson answers for its first.
-- A spare lesson moves by moving her edit: `flexEdits` on the target, copying title and purpose, plus `removeFlexEdits` on the old slot. A revision-block target is not allowed.
+- A spare lesson moves by moving her edit. As built after the 5.4 review: an explicit `moveSpare: { lessonId, to }` on the `decisions` change; the server checks the head places that spare, then the target, and moves her edit itself. `flexEdits` always means a rename. A revision-block target is not allowed.
 - Targets are the group's slots from today, each period of a double on its own. Not allowed, each with its reason:
   - the horizon;
   - cancelled;
@@ -63,7 +63,7 @@ The scan ran on `0c41d21` (M4 and its fixes built) and replayed `paceWorld()` on
 **Task 5.3.** A slot that can take the lesson shows "Can go here" as well as its outline; dimming is never the only sign.
 
 **Task 5.4.**
-- The `decisions` change gains `flexEdits?: FlexEdit[]`, `removeFlexEdits?: SlotKey[]` and `removeHomework?: { groupId, lessonId }[]`, in `reflow.ts`, `routes/changes.ts` and `decisionsFor`; no change in `apply-change.ts`.
+- The `decisions` change gains `flexEdits?: FlexEdit[]` (a rename), `removeFlexEdits?: SlotKey[]`, `moveSpare?: { lessonId, to }` and `removeHomework?: { groupId, lessonId }[]`, in `reflow.ts`, `routes/changes.ts` and `decisionsFor`; no change in `apply-change.ts`.
 - A rename or purpose is a previewed change ("No lesson moves", then Apply), never a direct save: a flex edit reserves its slot (ADR-018). `decisionsFor` refuses with 422 `not-a-spare` a slot with no spare in the head.
 - The title field says "No student names." (60 characters). Offer the four `PURPOSE_LABEL`s.
 - Tests:
