@@ -346,6 +346,36 @@ export function pinRefusal(args: {
 }
 
 /**
+ * Why a spare lesson's move cannot go to `slotKey` (Task 5.1 review, carried
+ * to 5.4): the target of her edit is checked as `moveTargets` checks a spare
+ * lesson's targets, so a slot that became cancelled, frozen or a cover slot
+ * after the board was drawn stores no edit that reserves nothing. A slot the
+ * group does not have, or one behind her, is refused too. Null when it may go there.
+ */
+export function spareTargetRefusal(args: {
+  head: PlanSnapshot;
+  slots: readonly Slot[];
+  today: IsoDate;
+  slotKey: SlotKey;
+  exams?: readonly ExternalExam[] | undefined;
+  titleOf?: ((lessonId: LessonId) => string) | undefined;
+}): string | null {
+  const groupId = args.slotKey.split("|")[0] ?? "";
+  const ctx = contextOf({ ...args, groupId });
+  const slot = args.slots.find(
+    (s) => s.key === args.slotKey && s.groupId === groupId,
+  );
+  if (!slot || slot.date < args.today) return noSlotTarget(groupId);
+  return targetRefusal(ctx, slot, {
+    // any spare: the rules for a spare lesson's targets (no revision-block slot)
+    lessonId: "flex:",
+    ownSlot: null,
+    here: null,
+    replacing: [],
+  });
+}
+
+/**
  * Her move as a plan change. A lesson gets one slot pin, `move:${groupId}:${lessonId}`
  * (moving it again replaces it), and the lesson's other slot pins are removed
  * (an HL helper choice, say); not-after pins stay. A spare lesson moves by

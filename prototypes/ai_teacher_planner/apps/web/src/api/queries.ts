@@ -1160,6 +1160,29 @@ export function useMoveTargets(
   });
 }
 
+export type PinsData = InferResponseType<
+  (typeof api.api.plans)[":courseId"]["pins"]["$get"],
+  200
+>;
+export type PinRowData = PinsData["pins"][number];
+
+/**
+ * The pins panel of one course (M5 Task 5.4): her pins, those the plan cannot
+ * honour first, her spare-lesson edits that reserve nothing, and her homework.
+ * Under "board", so any change of the plan drops it.
+ */
+export function usePins(courseId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["board", "pins", courseId],
+    enabled,
+    staleTime: 0,
+    queryFn: () =>
+      call<PinsData>(() =>
+        api.api.plans[":courseId"].pins.$get({ param: { courseId } }),
+      ),
+  });
+}
+
 // ---- M3: a change she previews, then records and applies or decides later ----
 
 export type ChangeBody = InferRequestType<

@@ -1,7 +1,12 @@
 import {
+  EXTRA_CANNOT_BE_HOMEWORK,
+  EXTRA_CANNOT_MERGE,
   EXTRA_CANNOT_MOVE,
   HISTORY_CANNOT_MOVE,
   HOMEWORK_CANNOT_MOVE,
+  PINNED_FIRST,
+  REVISION_BLOCK,
+  SPLIT_FIRST,
 } from "@planner/domain";
 import { expect, test } from "vitest";
 import type { CardModel } from "./board-plan.ts";
@@ -30,11 +35,83 @@ const card = (over: Partial<CardModel> = {}): CardModel => ({
 });
 const TODAY = "2026-11-20";
 
-test("a lesson ahead of today lists Move to… first, then A lesson was lost…", () => {
+test("a lesson ahead of today lists Move to… first, then merge and homework, then A lesson was lost…", () => {
   expect(lessonActions(card(), { date: "2026-11-30", today: TODAY })).toEqual([
     { id: "move", label: "Move to…", unavailable: null },
+    { id: "merge", label: "Merge with the next lesson", unavailable: null },
+    { id: "homework", label: "Set as homework", unavailable: null },
     { id: "lost", label: "A lesson was lost…", unavailable: null },
   ]);
+});
+
+const ids = (actions: { id: string }[]) => actions.map((a) => a.id);
+const why = (
+  actions: { id: string; unavailable: string | null }[],
+  id: string,
+) => actions.find((a) => a.id === id)?.unavailable;
+
+test("a merged pair offers Split merged lessons instead of merging, and cannot be set as homework until split", () => {
+  const pair = lessonActions(card({ lessonIds: ["ch4#1", "ch4#2"] }), {
+    date: "2026-11-30",
+    today: TODAY,
+  });
+  expect(ids(pair)).toEqual(["move", "split", "homework", "lost"]);
+  expect(pair[1]).toEqual({
+    id: "split",
+    label: "Split merged lessons",
+    unavailable: null,
+  });
+  expect(why(pair, "homework")).toBe(SPLIT_FIRST);
+});
+
+test("a pinned lesson offers Unpin, and is not merged or set as homework while it is pinned", () => {
+  const pinned = lessonActions(card({ pinned: true }), {
+    date: "2026-11-30",
+    today: TODAY,
+  });
+  expect(ids(pinned)).toEqual(["move", "merge", "homework", "unpin", "lost"]);
+  expect(why(pinned, "unpin")).toBeNull();
+  expect(why(pinned, "merge")).toBe(PINNED_FIRST);
+  expect(why(pinned, "homework")).toBe(PINNED_FIRST);
+});
+
+test("an extra or past lesson lists merge and homework with the reason they cannot be done", () => {
+  const extra = lessonActions(card({ extra: { n: 1, of: 2, reason: "x" } }), {
+    date: "2026-11-30",
+    today: TODAY,
+  });
+  expect(why(extra, "merge")).toBe(EXTRA_CANNOT_MERGE);
+  expect(why(extra, "homework")).toBe(EXTRA_CANNOT_BE_HOMEWORK);
+  const past = lessonActions(card({ state: "assumed" }), {
+    date: "2026-11-16",
+    today: TODAY,
+  });
+  expect(why(past, "merge")).toBe(HISTORY_CANNOT_MOVE);
+  expect(why(past, "homework")).toBe(HISTORY_CANNOT_MOVE);
+});
+
+test("a spare lesson offers Rename or set a purpose instead of merge and homework; one of the revision block cannot be renamed", () => {
+  const spare = card({
+    kind: "flex",
+    lessonIds: ["flex:13 1:cp:a-ch3#1"],
+    title: "Spare lesson",
+    sub: "",
+  });
+  const actions = lessonActions(spare, { date: "2026-12-04", today: TODAY });
+  expect(actions).toEqual([
+    { id: "move", label: "Move to…", unavailable: null },
+    { id: "spare", label: "Rename or set a purpose", unavailable: null },
+    { id: "lost", label: "A lesson was lost…", unavailable: null },
+  ]);
+  expect(
+    why(
+      lessonActions(
+        { ...spare, revision: true },
+        { date: "2026-12-04", today: TODAY },
+      ),
+      "spare",
+    ),
+  ).toBe(REVISION_BLOCK);
 });
 
 test("Move to… is listed with its reason for a lesson that cannot move, and A lesson was lost… stays", () => {
@@ -47,7 +124,7 @@ test("Move to… is listed with its reason for a lesson that cannot move, and A 
     label: "Move to…",
     unavailable: HISTORY_CANNOT_MOVE,
   });
-  expect(past[1]?.id).toBe("lost");
+  expect(past.at(-1)?.id).toBe("lost");
   // a lesson still planned on a past day is history too
   expect(
     lessonActions(card(), { date: "2026-11-16", today: TODAY })[0]?.unavailable,
@@ -71,9 +148,19 @@ test("without the board's dialogs a lesson has no actions at all", () => {
     lessonActions(
       card(),
       { date: "2026-11-30", today: TODAY },
-      { move: false, lost: false },
+      { move: false, lost: false, change: false },
     ),
   ).toEqual([]);
+  // with Move to… and A lesson was lost… only (a screen with no change dialog)
+  expect(
+    ids(
+      lessonActions(
+        card(),
+        { date: "2026-11-30", today: TODAY },
+        { move: true, lost: true, change: false },
+      ),
+    ),
+  ).toEqual(["move", "lost"]);
 });
 
 const target = (date: string, period: number, over = {}) => ({

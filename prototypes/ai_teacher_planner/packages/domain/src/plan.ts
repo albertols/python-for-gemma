@@ -87,13 +87,18 @@ export interface PaceHold {
 export interface FlexEdit {
   slotKey: SlotKey;
   title: string | null;
-  purpose:
-    | "exam-practice"
-    | "support"
-    | "independent-study"
-    | "revision"
-    | null;
+  purpose: SparePurpose | null;
 }
+/** What she can say a spare lesson is for (M2c), in the order the editor offers them. */
+export const SPARE_PURPOSES = [
+  "exam-practice",
+  "support",
+  "independent-study",
+  "revision",
+] as const;
+export type SparePurpose = (typeof SPARE_PURPOSES)[number];
+/** Her own title of a spare lesson: at most this many characters (M5 Task 5.4). */
+export const SPARE_TITLE_LIMIT = 60;
 /** The stable id of the spare lesson on a slot she edited. */
 export const editedSpareId = (slotKey: SlotKey): LessonId => `flex:${slotKey}`;
 export type PlacementState =

@@ -1,5 +1,7 @@
 import {
   DECLARED_CANNOT_MOVE,
+  EXTRA_CANNOT_BE_HOMEWORK,
+  EXTRA_CANNOT_MERGE,
   EXTRA_CANNOT_MOVE,
   type FlexEdit,
   HISTORY_CANNOT_MOVE,
@@ -8,8 +10,12 @@ import {
   type LessonId,
   mondayOf,
   moveChange,
+  PINNED_FIRST,
   type Pin,
+  type PlanChange,
   parseLessonId,
+  REVISION_BLOCK,
+  SPLIT_FIRST,
 } from "@planner/domain";
 import type { ChangeBody, MoveTargetData } from "../../api/queries.ts";
 import { fullDay } from "../../lib/dates.ts";
@@ -17,14 +23,31 @@ import type { CardModel } from "./board-plan.ts";
 
 /** One thing she can do with a lesson on the board; the drawer (5.6) lists the same ones. */
 export interface LessonAction {
-  id: "move" | "lost";
+  id: "move" | "merge" | "split" | "homework" | "unpin" | "spare" | "lost";
   label: string;
   /** Why it cannot be done for this lesson; null when it can. */
   unavailable: string | null;
 }
+/** The actions that are a plan change she previews in the lesson's change dialog (Task 5.4). */
+export type ChangeActionId = Exclude<LessonAction["id"], "move" | "lost">;
 
 export const MOVE_LABEL = "Move to…";
 export const LOST_LABEL = "A lesson was lost…";
+export const MERGE_LABEL = "Merge with the next lesson";
+export const SPLIT_LABEL = "Split merged lessons";
+export const HOMEWORK_LABEL = "Set as homework";
+export const UNPIN_LABEL = "Unpin";
+export const SPARE_LABEL = "Rename or set a purpose";
+/** The pins panel's way back from homework (the lesson has no card while it is homework). */
+export const IN_CLASS_LABEL = "Teach it in class";
+
+/** Why a card's lesson is behind her or not a planned lesson of hers, from what the board knows. */
+function pastRefusal(card: CardModel, date: IsoDate, today: IsoDate) {
+  if (card.state === "homework") return HOMEWORK_CANNOT_MOVE;
+  if (card.state === "declared") return DECLARED_CANNOT_MOVE;
+  if (card.state !== "planned" || date < today) return HISTORY_CANNOT_MOVE;
+  return null;
+}
 
 /**
  * Why a card's lesson can never move, from what the board already knows.
@@ -32,30 +55,80 @@ export const LOST_LABEL = "A lesson was lost…";
  * (`canMove`), when the dialog asks.
  */
 function moveRefusal(card: CardModel, date: IsoDate, today: IsoDate) {
-  if (card.state === "homework") return HOMEWORK_CANNOT_MOVE;
-  if (card.state === "declared") return DECLARED_CANNOT_MOVE;
-  if (card.state !== "planned" || date < today) return HISTORY_CANNOT_MOVE;
-  if (card.extra) return EXTRA_CANNOT_MOVE;
-  return null;
+  return (
+    pastRefusal(card, date, today) ?? (card.extra ? EXTRA_CANNOT_MOVE : null)
+  );
 }
 
 /**
  * The actions of one lesson card, in menu order: the single model the board's
- * menu and the lesson drawer both list. `available` says which dialogs the
- * screen can open (Today, a picture and a test have neither).
+ * menu and the lesson drawer both list. Move to…; then, for her own lesson,
+ * merge with the next (or split a merged pair) and set as homework; Unpin when
+ * it is pinned; for a spare lesson, rename or set a purpose; and A lesson was
+ * lost…. What the board cannot know (the freeze horizon, the next lesson) the
+ * dialog asks the planner. `available` says which dialogs the screen can open
+ * (Today, a picture and a test have none).
  */
 export function lessonActions(
   card: CardModel,
   where: { date: IsoDate; today: IsoDate },
-  available: { move: boolean; lost: boolean } = { move: true, lost: true },
+  available: { move: boolean; lost: boolean; change?: boolean } = {
+    move: true,
+    lost: true,
+    change: true,
+  },
 ): LessonAction[] {
+  const { date, today } = where;
+  const past = pastRefusal(card, date, today);
   const actions: LessonAction[] = [];
   if (available.move)
     actions.push({
       id: "move",
       label: MOVE_LABEL,
-      unavailable: moveRefusal(card, where.date, where.today),
+      unavailable: moveRefusal(card, date, today),
     });
+  if (available.change) {
+    const spare = card.kind === "flex";
+    const pair = card.lessonIds.length > 1;
+    if (!spare) {
+      actions.push(
+        pair
+          ? { id: "split", label: SPLIT_LABEL, unavailable: past }
+          : {
+              id: "merge",
+              label: MERGE_LABEL,
+              unavailable:
+                past ??
+                (card.extra
+                  ? EXTRA_CANNOT_MERGE
+                  : card.pinned
+                    ? PINNED_FIRST
+                    : null),
+            },
+      );
+      actions.push({
+        id: "homework",
+        label: HOMEWORK_LABEL,
+        unavailable:
+          past ??
+          (card.extra
+            ? EXTRA_CANNOT_BE_HOMEWORK
+            : pair
+              ? SPLIT_FIRST
+              : card.pinned
+                ? PINNED_FIRST
+                : null),
+      });
+    }
+    if (card.pinned)
+      actions.push({ id: "unpin", label: UNPIN_LABEL, unavailable: null });
+    if (spare)
+      actions.push({
+        id: "spare",
+        label: SPARE_LABEL,
+        unavailable: past ?? (card.revision ? REVISION_BLOCK : null),
+      });
+  }
   if (available.lost)
     actions.push({ id: "lost", label: LOST_LABEL, unavailable: null });
   return actions;
@@ -156,10 +229,14 @@ export function outOfOrderSentence(
 }
 
 /**
- * Her move as the body the change routes take: the domain's `moveChange`,
- * which is always a `decisions` change. The routes' type is the JSON the
- * schema infers, which the domain's type is not assignable to.
+ * A domain change as the body the change routes take. The routes' type is the
+ * JSON the schema infers, which the domain's type is not assignable to.
  */
+export function changeBody(change: PlanChange): ChangeBody {
+  return JSON.parse(JSON.stringify(change)) as ChangeBody;
+}
+
+/** Her move as the body the change routes take: the domain's `moveChange`, which is always a `decisions` change. */
 export function moveBody(args: {
   courseId: string;
   groupId: string;
@@ -168,5 +245,5 @@ export function moveBody(args: {
   pins: readonly Pin[];
   flexEdits: readonly FlexEdit[];
 }): ChangeBody {
-  return JSON.parse(JSON.stringify(moveChange(args))) as ChangeBody;
+  return changeBody(moveChange(args));
 }

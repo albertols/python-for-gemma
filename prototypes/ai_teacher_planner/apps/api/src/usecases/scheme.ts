@@ -5,6 +5,7 @@ import {
   type GroupOverride,
   type Lesson,
   type Merge,
+  parseLessonId,
   type SowItem,
   validateScheme,
 } from "@planner/domain";
@@ -147,17 +148,22 @@ export function saveUnitTotals(
 }
 
 /**
- * Replaces the course's merges. Refused (422), with a reason for each, when a
- * merge names a lesson the group does not have, shares a lesson with another
- * merge, merges a lesson with itself, or includes a buffer lesson: a buffer
- * lesson can be dropped to make room, and the lesson merged with it would go too.
+ * Why merges cannot be stored, one reason each; empty when they can (M5 Task
+ * 5.4, extracted from the old `saveMerges`). A merge is refused when it names
+ * a group of another course or a lesson the group does not have, merges a
+ * lesson with itself, includes a buffer lesson (a buffer lesson can be
+ * dropped to make room, and the lesson merged with it would go too), shares a
+ * lesson with another merge, or repeats an id. `kept` are the merges already
+ * stored that stay: they are not checked again, but a new merge may not share
+ * a lesson with them. An extra lesson counts as the group's when its chapter
+ * is (a catch-up may condense two extras).
  */
-export function saveMerges(
+export function mergeIssues(
   repos: Repos,
   courseId: CourseId,
   merges: readonly Merge[],
-): void {
-  courseOrThrow(repos, courseId);
+  kept: readonly Merge[] = [],
+): string[] {
   const items = repos.scheme.items(courseId);
   const overrides = repos.scheme.overrides(courseId);
   const groups = new Map(groupsOf(repos, courseId).map((g) => [g.id, g]));
@@ -168,15 +174,12 @@ export function saveMerges(
     if (ids.has(m.id)) issues.push(`The id "${m.id}" is used twice.`);
     ids.add(m.id);
   }
-  if (issues.length > 0)
-    throw new ApiError(
-      422,
-      "invalid-merges",
-      "The merges were not saved.",
-      issues,
-    );
+  if (issues.length > 0) return issues;
 
   const usedIn = new Map<string, string>();
+  for (const m of kept)
+    for (const id of [m.first, m.second])
+      usedIn.set(`${m.groupId}\u0000${id}`, m.id);
   for (const m of [...merges].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const group = groups.get(m.groupId);
     if (!group) {
@@ -199,7 +202,7 @@ export function saveMerges(
     }
     let ok = true;
     for (const id of [m.first, m.second]) {
-      const lesson = lessons.get(id);
+      const lesson = lessons.get(id) ?? extraOf(lessons, id);
       const earlier = usedIn.get(`${m.groupId}\u0000${id}`);
       if (!lesson)
         issues.push(`${m.id}: "${id}" is not a lesson of ${m.groupId}.`);
@@ -216,12 +219,16 @@ export function saveMerges(
       for (const id of [m.first, m.second])
         usedIn.set(`${m.groupId}\u0000${id}`, m.id);
   }
-  if (issues.length > 0)
-    throw new ApiError(
-      422,
-      "invalid-merges",
-      "The merges were not saved.",
-      issues,
-    );
-  repos.decisions.replace(courseId, "merges", [...merges]);
+  return issues;
+}
+
+/** An extra lesson (`x:…`) stands for its chapter's first lesson of the group: the extras a plan adds are not in the scheme. */
+function extraOf(
+  lessons: ReadonlyMap<string, Lesson>,
+  id: string,
+): Lesson | undefined {
+  const parsed = parseLessonId(id);
+  return parsed.kind === "extra"
+    ? lessons.get(`${parsed.itemId}#1`)
+    : undefined;
 }

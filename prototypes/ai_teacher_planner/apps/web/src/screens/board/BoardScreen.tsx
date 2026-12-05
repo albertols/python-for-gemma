@@ -42,12 +42,18 @@ import { FortnightGrid, WeekPanel } from "./FortnightGrid.tsx";
 import { GroupFilter } from "./GroupFilter.tsx";
 import { groupsParam, parseGroups, toggleGroup } from "./group-filter.ts";
 import {
+  LessonChangeDialog,
+  type LessonChangeRequest,
+  OpenLessonChange,
+} from "./LessonChangeDialog.tsx";
+import {
   DragTargets,
   MoveDialog,
   type MovedLesson,
   type MoveRequest,
   OpenMoveLesson,
 } from "./MoveDialog.tsx";
+import { PINS_TITLE, PinsPanel } from "./PinsPanel.tsx";
 
 /** The title button of the card holding a lesson of a group, where the focus goes back to. */
 const titleStopOf = (groupId: string, lessonId: string) =>
@@ -167,6 +173,30 @@ export function BoardScreen() {
     back?.focus();
     // not cleared here: the dialog's own "close" event calls this again after the browser has put the focus back where the dialog opened, and the card is the place
   };
+  // a card's plan change (merge, split, homework, unpin, a spare lesson's words): which, and where the focus goes back to
+  const [change, setChange] = useState<LessonChangeRequest | null>(null);
+  const changeFrom = useRef<HTMLElement | null>(null);
+  const openChange = useMemo(
+    () => ({
+      today: config.data?.today ?? "",
+      open: (request: LessonChangeRequest, returnTo: HTMLElement | null) => {
+        changeFrom.current = returnTo;
+        setChange(request);
+      },
+    }),
+    [config.data?.today],
+  );
+  const closeChange = () => {
+    setChange(null);
+    if (changeFrom.current?.isConnected) changeFrom.current.focus();
+  };
+  // the pins panel, and its button for the focus to go back to
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const pinsButton = useRef<HTMLButtonElement>(null);
+  const closePins = () => {
+    setPinsOpen(false);
+    pinsButton.current?.focus();
+  };
   const [moved, setMoved] = useState<MovedLesson | null>(null);
   // a lesson carried by the pointer: the planner is asked where it may go, and the slots show it
   const [carried, setCarried] = useState<DraggedLesson | null>(null);
@@ -211,19 +241,18 @@ export function BoardScreen() {
   }, [placements.data, clips.data, stranded]);
 
   // Once the plan shows the lesson in its new slot (the board may first have to move to that week), the focus goes to it.
+  // The cell is found by its slot: a spare lesson's id holds the group's name, spaces and all.
   useEffect(() => {
     if (!moved) return;
     const card = plan?.cards.get(moved.slotKey);
     if (!card?.lessonIds.includes(moved.lessonId)) return;
-    const date = moved.slotKey.split("|")[1] ?? "";
-    for (const cell of document.querySelectorAll<HTMLElement>(
-      `td[data-date="${date}"]`,
+    const [, date = "", period = ""] = moved.slotKey.split("|");
+    for (const cell of document.querySelectorAll<HTMLTableCellElement>(
+      `td[data-group="${CSS.escape(moved.groupId)}"][data-date="${date}"]`,
     )) {
-      if (
-        cell.dataset.group !== moved.groupId ||
-        !(cell.dataset.lessons ?? "").split(" ").includes(moved.lessonId)
-      )
-        continue;
+      // the top period of a double holds the card
+      if (cell.dataset.period !== period && cell.rowSpan < 2) continue;
+      if (cell.dataset.lessons !== card.lessonIds.join(" ")) continue;
       const stop =
         cell.querySelector<HTMLElement>("[data-title-stop]") ??
         cell.querySelector<HTMLElement>("[data-lesson-menu] button");
@@ -275,6 +304,18 @@ export function BoardScreen() {
   const onMoved = (m: MovedLesson) => {
     moveFrom.current = null;
     setMove(null);
+    const date = m.slotKey.split("|")[1] ?? "";
+    if (!range || date < range.from || date > range.to) openAt(date);
+    setMoved(m);
+  };
+  /** A card's change was stored: the focus goes to the lesson where the plan now has it, else back to where the change started. */
+  const onChanged = (m: MovedLesson | null) => {
+    setChange(null);
+    if (m === null) {
+      if (changeFrom.current?.isConnected) changeFrom.current.focus();
+      return;
+    }
+    changeFrom.current = null;
     const date = m.slotKey.split("|")[1] ?? "";
     if (!range || date < range.from || date > range.to) openAt(date);
     setMoved(m);
@@ -460,6 +501,13 @@ export function BoardScreen() {
           groups={knownGroups}
           firstGroup={chosen?.size === 1 ? ([...chosen][0] ?? null) : null}
         />
+        <Button
+          ref={pinsButton}
+          type="button"
+          onClick={() => setPinsOpen(true)}
+        >
+          {PINS_TITLE}
+        </Button>
         <GroupFilter
           groups={timetable.data.groups}
           chosen={chosen}
@@ -490,25 +538,34 @@ export function BoardScreen() {
         <DragBoard onDrop={onDrop} onDragChange={setCarried}>
           <OpenLostLesson.Provider value={openLost}>
             <OpenMoveLesson.Provider value={openMove}>
-              <DragTargets.Provider value={dragTargets}>
-                {oneWeek ? (
-                  <WeekPanel week={oneWeek} colours={colours} />
-                ) : board && current ? (
-                  <FortnightGrid
-                    w1={board.w1}
-                    w2={board.w2}
-                    breakBefore={current.breakBefore}
-                    colours={colours}
-                  />
-                ) : noFortnight ? null : (
-                  <Loading what="the fortnight" />
-                )}
-              </DragTargets.Provider>
+              <OpenLessonChange.Provider value={openChange}>
+                <DragTargets.Provider value={dragTargets}>
+                  {oneWeek ? (
+                    <WeekPanel week={oneWeek} colours={colours} />
+                  ) : board && current ? (
+                    <FortnightGrid
+                      w1={board.w1}
+                      w2={board.w2}
+                      breakBefore={current.breakBefore}
+                      colours={colours}
+                    />
+                  ) : noFortnight ? null : (
+                    <Loading what="the fortnight" />
+                  )}
+                </DragTargets.Provider>
+              </OpenLessonChange.Provider>
             </OpenMoveLesson.Provider>
           </OpenLostLesson.Provider>
         </DragBoard>
       </div>
       <MoveDialog request={move} onClose={closeMove} onMoved={onMoved} />
+      <LessonChangeDialog
+        request={change}
+        today={config.data?.today ?? ""}
+        onClose={closeChange}
+        onDone={onChanged}
+      />
+      <PinsPanel open={pinsOpen} onClose={closePins} />
       {config.data ? (
         <CancelLessonsDialog
           open={lost !== null}

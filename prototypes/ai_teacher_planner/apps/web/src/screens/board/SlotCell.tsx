@@ -19,9 +19,10 @@ import {
 import type { BoardCell } from "./board-model.ts";
 import { declaredBand, describeCard } from "./board-plan.ts";
 import { useDragCard, useDropSlot } from "./dnd-adapter.tsx";
+import { OpenLessonChange } from "./LessonChangeDialog.tsx";
 import { LessonMenu } from "./LessonMenu.tsx";
 import { DragTargets, OpenMoveLesson } from "./MoveDialog.tsx";
-import { lessonActions } from "./move-model.ts";
+import { type LessonAction, lessonActions } from "./move-model.ts";
 
 const PERIODS_PER_DAY = 6;
 
@@ -127,6 +128,7 @@ export function SlotCell({
   const descriptionId = useId();
   const openLost = useContext(OpenLostLesson);
   const openMove = useContext(OpenMoveLesson);
+  const openChange = useContext(OpenLessonChange);
   // a lesson being dragged: this slot may take it, refuse it (with the planner's reason), or not react at all
   const drag = useContext(DragTargets);
   const slotKey = `${cell.slot?.groupId ?? ""}|${cell.date}|${cell.period}`;
@@ -189,13 +191,20 @@ export function SlotCell({
       : declared
         ? `Declared: ${declared.join(", ")}`
         : null;
-    // the one model the menu lists (and the lesson drawer will): Move to… and A lesson was lost…
+    // the one model the menu lists (and the lesson drawer will): Move to…, the plan changes of Task 5.4, A lesson was lost…
     const actions =
       card !== null && card.kind !== "assessment"
         ? lessonActions(
             card,
-            { date: cell.date, today: openMove?.today ?? cell.date },
-            { move: openMove !== null, lost: openLost !== null },
+            {
+              date: cell.date,
+              today: openMove?.today ?? openChange?.today ?? cell.date,
+            },
+            {
+              move: openMove !== null,
+              lost: openLost !== null,
+              change: openChange !== null,
+            },
           )
         : [];
     const menu = actions.length > 0;
@@ -212,9 +221,21 @@ export function SlotCell({
         .closest("td")
         ?.querySelector<HTMLElement>("[data-lesson-menu] button")
         ?.click();
-    const choose = (id: "move" | "lost", returnTo: HTMLElement | null) => {
+    const choose = (id: LessonAction["id"], returnTo: HTMLElement | null) => {
       if (id === "lost" && openLost)
         openLost(prefillOf({ ...cell, groupId: slot.groupId }), returnTo);
+      if (id !== "lost" && id !== "move" && openChange && card)
+        openChange.open(
+          {
+            action: id,
+            groupId: slot.groupId,
+            lessonIds: card.lessonIds,
+            slotKey,
+            title: card.title,
+            unavailable: actions.find((a) => a.id === id)?.unavailable ?? null,
+          },
+          returnTo,
+        );
       if (id === "move" && openMove && card)
         openMove.open(
           {

@@ -6,7 +6,7 @@ import { ApiError } from "../errors.ts";
 import { createRepos } from "../repos/sqlite/index.ts";
 import { migratedDb, seededRepos } from "../test-support.ts";
 import { firstRun } from "./first-run.ts";
-import { saveMerges, saveScheme } from "./scheme.ts";
+import { mergeIssues, saveScheme } from "./scheme.ts";
 
 const COURSE = "ial-business-u4";
 const buffer: SowItem = {
@@ -55,10 +55,10 @@ const refusal = (fn: () => unknown) => {
   throw new Error("not refused");
 };
 
-test("merges that overlap, name an unknown lesson or include a buffer lesson are refused with a reason, and nothing is saved", () => {
+test("merges that overlap, name an unknown lesson or include a buffer lesson have a reason each", () => {
   const repos = setup();
-  const e = refusal(() =>
-    saveMerges(repos, COURSE, [
+  expect(
+    mergeIssues(repos, COURSE, [
       merge("m1", "ch1#2", "ch1#3"),
       merge("m2", "ch1#3", "ch2#1"),
       merge("m3", "ch2#2", "ch2#9"),
@@ -67,9 +67,7 @@ test("merges that overlap, name an unknown lesson or include a buffer lesson are
       merge("m6", "ch3#1", "ch3#1"),
       merge("m7", "ch3#2", "ch3#3", "11D"),
     ]),
-  );
-  expect(e).toMatchObject({ status: 422, code: "invalid-merges" });
-  expect(e.issues).toEqual([
+  ).toEqual([
     'm2: "ch1#3" is already merged in m1.',
     'm3: "ch2#9" is not a lesson of 13 1.',
     'm4: "buf1#1" is a buffer lesson. A buffer lesson can be dropped to make room, so it cannot be merged.',
@@ -78,30 +76,28 @@ test("merges that overlap, name an unknown lesson or include a buffer lesson are
     "m6: a lesson cannot be merged with itself.",
     "m7: 11D is not a group of this course.",
   ]);
-  expect(repos.decisions.forCourse(COURSE).merges).toEqual([]);
 });
 
-test("valid merges are saved, and a later save replaces them", () => {
+test("valid merges have no issue, and a new merge may not share a lesson with one kept", () => {
   const repos = setup();
   const ok = [
     merge("m1", "ch1#2", "ch1#3"),
     merge("m2", "ch2#1", "ch2#2", "13 3"),
   ];
-  saveMerges(repos, COURSE, ok);
-  expect(repos.decisions.forCourse(COURSE).merges).toEqual(ok);
-  saveMerges(repos, COURSE, []);
-  expect(repos.decisions.forCourse(COURSE).merges).toEqual([]);
+  expect(mergeIssues(repos, COURSE, ok)).toEqual([]);
+  expect(
+    mergeIssues(repos, COURSE, [merge("z", "ch1#3", "ch2#1")], ok),
+  ).toEqual(['z: "ch1#3" is already merged in m1.']);
 });
 
 test("two merges with one id are refused", () => {
   const repos = setup();
-  const e = refusal(() =>
-    saveMerges(repos, COURSE, [
+  expect(
+    mergeIssues(repos, COURSE, [
       merge("m1", "ch1#2", "ch1#3"),
       merge("m1", "ch2#1", "ch2#2"),
     ]),
-  );
-  expect(e.issues).toEqual(['The id "m1" is used twice.']);
+  ).toEqual(['The id "m1" is used twice.']);
 });
 
 /** The planned world, with the synthetic scheme saved, and what saving it without `gone` says. */

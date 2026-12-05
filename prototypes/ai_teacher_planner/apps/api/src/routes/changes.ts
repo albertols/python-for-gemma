@@ -1,5 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import type { PlanChange } from "@planner/domain";
+import {
+  type PlanChange,
+  SPARE_PURPOSES,
+  SPARE_TITLE_LIMIT,
+} from "@planner/domain";
 import type { Config } from "../config.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
@@ -47,11 +51,10 @@ const pin = z.discriminatedUnion("kind", [
 /** Her edit of a spare lesson (packages/domain plan.ts `FlexEdit`), keyed by its slot. */
 const flexEdit = z.object({
   slotKey: z.string(),
-  title: z.string().max(60).nullable(),
-  purpose: z
-    .enum(["exam-practice", "support", "independent-study", "revision"])
-    .nullable(),
+  title: z.string().max(SPARE_TITLE_LIMIT).nullable(),
+  purpose: z.enum(SPARE_PURPOSES).nullable(),
 });
+const homeworkMode = z.object({ groupId: z.string(), lessonId: z.string() });
 
 /** A `PlanChange` (packages/domain reflow.ts). Her confirmations carry their id; their provenance is always "teacher". */
 export const planChange = z.discriminatedUnion("kind", [
@@ -87,9 +90,7 @@ export const planChange = z.discriminatedUnion("kind", [
         }),
       )
       .optional(),
-    homework: z
-      .array(z.object({ groupId: z.string(), lessonId: z.string() }))
-      .optional(),
+    homework: z.array(homeworkMode).optional(),
     holds: z
       .array(
         z.object({
@@ -101,9 +102,11 @@ export const planChange = z.discriminatedUnion("kind", [
       .optional(),
     removePinIds: z.array(z.string()).optional(),
     removeMergeIds: z.array(z.string()).optional(),
-    // M5: a spare lesson moves by moving her edit (Task 5.1)
+    // M5: her spare-lesson edits (Task 5.4); given, removeFlexEdits makes it a spare lesson's move (Task 5.1)
     flexEdits: z.array(flexEdit).optional(),
     removeFlexEdits: z.array(z.string()).optional(),
+    // M5: "Teach it in class" (Task 5.4)
+    removeHomework: z.array(homeworkMode).optional(),
   }),
 ]);
 
@@ -135,7 +138,7 @@ const preview = createRoute({
     404: errorResponse("There is no such cancellation or course"),
     409: errorResponse("A confirmation id or date is already taken"),
     422: errorResponse(
-      "The change makes no sense; the reason says why. move-not-allowed: a new slot pin goes where a lesson cannot be moved to (pinRefusal), with the reason",
+      "The change makes no sense; the reason says why. move-not-allowed: a new slot pin, or a spare lesson's move, goes where a lesson cannot be moved to (pinRefusal, spareTargetRefusal), with the reason. not-a-spare: an edit that renames a spare lesson names a slot with no spare lesson in the plan. invalid-merges: a merge names a lesson the group does not have, a buffer lesson, or one merged already, with a reason each",
     ),
   },
 });
@@ -180,9 +183,11 @@ const apply = createRoute({
     ),
     404: errorResponse("There is no such cancellation or course"),
     409: errorResponse(
-      "stale-proposal: a plan changed after the preview; nothing is stored, not even the fact. pin-unavailable: a new slot pin is refused (as the preview refuses it) or the plan cannot honour a pin of the change; nothing is stored",
+      "stale-proposal: a plan changed after the preview; nothing is stored, not even the fact. pin-unavailable: a new slot pin or a spare lesson's move is refused (as the preview refuses it) or the plan cannot honour a pin of the change; nothing is stored",
     ),
-    422: errorResponse("The change makes no sense; the reason says why"),
+    422: errorResponse(
+      "The change makes no sense; the reason says why (as the preview's 422)",
+    ),
   },
 });
 

@@ -65,8 +65,15 @@ export type PlanChange =
       removeMergeIds?: string[] | undefined;
       /** Her spare-lesson edits, added or replaced by slot (M5: a spare lesson moves by moving her edit). */
       flexEdits?: FlexEdit[] | undefined;
-      /** The slots whose edit is removed; an edit in `flexEdits` on the same slot wins. */
+      /**
+       * The slots whose edit is removed; an edit in `flexEdits` on the same
+       * slot wins. Given (even empty, as `moveChange` sends it), the change is
+       * a spare lesson's move: each edit not on a removed slot is its target.
+       * Left out, each edit in `flexEdits` renames the spare on its slot (M5 Task 5.4).
+       */
       removeFlexEdits?: SlotKey[] | undefined;
+      /** Lessons she takes back from homework, to teach in class (M5 Task 5.4). */
+      removeHomework?: HomeworkMode[] | undefined;
     };
 
 /**

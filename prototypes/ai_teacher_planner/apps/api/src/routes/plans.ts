@@ -1,9 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { SPARE_PURPOSES } from "@planner/domain";
 import type { Config } from "../config.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
 import { todayOf } from "../today.ts";
 import { acceptPlan } from "../usecases/accept-plan.ts";
 import { moveTargetsFor } from "../usecases/move-targets.ts";
+import { pinsFor } from "../usecases/pins.ts";
 import { placementsIn } from "../usecases/placements.ts";
 import { courseOrThrow, loadPlanInputs } from "../usecases/plan-inputs.ts";
 
@@ -14,6 +16,7 @@ import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
 import {
   assessmentView,
+  conflict as conflictSchema,
   declaredView,
   errorResponse,
   isoDate,
@@ -213,6 +216,55 @@ const moveTargetsRoute = createRoute({
   },
 });
 
+const pinRow = z.object({
+  id: z.string(),
+  kind: z.enum(["slot", "not-after"]),
+  groupId: z.string(),
+  lessonId: z.string(),
+  title: z.string(),
+  slotKey: z.string().nullable(),
+  date: isoDate,
+  period: z.number().int().nullable(),
+  fromHelper: z.boolean(),
+  conflict: conflictSchema.nullable(),
+});
+const pinsRoute = createRoute({
+  method: "get",
+  path: "/api/plans/{courseId}/pins",
+  ...guard("lesson-plans", "view"),
+  request: { params },
+  responses: {
+    200: {
+      description:
+        "Her pins for the course, as the pins panel lists them (M5 Task 5.4). `problems`: the pins the plan cannot honour, read on freshOnHead (a pin conflict, then a missed finish-by date), each with its conflict. `edits`: her spare-lesson edits that reserve nothing (no spare lesson on the slot in that plan). `pins`: every other slot and not-after pin, by date, `fromHelper` for the HL helper's. `homework`: the lessons she set as homework. Reads only",
+      content: json(
+        z.object({
+          problems: z.array(pinRow),
+          edits: z.array(
+            z.object({
+              slotKey: z.string(),
+              groupId: z.string(),
+              date: isoDate,
+              period: z.number().int(),
+              title: z.string().nullable(),
+              purpose: z.enum(SPARE_PURPOSES).nullable(),
+            }),
+          ),
+          pins: z.array(pinRow),
+          homework: z.array(
+            z.object({
+              groupId: z.string(),
+              lessonId: z.string(),
+              title: z.string(),
+            }),
+          ),
+        }),
+      ),
+    },
+    404: errorResponse("There is no such course, or it has no plan"),
+  },
+});
+
 export function planRoutes(deps: {
   config: Config;
   repos: Repos;
@@ -274,6 +326,12 @@ export function planRoutes(deps: {
         200,
       );
     })
+    .openapi(pinsRoute, (c) =>
+      c.json(
+        pinsFor(repos, packs, c.req.valid("param").courseId, today()),
+        200,
+      ),
+    )
     .openapi(placements, (c) => {
       const { from, to } = c.req.valid("query");
       return c.json(placementsIn(repos, from, to, today()), 200);

@@ -2,12 +2,14 @@ import { z } from "@hono/zod-openapi";
 import type { SkillId } from "@planner/ai";
 import {
   CHANGE_LOG_NOTE,
+  type Conflict,
   type CurriculumPack,
   isIsoDate,
   type ParityReport,
   type PlanInputs,
   type PlanSnapshot,
   type Proposal,
+  SPARE_PURPOSES,
 } from "@planner/domain";
 import { draftNotesSchema } from "../repos/draft-notes.ts";
 import type { HlHelperView } from "../usecases/hl-helper.ts";
@@ -246,6 +248,10 @@ export const planSnapshot = passThrough<PlanSnapshot>(
 export const planInputs = passThrough<PlanInputs>(
   "The PlanInputs for today (packages/domain plan.ts), for fitFor in the browser",
 );
+/** A Conflict (packages/domain plan.ts), as the engine gives it. */
+export const conflict = passThrough<Conflict>(
+  "A Conflict (packages/domain plan.ts)",
+);
 export const proposal = passThrough<Proposal & { candidateKey: string }>(
   "A Proposal (packages/domain revisions.ts) and the key of its candidate",
 );
@@ -482,9 +488,7 @@ export const placementView = z.object({
     "flex",
   ]),
   provenance,
-  purpose: z
-    .enum(["exam-practice", "support", "independent-study", "revision"])
-    .nullable(),
+  purpose: z.enum(SPARE_PURPOSES).nullable(),
   purposeFrom: z.enum(["teacher", "rule"]).nullable(),
   inRevisionBlock: z.boolean(),
   extra: extraNote.nullable(),
