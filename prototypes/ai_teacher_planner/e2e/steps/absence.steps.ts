@@ -519,7 +519,11 @@ When(
   async ({ page }, name: string) => {
     const d = dialog(page);
     await expect(d.getByRole("region", { name: "Lessons hit" })).toBeVisible();
-    await d.getByRole("button", { name, exact: true }).focus();
+    // a disabled button takes no focus, so Enter would store nothing: wait for it
+    const button = d.getByRole("button", { name, exact: true });
+    await expect(button).toBeEnabled();
+    await button.focus();
+    await expect(button).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("dialog", { name: "A lesson was lost" }),

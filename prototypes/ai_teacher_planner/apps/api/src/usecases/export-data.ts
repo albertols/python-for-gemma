@@ -120,6 +120,7 @@ export function exportData(
           : labelled(p.title, p.index, p.of),
     state: p.state,
     provenance: p.provenance,
+    itemId: p.itemId,
   }));
   const asLesson = (a: AssessmentView): ExportLesson => ({
     groupId: a.groupId,
@@ -131,6 +132,7 @@ export function exportData(
     // a draft has its own state (her answer may be "Not sat"); her own item is assumed once past
     state: a.draft?.state ?? (a.date < args.today ? "assumed" : "planned"),
     provenance: a.provenance,
+    itemId: a.itemId,
   });
   lessons.push(...mine(assessments).map(asLesson));
   const courseIds = [

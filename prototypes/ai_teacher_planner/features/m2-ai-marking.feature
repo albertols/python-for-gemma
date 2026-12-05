@@ -92,3 +92,30 @@ Feature: AI is marked
     And I switch to the light theme and reload
     And I open the legend
     Then the page has no serious accessibility violations
+
+  Scenario: The drawer can show only what waits for review, and links to where it is reviewed
+    Given the fake AI has suggested a lesson count
+    When I open the activity drawer
+    And I choose to show only what is waiting for review
+    Then the drawer lists one suggestion waiting for review
+    And the suggestion links to the scheme of work
+    And the page has no serious accessibility violations
+    When I press Escape
+    And I switch to the light theme and reload
+    And I open the activity drawer
+    And I choose to show only what is waiting for review
+    Then the page has no serious accessibility violations
+
+  Scenario: With nothing waiting, the filtered drawer says so
+    Given the fake AI has suggested a lesson count
+    When I open the activity drawer
+    And I accept the suggestion
+    And I choose to show only what is waiting for review
+    Then the drawer says nothing is waiting for review
+
+  Scenario: The filter and its link work by keyboard
+    Given the fake AI has suggested a lesson count
+    When I open the activity drawer
+    And I choose "Waiting for review" with the keyboard
+    And I follow the review link with the keyboard
+    Then I am in the scheme of work

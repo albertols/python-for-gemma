@@ -5,6 +5,8 @@ import type { HeldBack } from "./model.ts";
 interface Included {
   provenance: Provenance;
   reviewedOn?: string | null;
+  /** The scheme item the lesson belongs to: all its lessons are one AI item. */
+  itemId?: string | null;
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -19,8 +21,17 @@ export function aiNote(
   included: readonly Included[],
   excluded: readonly { provenance: Provenance }[],
 ): { statement: string | null; warning: string | null } {
+  // a chapter's lessons, in every group, are one AI item, named once
+  const seen = new Set<string>();
   const days = included
     .filter((i) => i.provenance.origin === "ai" && i.provenance.ai !== null)
+    .filter((i) => {
+      if (i.itemId == null) return true;
+      const key = `${i.provenance.ai?.runId}|${i.itemId}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .map((i) => i.reviewedOn ?? i.provenance.ai?.at.slice(0, 10) ?? "")
     .sort();
   let statement: string | null = null;

@@ -52,3 +52,14 @@ test("an engine item is never counted as AI, even among excluded ones", () =>
     statement: null,
     warning: null,
   }));
+
+test("all the lessons of one AI item are named once; another item counts again", () => {
+  const ch3 = { ...aiAccepted, itemId: "ch3" };
+  const ch4 = { ...aiAccepted, itemId: "ch4" };
+  expect(aiNote([ch3, ch3, ch3], []).statement).toBe(
+    "1 item was drafted by AI and reviewed on 2026-11-24.",
+  );
+  expect(aiNote([ch3, ch3, ch4], []).statement).toBe(
+    "2 items were drafted by AI and reviewed on 2026-11-24.",
+  );
+});

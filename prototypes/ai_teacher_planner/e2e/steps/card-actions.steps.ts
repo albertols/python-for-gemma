@@ -96,6 +96,7 @@ async function recordAndApply(page: Page, dialog: Locator) {
     dialog.getByRole("button", { name: "Record, decide later" }),
   ).toHaveCount(0);
   await apply.focus();
+  await expect(apply).toBeFocused();
   await page.keyboard.press("Enter");
 }
 

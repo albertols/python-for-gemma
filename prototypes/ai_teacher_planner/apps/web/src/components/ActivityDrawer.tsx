@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import {
   type AiItemView,
   type AiRunView,
@@ -12,6 +13,12 @@ import {
 import { useConfig } from "../api/queries.ts";
 import { whenOf } from "../lib/dates.ts";
 import { AiBadge, aiOutline } from "./AiBadge.tsx";
+import {
+  type ActivityFilter,
+  reviewLink,
+  type ShownRun,
+  showRuns,
+} from "./activity-model.ts";
 import { ProvenancePopover } from "./ProvenancePopover.tsx";
 import { ReviewBar } from "./ReviewBar.tsx";
 import { Button } from "./ui/button.tsx";
@@ -76,14 +83,17 @@ function Suggestion({
   run,
   item,
   timeZone,
+  close,
 }: {
   run: AiRunView;
   item: AiItemView;
   timeZone: string;
+  close: () => void;
 }) {
   const review = useReviewItem();
   const [editing, setEditing] = useState(false);
   const { title, detail } = describeItem(item);
+  const link = reviewLink(item);
   const decide = (state: "accepted" | "rejected") =>
     review.mutate({ id: item.id, state });
   return (
@@ -98,6 +108,13 @@ function Suggestion({
         />
       </div>
       {detail ? <p className="mt-1 text-muted-foreground">{detail}</p> : null}
+      {link ? (
+        <p className="mt-1">
+          <Link to={link.to} onClick={close} className="text-link underline">
+            {link.label}
+          </Link>
+        </p>
+      ) : null}
       {editing ? (
         <EditCount
           item={item}
@@ -134,18 +151,17 @@ function Suggestion({
 }
 
 function RunList({
-  runs,
-  items,
+  shown,
   timeZone,
+  close,
 }: {
-  runs: AiRunView[];
-  items: AiItemView[];
+  shown: ShownRun[];
   timeZone: string;
+  close: () => void;
 }) {
   return (
     <ul aria-label="AI runs" className="space-y-4">
-      {runs.map((run) => {
-        const mine = items.filter((i) => i.runId === run.id);
+      {shown.map(({ run, items: mine }) => {
         return (
           <li
             key={run.id}
@@ -173,6 +189,7 @@ function RunList({
                     run={run}
                     item={item}
                     timeZone={timeZone}
+                    close={close}
                   />
                 ))}
               </ul>
@@ -184,11 +201,17 @@ function RunList({
   );
 }
 
+const FILTERS: { value: ActivityFilter; label: string }[] = [
+  { value: "all", label: "All runs" },
+  { value: "waiting", label: "Waiting for review" },
+];
+
 /** The header's AI activity: every run with its outcome, and the suggestions waiting for her. */
 export function ActivityDrawer() {
   const runs = useAiRuns();
   const items = useAiItems();
   const config = useConfig();
+  const [filter, setFilter] = useState<ActivityFilter>("all");
   const waiting = (items.data ?? []).filter((i) => i.review === "suggested");
   const label = waiting.length
     ? `AI activity (${waiting.length} to review)`
@@ -196,25 +219,49 @@ export function ActivityDrawer() {
   const failed = runs.error ?? items.error;
   return (
     <Disclosure label="AI activity" buttonLabel={label} side>
-      {failed ? (
-        <ErrorState
-          title="The AI activity could not be loaded"
-          message={failed.message}
-        />
-      ) : !runs.data || !items.data ? (
-        <Loading what="AI activity" />
-      ) : runs.data.length === 0 ? (
-        <EmptyState title="No AI runs yet">
-          When the AI suggests something it is listed here, marked with a
-          sparkle, until you accept, edit or reject it.
-        </EmptyState>
-      ) : (
-        <RunList
-          runs={runs.data}
-          items={items.data}
-          timeZone={config.data?.timeZone ?? "UTC"}
-        />
-      )}
+      {(close) =>
+        failed ? (
+          <ErrorState
+            title="The AI activity could not be loaded"
+            message={failed.message}
+          />
+        ) : !runs.data || !items.data ? (
+          <Loading what="AI activity" />
+        ) : runs.data.length === 0 ? (
+          <EmptyState title="No AI runs yet">
+            When the AI suggests something it is listed here, marked with a
+            sparkle, until you accept, edit or reject it.
+          </EmptyState>
+        ) : (
+          <>
+            <fieldset className="mb-3 flex flex-wrap gap-4">
+              <legend className="mb-1 font-medium">Show</legend>
+              {FILTERS.map((f) => (
+                <label key={f.value} className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    name="activity-filter"
+                    checked={filter === f.value}
+                    onChange={() => setFilter(f.value)}
+                  />
+                  {f.label}
+                </label>
+              ))}
+            </fieldset>
+            {filter === "waiting" && waiting.length === 0 ? (
+              <EmptyState title="Nothing is waiting for review">
+                Every suggestion has been accepted, edited or rejected.
+              </EmptyState>
+            ) : (
+              <RunList
+                shown={showRuns(filter, runs.data, items.data)}
+                timeZone={config.data?.timeZone ?? "UTC"}
+                close={close}
+              />
+            )}
+          </>
+        )
+      }
     </Disclosure>
   );
 }

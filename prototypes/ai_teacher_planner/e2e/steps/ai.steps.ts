@@ -291,3 +291,56 @@ Then("nothing behind the drawer can take focus", async ({ page }) => {
   }
   await expect(page.getByRole("main")).toHaveAttribute("inert", "");
 });
+
+// ---- the drawer's "Waiting for review" filter ----
+
+When("I choose to show only what is waiting for review", async ({ page }) => {
+  await drawer(page).getByRole("radio", { name: "Waiting for review" }).check();
+});
+
+Then("the drawer lists one suggestion waiting for review", async ({ page }) => {
+  await expect(suggestions(page)).toHaveCount(1);
+  await expect(
+    suggestions(page).getByRole("img", { name: "AI suggestion, not reviewed" }),
+  ).toBeVisible();
+});
+
+Then("the suggestion links to the scheme of work", async ({ page }) => {
+  await expect(
+    suggestions(page).getByRole("link", { name: "Review in Scheme of work" }),
+  ).toHaveAttribute("href", "/scheme/ial-business-u4");
+});
+
+Then("the drawer says nothing is waiting for review", async ({ page }) => {
+  await expect(
+    drawer(page).getByRole("heading", {
+      name: "Nothing is waiting for review",
+    }),
+  ).toBeVisible();
+  await expect(suggestions(page)).toHaveCount(0);
+});
+
+When("I choose {string} with the keyboard", async ({ page }, label: string) => {
+  const radio = drawer(page).getByRole("radio", { name: label });
+  await radio.focus();
+  await expect(radio).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(radio).toBeChecked();
+});
+
+When("I follow the review link with the keyboard", async ({ page }) => {
+  const link = suggestions(page).getByRole("link", {
+    name: "Review in Scheme of work",
+  });
+  await link.focus();
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+});
+
+Then("I am in the scheme of work", async ({ page }) => {
+  await expect(page).toHaveURL(/\/scheme\/ial-business-u4$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Scheme of work/ }),
+  ).toBeVisible();
+  await expect(drawer(page)).toHaveCount(0);
+});

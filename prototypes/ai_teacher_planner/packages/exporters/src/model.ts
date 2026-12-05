@@ -24,6 +24,8 @@ export interface ExportLesson {
   title: string;
   state: PlacementState;
   provenance: Provenance;
+  /** The scheme item this lesson belongs to, so the AI note counts a chapter once however many lessons it has. */
+  itemId?: string | null;
 }
 
 /**
