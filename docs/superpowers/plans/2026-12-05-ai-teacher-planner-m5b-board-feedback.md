@@ -101,3 +101,16 @@ Seen by the controller in Claude in Chrome on 6 Dec (synthetic data), before Gem
 2. **The expanded lesson's text in the week and fortnight grids is too small** (about 11 px; `LessonGlance` in a grid cell). Use at least the card's own body size (about 13 px) with the plan's first lines and file names readable at the default zoom; keep 390 px without sideways scroll.
 
 - [ ] Tests first (a browser check that `window.getSelection()` is empty after a double-click on a day; the computed font size of the expanded glance in a grid cell is at least 13 px), fix, run the board scenarios and `pnpm test`; axe both themes. Commit `fix(web): what the M5b Chrome pass found`.
+
+### Task B.6b: IAL chapters whose PowerPoints did not link
+
+Gemma, 6 Dec: "Some of the IAL chapter powerpoints have not correctly linked so some are still missing from the Setup. You should be able to find those powerpoints here: `ial/1. Content/Y13 Content/Unit 4 Global Business/Content`." The controller looked at that folder's shape (numbers and counts only): its topic folders `1`–`4` hold chapter folders. Two shapes were missed:
+
+1. **Chapter folders named with a "C" prefix:** `C27 …` to `C31 …` (topic 2). A leading `C` (or `Ch`/`Chapter`) followed directly by the chapter number counts as that chapter number; nothing else changes in the number rule (one or two digits, not a year, not a date).
+2. **PowerPoints directly in a chapter folder, with no PP subfolder:** chapters 33, 35, 36 and 37 (and one `C` folder). Presentation files (`.pptx`, `.ppt`, `.key` only — not PDFs or Word files) directly inside a number-led chapter folder are offered like files in a PP folder. Files in any other subfolder stay out, and every folder-name rule from Task B.6 still applies.
+3. **Two folders with the same chapter number** (chapter 27 in topic 1 and `C27` in topic 2): both are offered for that chapter; she accepts one or both.
+
+- [ ] Tests first on synthetic trees (C-prefixed names; presentations directly in a chapter folder, while PDFs/Word files beside them and files in other subfolders are not offered; a duplicate number offering both); the gateway refuses anything else (as B.6); the local-only golden test reports counts only (chapters with files, suggestions, refused).
+- [ ] On a fresh copy of her data, counts only: how many of the 16 IAL chapters now have PowerPoints offered.
+- [ ] docs/security.md and diagram 08 say exactly what is now offered; Shared contract.
+- [ ] Commit `fix(planner): IAL chapter PowerPoints in C-named folders and without a PP folder`.
