@@ -364,3 +364,30 @@ Feature: Assessments and reports
 - [ ] **Step 4: Read coverage with her for one course.** The success measure is that she checks a course's mapping once, in one sitting. Note how long it took and what she corrected.
 - [ ] **Step 5: The gate.** Follow "Milestone gate" in the index.
 - [ ] **Step 6: Commit and tag.** `docs(planner): M6 gate`, then `git tag planner-m6`.
+
+### The gate, 6 December 2026 (what actually happened)
+
+- Full run green: typecheck, lint, `pnpm test` (2976), `pnpm e2e` (304), diagrams up to date.
+- Claude in Chrome pass on synthetic data (port 4333). It found false "no lesson" warnings, a year-long assessments table, "Evidence: declared" and repeated titles; all were fixed and passed again. Screens: `m6-coverage.png`, `m6-assessments.png`.
+- Her planner was restarted on M6 at her ask (migration 0022 applied), with a backup before every restart.
+- **IGCSE pack:** drafted from the IGCSE spec with units 3, 2 and 5 in scope. The chapter list came from her "IGCSE Y11 Planning" sheet (23 chapters, read through the gateway). She reviewed it, linked chapters 22 and 24, and locked it.
+- **11D went live:**
+  - She imported her Year 11 sheet and last year's schedule, and edited the dates and counts.
+  - Her position is Ratio Analysis lesson 3, with the 12-mark introduction lesson already taught.
+  - At her ask the controller added a "Mock revision" row (2 lessons) on 22 Dec before the January mocks, and recorded the 1 Dec "12mark detailed plan" as sat.
+  - An engine bug showed on her real plan: an undated assessment behind her position was placed on her next lesson. It was fixed (`undatedBehind`), reviewed twice, checked on a copy, and she accepted the re-plan.
+- **Coverage:** her live data showed every taught IB topic flagged while its assessment was still to come. That was fixed ("Assessment coming"), and IB S assessments now count for IB H's HL points, as she answered. She then checked coverage for IAL, IGCSE and IB, every group, in one sitting (about 10 minutes): all correct.
+- **Her answers:**
+  - Y11 classes sit department assessments within a week of each other, which the 7-day placement already handles.
+  - IB S assessments count for IB H.
+  - Revision is at least the last two weeks (IGCSE revision weeks = 2).
+  - The mocks are the main term 2 assessment for IAL and IGCSE; she confirms the other term 2 dates after the mocks.
+- **PowerPoints:** IGCSE "PPs" folders, "23 & 24" chapter folders and IAL "C28/C29 Assessment of …" chapter folders are now offered, through an exact, reviewed exception (ADR-011 amendment). She accepted them all: 23/23 IGCSE and 16/16 IAL chapters have their slides.
+- **After M6:** her next round of requests. Queued so far:
+  - Undo that asks first, plus Redo;
+  - the duplicate "Undo last change" button;
+  - a menu on assessment cards;
+  - "Add a revision row" on the scheme screen;
+  - pack-lock blockers that name the units;
+  - her IB formative assessments (1.1 & 1.2, 1.3 & 1.4) recorded as sat;
+  - 11D's past days labelled "Declared: Sources of Finance".
