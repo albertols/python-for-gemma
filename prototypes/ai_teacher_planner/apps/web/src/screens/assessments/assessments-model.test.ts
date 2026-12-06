@@ -340,3 +340,37 @@ test("an undated assessment of hers behind her position, assumed sat, has a Sat 
     ),
   ).toBeNull();
 });
+
+test("an undated one behind her position keeps its Sat box once answered, either way, as the planner takes a changed answer (gate review)", () => {
+  const behind = { date: null, slotKey: null };
+  expect(sittingBox(entry({ ...behind, state: "sat" }), "2026-12-07")).toEqual({
+    kind: "sitting",
+    checked: true,
+  });
+  expect(
+    sittingBox(entry({ ...behind, state: "not-sat" }), "2026-12-07"),
+  ).toEqual({ kind: "sitting", checked: false });
+});
+
+test("an undated one behind her position does not say it still needs a date (gate review)", () => {
+  expect(
+    dateWords(
+      entry({
+        date: null,
+        slotKey: null,
+        scheduledDate: null,
+        state: "assumed",
+      }),
+    ),
+  ).toBe("No date: before your position");
+  expect(
+    dateWords(
+      entry({
+        date: null,
+        slotKey: null,
+        scheduledDate: null,
+        state: "planned",
+      }),
+    ),
+  ).toBe("No date yet");
+});

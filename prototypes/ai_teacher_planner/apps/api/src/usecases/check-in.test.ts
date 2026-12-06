@@ -406,4 +406,18 @@ describe("an undated assessment behind her position (M6 gate fix: her 11D plan)"
     ).toMatchObject({ sat: false });
     expect(entry("13 3")?.state).toBe("not-sat");
   });
+
+  test("she can change her answer: Sat, then Not sat, then Sat again (gate review)", async () => {
+    const { repos, packs } = await behind();
+    const state = () =>
+      assessmentCalendar(repos, packs, TODAY).entries.find(
+        (e) => e.groupId === "13 1" && e.itemId === "a-practice",
+      )?.state;
+    for (const sat of [true, false, true]) {
+      expect(
+        recordSitting(repos, packs, COURSE, "a-practice", "13 1", sat, TODAY),
+      ).toMatchObject({ sat });
+      expect(state()).toBe(sat ? "sat" : "not-sat");
+    }
+  });
 });

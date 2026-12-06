@@ -140,7 +140,12 @@ function assumedLessons(
       slots: inputs.slots,
       sittings: sittingsOf(repos, courseId),
       today,
-      behind: undatedBehind(inputs.items, inputs.positions),
+      behind: undatedBehind(
+        inputs.items,
+        inputs.positions,
+        inputs.groups,
+        inputs.overrides,
+      ),
     });
     for (const a of fresh.assessments) {
       const item = itemsById.get(a.itemId);

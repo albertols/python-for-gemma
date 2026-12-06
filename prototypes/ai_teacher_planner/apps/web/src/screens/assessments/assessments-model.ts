@@ -168,7 +168,11 @@ export function lengthWords(e: AssessmentEntryData): string {
 
 /** The day the group sits it, with the department's date beside it when they differ. */
 export function dateWords(e: AssessmentEntryData): string {
-  if (e.date === null) return "No date yet";
+  // one behind her position is in the past: it needs no date (gate review)
+  if (e.date === null)
+    return e.state === "planned"
+      ? "No date yet"
+      : "No date: before your position";
   const own = fullDay(e.date);
   return e.scheduledDate !== null && e.scheduledDate !== e.date
     ? `${own} (department date: ${fullDay(e.scheduledDate)})`

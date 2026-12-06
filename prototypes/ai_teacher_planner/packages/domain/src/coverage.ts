@@ -270,7 +270,7 @@ export function coverage(args: {
     slots,
     sittings: args.sittings,
     today,
-    behind: undatedBehind(items, args.positions ?? []),
+    behind: undatedBehind(items, args.positions ?? [], groups, overrides),
   });
   /** One assessment (hers or a draft) for one group: where it stands and the date of its slot, if placed. */
   interface Candidate {

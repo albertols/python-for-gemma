@@ -442,7 +442,12 @@ function prepareGroup(
     .sort(byOrder);
   const markers = new Map<string, "whole" | "in-lesson">();
   const dated = assessmentItems.filter((i) => i.assessment?.date != null);
-  const beforePosition = undatedBehind(inputs.items, inputs.positions);
+  const beforePosition = undatedBehind(
+    inputs.items,
+    inputs.positions,
+    inputs.groups,
+    inputs.overrides,
+  );
   for (const i of assessmentItems)
     if (
       i.assessment &&

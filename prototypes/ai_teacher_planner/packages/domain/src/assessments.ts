@@ -20,7 +20,12 @@ import {
   type PlanSnapshot,
   type Position,
 } from "./plan.ts";
-import { extraTimeWarning, type SowItem, withExtraTime } from "./scheme.ts";
+import {
+  extraTimeWarning,
+  type GroupOverride,
+  type SowItem,
+  withExtraTime,
+} from "./scheme.ts";
 import type { Disruption, Slot, SlotKey } from "./slots.ts";
 import type { CourseId, Group, GroupId } from "./timetable.ts";
 
@@ -129,6 +134,8 @@ export function assessmentEntries(args: {
     log: readonly LessonLogEntry[];
     /** The groups' positions: her undated assessment behind one is assumed sat, never placed. */
     positions?: readonly Position[];
+    /** The groups' lesson counts: an item set to 0 does not count as taught since. */
+    overrides?: readonly GroupOverride[];
   }[];
   slots: readonly Slot[];
   terms: readonly Term[];
@@ -146,7 +153,12 @@ export function assessmentEntries(args: {
             slots: args.slots,
             sittings: args.sittings,
             today: args.today,
-            behind: undatedBehind(plan.items, plan.positions ?? []),
+            behind: undatedBehind(
+              plan.items,
+              plan.positions ?? [],
+              plan.groups,
+              plan.overrides ?? [],
+            ),
           });
     const noSlot = new Set(
       (plan.snapshot?.conflicts ?? []).flatMap((c) =>

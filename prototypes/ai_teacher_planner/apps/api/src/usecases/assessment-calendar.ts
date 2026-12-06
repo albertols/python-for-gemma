@@ -9,6 +9,7 @@ import {
   freshOnHead,
   type Group,
   type GroupId,
+  type GroupOverride,
   type IsoDate,
   type LessonLogEntry,
   type ParentsEvening,
@@ -73,6 +74,7 @@ interface CoursePlan {
   groups: Group[];
   log: LessonLogEntry[];
   positions: Position[];
+  overrides: GroupOverride[];
 }
 
 /**
@@ -95,6 +97,7 @@ function coursePlans(repos: Repos, packs: PackStore, today: IsoDate) {
         groups: groupsOf(repos, course.id),
         log: [],
         positions: [],
+        overrides: [],
       };
     const inputs = loadPlanInputs(repos, packs, course.id, today);
     const fresh = freshOnHead(inputs, head.snapshot);
@@ -107,6 +110,7 @@ function coursePlans(repos: Repos, packs: PackStore, today: IsoDate) {
       groups: inputs.groups,
       log: inputs.log,
       positions: inputs.positions,
+      overrides: inputs.overrides,
     };
   });
 }
@@ -125,6 +129,7 @@ function entriesOf(
       groups: p.groups,
       log: p.log,
       positions: p.positions,
+      overrides: p.overrides,
     })),
     slots: planning.slots,
     terms: planning.terms,
@@ -226,9 +231,9 @@ export function recordSitting(
       "not-found",
       `There is no assessment ${itemId} for ${groupId} in this course.`,
     );
-  // one behind her position has no date but is assumed sat: she may answer it
-  const waiting = entry.state === "assumed" || entry.state === "missed";
-  if (entry.date === null ? !waiting : entry.date >= today)
+  // one behind her position has no date but is assumed sat: she may answer
+  // it, and change her answer later (only one still to come is "planned")
+  if (entry.date === null ? entry.state === "planned" : entry.date >= today)
     throw new ApiError(
       409,
       "not-sat-yet",

@@ -120,13 +120,16 @@ export function expandLessons(
 /**
  * Whether one of her undated assessments is behind a group's position (M6
  * gate fix): she has already taught a lesson that comes after it in the
- * scheme (her next lesson is a later item's second lesson or more, or a
- * teaching item lies between the assessment and her next lesson), or every
+ * scheme (her next lesson is a later item's second lesson or more, or an item
+ * she teaches lies between the assessment and her next lesson), or every
  * lesson is behind her (next lesson none), or she marked it done. Like the
  * lessons before her position, it belongs to the past: the plan never places
  * it, and it is assumed sat until she answers. One right before her next
  * lesson, with nothing taught since, is still the next thing to do (M2).
- * Dated assessments keep their date.
+ * Only what the group teaches counts (gate review): items of its own track,
+ * with lessons for it, never a buffer (the plan may have dropped it); an
+ * assessment of another track is never behind it. Dated assessments keep
+ * their date.
  */
 export function undatedBehind(
   items: readonly SowItem[],
@@ -135,12 +138,15 @@ export function undatedBehind(
     nextLessonId: LessonId | null;
     doneItemIds: string[];
   }[],
+  groups: readonly { id: GroupId; track: "core" | "hl" }[],
+  overrides: readonly GroupOverride[] = [],
 ): (item: SowItem, groupId: GroupId) => boolean {
   const orderOf = new Map(items.map((i) => [i.id, i.order]));
-  const teaching = items.filter((i) => i.kind !== "assessment");
   return (item, groupId) => {
     if (item.kind !== "assessment" || item.assessment?.date !== null)
       return false;
+    const group = groups.find((g) => g.id === groupId);
+    if (!group || item.track !== group.track) return false;
     const p = positions.find((x) => x.groupId === groupId);
     if (!p) return false;
     if (p.doneItemIds.includes(item.id) || p.nextLessonId === null) return true;
@@ -151,7 +157,14 @@ export function undatedBehind(
     return (
       id.kind === "extra" ||
       id.n > 1 ||
-      teaching.some((i) => i.order > item.order && i.order < at)
+      items.some(
+        (i) =>
+          i.kind !== "assessment" &&
+          i.kind !== "buffer" &&
+          i.order > item.order &&
+          i.order < at &&
+          lessonsFor(i, overrides, groupId, group.track) > 0,
+      )
     );
   };
 }
