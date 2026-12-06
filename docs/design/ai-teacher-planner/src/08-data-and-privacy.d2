@@ -51,7 +51,7 @@ denied: "Denied" {
   creds: "Credentials\nand tokens" {class: denied}
 }
 
-gateway: "ResourceGateway\nallowlist: in a PP folder, only files\ndirectly inside; nothing below a subfolder;\nPowerPoints directly in a numbered\nchapter folder (no PDF, no subfolder);\ntopic PowerPoints indexed by name,\nread only on Open, never sent\nto a model or exported" {class: warn}
+gateway: "ResourceGateway\nallowlist: in a PP or PPs folder, only files\ndirectly inside; nothing below a subfolder;\nPowerPoints directly in a numbered\nchapter folder (no PDF, no subfolder);\ndenied names win, except a numbered\nchapter title \"Assessment of …\";\ntopic PowerPoints indexed by name,\nread only on Open, never sent\nto a model or exported" {class: warn}
 upload: "Upload checks\ntype, first bytes, size" {class: warn}
 she: "Gemma attaches a file" {class: concept}
 denyrules: "Claude deny rules" {class: warn}
@@ -60,7 +60,7 @@ github: "GitHub repo" {class: later}
 nofetch: "No outbound fetching\napps/api, packages/domain" {class: warn}
 internet: "The internet\n(only the model's own\nweb tools reach it)" {class: denied}
 
-stays.resources -> gateway: "planning sheets,\nspecs, topic PowerPoints\n(directly in PP of a numbered\ntopic folder, or directly in it;\n\"C27\" counts as 27)" {class: flow}
+stays.resources -> gateway: "planning sheets,\nspecs, topic PowerPoints\n(directly in PP or PPs of a numbered\ntopic folder, or directly in it;\n\"C27\" is 27, \"23 & 24\" both)" {class: flow}
 she -> upload: "multipart, x-planner-upload" {class: flow}
 upload -> stays.materials: "stored by uuid" {class: flow}
 upload -> stays.uploads: "pictures, stored by uuid" {class: flow}

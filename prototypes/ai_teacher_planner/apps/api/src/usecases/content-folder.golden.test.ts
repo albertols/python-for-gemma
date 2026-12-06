@@ -3,8 +3,9 @@ import { loadConfig } from "../config.ts";
 import {
   CHAPTER_FOLDER_FILE,
   contentPresentation,
+  hasDeniedFolder,
   isChapterFolderPresentation,
-  isDeniedFolderName,
+  isPresentationFolder,
   isShownPathSegment,
   subTopicCode,
   topicNumber,
@@ -48,7 +49,7 @@ const PRESENTATION = /^(?![~.]).+\.(pptx|ppt|key|pdf)$/i;
 describe.skipIf(files.length === 0)("her real topic presentations", () => {
   test("no denied folder is on any path, and every path is a content presentation", () => {
     const denied = files.filter((f) =>
-      f.path.split("/").slice(0, -1).some(isDeniedFolderName),
+      hasDeniedFolder(f.path.split("/"), "file"),
     ).length;
     const notPresentation = files.filter(
       (f) => contentPresentation(f.path.split("/")) === null,
@@ -64,16 +65,16 @@ describe.skipIf(files.length === 0)("her real topic presentations", () => {
     const all = await contentFiles();
     const underPp = all.filter((segs) => {
       const pp = segs.findIndex(
-        (s, i) => i >= 3 && i < segs.length - 1 && s.toLowerCase() === "pp",
+        (s, i) => i >= 3 && i < segs.length - 1 && isPresentationFolder(s),
       );
       return pp !== -1 && PRESENTATION.test(segs.at(-1) ?? "");
     });
     const belowSubfolder = underPp.filter((segs) => {
-      const pp = segs.findIndex((s, i) => i >= 3 && s.toLowerCase() === "pp");
+      const pp = segs.findIndex((s, i) => i >= 3 && isPresentationFolder(s));
       return segs.length - 2 > pp;
     }).length;
-    const directInPp = underPp.filter(
-      (segs) => segs.at(-2)?.toLowerCase() === "pp",
+    const directInPp = underPp.filter((segs) =>
+      isPresentationFolder(segs.at(-2) ?? ""),
     );
     const leftOutByNames = directInPp.filter(
       (segs) => contentPresentation(segs) === null,
@@ -104,8 +105,8 @@ describe.skipIf(files.length === 0)("her real topic presentations", () => {
         });
       } else offered++;
     }
-    const indexedInPp = files.filter(
-      (f) => f.path.split("/").at(-2)?.toLowerCase() === "pp",
+    const indexedInPp = files.filter((f) =>
+      isPresentationFolder(f.path.split("/").at(-2) ?? ""),
     ).length;
     console.info(
       `files under a PP folder ${underPp.length}: left out below a subfolder of PP ${belowSubfolder}, directly in PP but left out by a folder name ${leftOutByNames}, indexed ${indexedInPp} (of ${files.length} indexed in all)`,
@@ -160,7 +161,7 @@ describe.skipIf(files.length === 0)("her real topic presentations", () => {
         f.path
           .split("/")
           .slice(0, -1)
-          .some((s) => s.toLowerCase() === "pp"),
+          .some((s) => isPresentationFolder(s)),
     ).length;
     const index = buildIndex(files);
     for (const board of ["ibdp", "ial", "igcse"]) {

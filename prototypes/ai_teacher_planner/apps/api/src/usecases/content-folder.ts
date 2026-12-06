@@ -5,6 +5,7 @@ import {
   contentPresentation,
   subTopicCode,
   topicNumber,
+  topicNumbers,
 } from "../gateway/allowlist.ts";
 import type {
   PresentationFile,
@@ -47,6 +48,8 @@ export interface ContentFolder {
   code: string | null;
   /** The chapter or sub-topic number its name starts with: "4.1", or "26" for a plain number. */
   number: string;
+  /** Every chapter number it is led by: one, or two ("35-36", "23 & 24", "23 and 24"; M6 gate). */
+  numbers: string[];
   files: ContentFile[];
 }
 
@@ -93,6 +96,7 @@ export function buildIndex(
         label: found.topic.slice(2).join(" / "),
         code: subTopicCode(topicName),
         number,
+        numbers: topicNumbers(topicName),
         files: [],
       };
       folders.set(path, folder);
@@ -271,7 +275,8 @@ export interface CourseFoldersView {
 const PLAIN_NUMBER = /^\d{1,2}$/;
 
 /**
- * The plain-numbered folders of `mine` with the chapter's number. One is
+ * The plain-numbered folders of `mine` with the chapter's number (a folder
+ * led by two, "23 & 24 …" or "35-36 …", has both: M6 gate). One is
  * suggested on its own. When there are several, and the course's title names
  * a unit ("Unit 4" in "IAL Business Unit 4"), those under a folder named for
  * that unit: a Year 12 and a Year 13 folder "3 …" give the one in the course's
@@ -289,8 +294,7 @@ function suggestionsFor(
   const same = mine.filter(
     (f) =>
       f.code === null &&
-      PLAIN_NUMBER.test(f.number) &&
-      Number(f.number) === Number(n),
+      f.numbers.some((x) => PLAIN_NUMBER.test(x) && Number(x) === Number(n)),
   );
   if (same.length <= 1) return same;
   const unit = /\bunit\s*(\d{1,2})\b/i.exec(courseTitle)?.[1];

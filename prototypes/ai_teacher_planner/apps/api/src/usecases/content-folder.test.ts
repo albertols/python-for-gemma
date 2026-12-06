@@ -416,6 +416,7 @@ test("a file is opened only while its path is still a content presentation (dire
       label: "4.1 Intro",
       code: "4.1",
       number: "4.1",
+      numbers: ["4.1"],
       files: [
         {
           id: "deep",
@@ -612,4 +613,35 @@ test("a course with no unit in its title: every folder with the chapter's number
     courseFolders(s.repos, s.packs, i, "igcse-business").chapters[2]
       ?.suggestedFolderIds.length,
   ).toBe(2);
+});
+
+test("M6 gate: a folder led by two chapter numbers ('3 & 4', '5-6') is suggested for both chapters", async () => {
+  const s = await world();
+  const igcse = { ...syntheticPack(), courseId: "igcse-business" };
+  s.packs.saveDraft(igcse);
+  s.packs.saveLocked(await lockPack(igcse, new Date("2026-11-24T10:00:00Z")));
+  const i = buildIndex([
+    file("igcse/1. Content/Y11/3 & 4 Structure/PPs/a.pptx"),
+    file("igcse/1. Content/Y11/5-6 Two/PP/b.pptx"),
+  ]);
+  const both = folder(i, "Y11 / 3 & 4 Structure");
+  const range = folder(i, "Y11 / 5-6 Two");
+  expect([both.number, both.numbers, range.numbers]).toEqual([
+    "3",
+    ["3", "4"],
+    ["5", "6"],
+  ]);
+  expect(
+    courseFolders(s.repos, s.packs, i, "igcse-business").chapters.map((c) => [
+      c.number,
+      c.suggestedFolderIds,
+    ]),
+  ).toEqual([
+    ["1", []],
+    ["2", []],
+    ["3", [both.id]],
+    ["4", [both.id]],
+    ["5", [range.id]],
+    ["6", [range.id]],
+  ]);
 });

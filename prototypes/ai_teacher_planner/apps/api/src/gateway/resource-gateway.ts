@@ -4,8 +4,8 @@ import {
   BOARD_FOLDER,
   CALENDAR_WORKBOOK_PATTERN,
   contentPresentation,
+  hasDeniedFolder,
   isAllowedSegments,
-  isDeniedFolderName,
   isPlanningFile,
   leadsToAllowed,
   matchesGlob,
@@ -162,7 +162,7 @@ export function createResourceGateway(
               isAllowedSegments(real.segments);
           else if (stat.isDirectory())
             shown =
-              !isDeniedFolderName(dirent.name) &&
+              !hasDeniedFolder(childRequested, "dir") &&
               leadsToAllowed(childRequested) &&
               leadsToAllowed(real.segments) &&
               (await hasAllowedFile(childRequested, real.abs, new Set()));

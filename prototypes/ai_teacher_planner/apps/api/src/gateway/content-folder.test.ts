@@ -4,9 +4,11 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   contentPresentation,
+  isDeniedFolderName,
   isShownPathSegment,
   subTopicCode,
   topicNumber,
+  topicNumbers,
 } from "./allowlist.ts";
 import {
   createResourceGateway,
@@ -588,5 +590,210 @@ describe("gateway presentations, Task B.6b: C-named chapter folders and PowerPoi
       await expect(gw.list(dir), dir).rejects.toBeInstanceOf(ResourceDenied);
     const names = (await gw.list(`${U4}/3`)).map((e) => e.name);
     expect(names).toEqual(["33 Topic"]);
+  });
+});
+
+// M6 gate follow-ups to B.6b. Every name is invented except the two textbook chapter titles she gave.
+const GM = `${U4}/2. Global Markets & Business Expansion`;
+const C28 = `${GM}/C28 Assessment of a Country as a Market`;
+const C29 = `${GM}/C29 Assessment of a Country as a Production Location`;
+const IG = "igcse/1. Content/Y11 Content/UNIT 2 PEOPLE IN BUSINESS";
+const C2324 = `${IG}/23 & 24 Organisation Structure & Employees`;
+
+describe("a number-led chapter folder whose title says 'Assessment of …'", () => {
+  test("is offered, in PP or directly in it; the folder name alone is still a denied name", () => {
+    for (const p of [
+      `${C28}/PP/28 Assessment of a Country as a Market.pptx`,
+      `${C29}/PP/29 Assessment of a Country as a Production Location.pptx`,
+      `${U4}/3/28 Assessment of a Country as a Market/a.pptx`,
+      `${U4}/3/Chapter 28 ASSESSMENT OF a country/PP/a.pptx`,
+    ])
+      expect(contentPresentation(seg(p)), p).not.toBeNull();
+    expect(isDeniedFolderName("C28 Assessment of a Country as a Market")).toBe(
+      true,
+    );
+  });
+
+  test("every other assessment folder is still denied", () => {
+    for (const chapter of [
+      "Assessments",
+      "Assessment 1",
+      "Mock Assessment",
+      "Assessment feedback",
+      "28 Assessment",
+      "28 Assessment of",
+      "28 Assessments of a Country",
+      "28 Assessment 1",
+      "C28 Assessment feedback",
+      "28 Reassessment of a Country",
+      "28 Assessment of mock exams",
+      "28 Assessment of reports",
+      "28 Mock Assessment of a Country",
+      "28 Assessment of a Country and an Assessment",
+      "28 Assessment of a Country Feedback",
+      "Assessment of students",
+      "C Assessment of a Country",
+    ]) {
+      expect(
+        contentPresentation(seg(`${U4}/3/${chapter}/PP/a.pptx`)),
+        chapter,
+      ).toBeNull();
+      expect(
+        contentPresentation(seg(`${U4}/3/${chapter}/a.pptx`)),
+        chapter,
+      ).toBeNull();
+    }
+  });
+
+  test("only as the chapter folder itself: never above it, below PP, in another subfolder of it, or outside 1. Content", () => {
+    for (const p of [
+      `${U4}/28 Assessment of a Country/30 Topic/PP/a.pptx`,
+      `${U4}/28 Assessment of a Country/30 Topic/a.pptx`,
+      `${U4}/30 Topic/PP/28 Assessment of a Country/a.pptx`,
+      `${C28}/PP/student1/a.pptx`,
+      `${C28}/Old/a.pptx`,
+      `${C28}/Planning/a.docx`,
+      `${C28}/Exam Practice/a.pdf`,
+      `${C28}/a.pdf`,
+      "ial/Planning/28 Assessment of a Country/a.xlsx",
+      "ial/28 Assessment of a Country/PP/a.pptx",
+    ])
+      expect(contentPresentation(seg(p)), p).toBeNull();
+  });
+});
+
+describe("a PPs folder, like PP", () => {
+  test("files directly in PPs are offered, in any letter case", () => {
+    for (const p of [
+      `${C2324}/PPs/23 Organization structure and employees TEACHER.pptx`,
+      `${C2324}/PPs/CH 24 Departmental Functions TEACHER.pptx`,
+      `${C2324}/pps/a.pdf`,
+      `${C2324}/PPS/a.key`,
+    ])
+      expect(contentPresentation(seg(p)), p).not.toBeNull();
+  });
+
+  test("never below PPs, never a folder that only starts with PPs, never a denied folder", () => {
+    for (const p of [
+      `${C2324}/PPs/sub/a.pptx`,
+      `${C2324}/PPs/student1/a.pptx`,
+      `${C2324}/PPs/PP/a.pptx`,
+      `${C2324}/PP/PPs/a.pptx`,
+      `${C2324}/PPS student1/a.pptx`,
+      `${C2324}/PPss/a.pptx`,
+      `${C2324}/PPs/a.docx`,
+      `${C2324}/PPs/~$a.pptx`,
+      `${IG}/Mock Exams/PPs/a.pptx`,
+      `${IG}/PPs/a.pptx`,
+      `${C2324}/PPs/23 Topic/a.pptx`,
+    ])
+      expect(contentPresentation(seg(p)), p).toBeNull();
+  });
+});
+
+describe("a chapter folder led by two chapter numbers", () => {
+  test("'23 & 24', '23 and 24' and a range '35-36' give both numbers; anything else one", () => {
+    for (const [name, numbers] of [
+      ["23 & 24 Organisation Structure & Employees", ["23", "24"]],
+      ["23&24 Topic", ["23", "24"]],
+      ["23 and 24 Topic", ["23", "24"]],
+      ["23 AND 24", ["23", "24"]],
+      ["C23 & 24 Topic", ["23", "24"]],
+      ["35-36 Two chapters", ["35", "36"]],
+      ["26 Topic", ["26"]],
+      ["C27 Trade", ["27"]],
+      ["C35-C36 Two chapters", ["35"]],
+      ["4.1-2 Intro", ["4.1"]],
+      ["23 & More", ["23"]],
+      ["23 and the rest", ["23"]],
+    ] as const) {
+      expect(topicNumbers(name), name).toEqual(numbers);
+      expect(topicNumber(name), name).toBe(numbers[0]);
+    }
+  });
+
+  test("never a year, a date, three digits or a number run into a word after & or and", () => {
+    for (const name of [
+      "23 & 2025 Trip",
+      "23 and 2025",
+      "23 & 24.05.2025 Trip",
+      "23 & 24-05-2025",
+      "23 & 24Maria",
+      "23 & 123 Topic",
+      "23 and24 Topic",
+      "23 & 24 & 25 Topic",
+    ]) {
+      expect(topicNumbers(name), name).toEqual([]);
+      expect(topicNumber(name), name).toBeNull();
+    }
+  });
+});
+
+describe("gateway presentations, M6 gate: Assessment of …, PPs, and two chapter numbers", () => {
+  let base: string;
+  let root: string;
+  let gw: ResourceGateway;
+  const offered = [
+    `${C28}/PP/28 Assessment of a Country as a Market.pptx`,
+    `${C29}/PP/29 Assessment of a Country as a Production Location.pptx`,
+    `${C2324}/PPs/23 Organization structure and employees TEACHER.pptx`,
+    `${C2324}/PPs/CH 24 Departmental Functions TEACHER.pptx`,
+  ];
+  const refused = [
+    `${C28}/PP/student1/a.pptx`,
+    `${C28}/Old/a.pptx`,
+    `${C28}/a.pdf`,
+    `${U4}/3/28 Assessment/PP/a.pptx`,
+    `${U4}/3/Assessment of students/PP/a.pptx`,
+    `${U4}/3/28 Assessment of mock exams/PP/a.pptx`,
+    `${U4}/3/Assessments/a.pptx`,
+    `${C2324}/PPs/sub/a.pptx`,
+    `${C2324}/PPS student1/a.pptx`,
+  ];
+  // readable through the PP pattern since Task B.6, but its folder is not number-led: never indexed
+  const notOffered = `${IG}/23 & 2025 Trip/PPs/a.pptx`;
+  beforeAll(() => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), "content-folder-m6-"));
+    root = path.join(base, "resources");
+    for (const rel of [...offered, ...refused, notOffered]) {
+      const full = path.join(root, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, "slides");
+    }
+    gw = createResourceGateway(root);
+  });
+  afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
+
+  test("lists exactly the offered files", async () => {
+    expect((await gw.presentations()).map((f) => f.path)).toEqual(
+      [...offered].sort(),
+    );
+    expect(contentPresentation(seg(notOffered))).toBeNull();
+  });
+
+  test("read allows exactly those; list shows the chapter folder but nothing refused inside it", async () => {
+    for (const p of offered) {
+      expect(gw.isAllowed(p), p).toBe(true);
+      expect((await gw.read(p)).length, p).toBe(6);
+    }
+    for (const p of refused) {
+      expect(gw.isAllowed(p), p).toBe(false);
+      await expect(gw.read(p), p).rejects.toBeInstanceOf(ResourceDenied);
+    }
+    expect((await gw.list(GM)).map((e) => e.name)).toEqual([
+      "C28 Assessment of a Country as a Market",
+      "C29 Assessment of a Country as a Production Location",
+    ]);
+    expect((await gw.list(C28)).map((e) => e.name)).toEqual(["PP"]);
+    expect((await gw.list(C2324)).map((e) => e.name)).toEqual(["PPs"]);
+    for (const dir of [
+      `${C28}/Old`,
+      `${C28}/PP/student1`,
+      `${C2324}/PPs/sub`,
+      `${C2324}/PPS student1`,
+      `${U4}/3/28 Assessment`,
+      `${U4}/3/Assessment of students`,
+    ])
+      await expect(gw.list(dir), dir).rejects.toBeInstanceOf(ResourceDenied);
   });
 });

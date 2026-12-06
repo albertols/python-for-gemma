@@ -16,10 +16,10 @@ export const ALLOWLIST: readonly string[] = [
   "timetable.png",
   "{ial,ibdp,igcse}/Planning/**",
   "{ial,ibdp,igcse}/1. Content/**/Planning/**",
-  // files directly in a PP folder only: a folder below PP could be named after a student (Task B.6).
-  // One more rule under 1. Content is code, not a pattern: a PowerPoint directly in a number-led
-  // chapter folder (isChapterFolderPresentation, Task B.6b), checked in isAllowedSegments.
-  "{ial,ibdp,igcse}/1. Content/**/PP/*",
+  // files directly in a PP (or PPs, M6 gate) folder only: a folder below it could be named after a
+  // student (Task B.6). One more rule under 1. Content is code, not a pattern: a PowerPoint directly
+  // in a number-led chapter folder (isChapterFolderPresentation, Task B.6b), checked in isAllowedSegments.
+  "{ial,ibdp,igcse}/1. Content/**/{PP,PPs}/*",
   "{ial,ibdp,igcse}/1. Content/**/Exam Practice/**",
   IAL_SPECIFICATION,
   "ibdp/ibdp Textbook & Guide/Business Management Guide.pdf",
@@ -88,7 +88,10 @@ export function isPlanningFile(segments: string[]): boolean {
 
 /** The folder under each board that holds her topics (Task B.6). Compared folded, as the allowlist does. */
 const CONTENT_FOLDER = "1. content";
-const PRESENTATION_FOLDER = "pp";
+/** Her slides folder in a topic folder: "PP", or "PPs" in some IGCSE topics (M6 gate), any letter case. */
+const PRESENTATION_FOLDERS: ReadonlySet<string> = new Set(["pp", "pps"]);
+export const isPresentationFolder = (name: string): boolean =>
+  PRESENTATION_FOLDERS.has(fold(name));
 /** Her slides: PowerPoint, Keynote or PDF; not Office's `~$` lock files or macOS's `._` files. */
 export const PRESENTATION_FILE = /^(?![~.]).+\.(pptx|ppt|key|pdf)$/i;
 
@@ -105,11 +108,24 @@ export const PRESENTATION_FILE = /^(?![~.]).+\.(pptx|ppt|key|pdf)$/i;
  * "Cara 27", "C 27"), and the rule for the number itself is unchanged.
  */
 export function topicNumber(name: string): string | null {
+  return topicNumbers(name)[0] ?? null;
+}
+
+/**
+ * Every chapter number a topic folder's name starts with (M6 gate): the one of
+ * `topicNumber`, and a second when two are joined by a range ("35-36"), "&" or
+ * "and" ("23 & 24 …", "23 and 24 …"). The second is one or two digits, never a
+ * year, a date or a number run into a word: then the name has no number at all
+ * ("23 & 2025 …"). A dotted sub-topic code keeps only its own number ("4.1-2"
+ * is 4.1). Empty when the name does not start with a chapter number.
+ */
+export function topicNumbers(name: string): string[] {
   const m =
-    /^(?:c|ch ?|chapter ?)?([0-9]{1,2}(?:\.[0-9]{1,2})?)(?:-[0-9]{1,2})?(?![\p{L}\p{N}])(?![.\-/][0-9])/iu.exec(
+    /^(?:c|ch ?|chapter ?)?([0-9]{1,2}(?:\.[0-9]{1,2})?)(?:(?:-|\s*&\s*|\s+and\s+)([0-9]{1,2}))?(?![\p{L}\p{N}])(?![.\-/][0-9])(?!(?:\s*&\s*|\s+and\s*)[0-9])/iu.exec(
       name.normalize("NFC").trim(),
     );
-  return m?.[1] ?? null;
+  if (m?.[1] === undefined) return [];
+  return m[2] === undefined || m[1].includes(".") ? [m[1]] : [m[1], m[2]];
 }
 
 /**
@@ -195,7 +211,7 @@ export function isChapterFolderPresentation(
     CHAPTER_FOLDER_FILE.test(name) &&
     topicNumber(chapter) !== null &&
     segments.slice(2, -2).every(isShownPathSegment) &&
-    !segments.slice(0, -1).some((s) => fold(s) === PRESENTATION_FOLDER)
+    !segments.slice(0, -1).some(isPresentationFolder)
   );
 }
 
@@ -237,13 +253,13 @@ export function contentPresentation(
     return null;
   // the file sits directly in PP, and a topic folder sits between 1. Content and PP
   const pp = segments.length - 2;
-  if (pp < 3 || fold(segments[pp] ?? "") !== PRESENTATION_FOLDER) return null;
+  if (pp < 3 || !isPresentationFolder(segments[pp] ?? "")) return null;
   const topic = segments.slice(0, pp);
   const between = topic.slice(2, -1);
   if (
     topicNumber(topic.at(-1) ?? "") === null ||
     !between.every(isShownPathSegment) ||
-    between.some((s) => fold(s) === PRESENTATION_FOLDER) ||
+    between.some(isPresentationFolder) ||
     !isAllowedSegments([...segments])
   )
     return null;
@@ -333,7 +349,71 @@ export function matchesGlob(pattern: string, segments: string[]): boolean {
  * whatever folder (another PP, Planning, Exam Practice) sits deeper.
  */
 const throughPp = (segments: readonly string[], upTo: number) =>
-  segments.slice(0, upTo).some((s) => fold(s) === "pp");
+  segments.slice(0, upTo).some(isPresentationFolder);
+
+/**
+ * May this chapter folder's name carry "assessment" (M6 gate)? Only a textbook
+ * chapter title: the name starts with a chapter number (`topicNumber`, with its
+ * optional C/Ch/Chapter mark), every "assessment" in it is a whole word right
+ * before " of " ("C28 Assessment of a Country as a Market"), and once those
+ * are taken out no denied word is left ("28 Assessment of mock exams" stays
+ * denied). Compared after NFC and lower-casing.
+ */
+export function isAssessmentOfChapterTitle(name: string): boolean {
+  const n = fold(name);
+  const titled = /(?<![\p{L}\p{N}])assessment of /gu;
+  return (
+    topicNumber(name) !== null &&
+    titled.test(n) &&
+    !isDeniedFolderName(n.replace(titled, " "))
+  );
+}
+
+/**
+ * Is the folder at `i` denied on this path? `isDeniedFolderName`, except for
+ * the one exemption of `isAssessmentOfChapterTitle`, which holds only where
+ * the folder is the chapter folder of `<board>/1. Content`: for a file, the
+ * folder holding a presentation's PP folder, or holding a PowerPoint directly
+ * (`isChapterFolderPresentation`); for a directory, the directory itself or the
+ * one holding it when it is PP. Never above a chapter folder, below PP, in
+ * another subfolder of it, or anywhere else in the resources folder.
+ */
+function deniedAt(
+  segments: readonly string[],
+  i: number,
+  kind: "file" | "dir",
+): boolean {
+  const name = segments[i] ?? "";
+  if (!isDeniedFolderName(name)) return false;
+  const [board, content] = segments;
+  const last = segments.length - 1;
+  const chapterPlace =
+    kind === "file"
+      ? (i === last - 1 && isChapterFolderPresentation(segments)) ||
+        (i === last - 2 && isPresentationFolder(segments[last - 1] ?? ""))
+      : i === last ||
+        (i === last - 1 && isPresentationFolder(segments[last] ?? ""));
+  const exempt =
+    i >= 2 &&
+    board !== undefined &&
+    content !== undefined &&
+    BOARD_FOLDER.test(board) &&
+    fold(content) === CONTENT_FOLDER &&
+    chapterPlace &&
+    isAssessmentOfChapterTitle(name);
+  return !exempt;
+}
+
+/** Does a denied folder sit on this file's or directory's path (`deniedAt`)? */
+export function hasDeniedFolder(
+  segments: readonly string[],
+  kind: "file" | "dir",
+): boolean {
+  const folders = kind === "file" ? segments.length - 1 : segments.length;
+  for (let i = 0; i < folders; i++)
+    if (deniedAt(segments, i, kind)) return true;
+  return false;
+}
 
 /**
  * Is this file path on the allowlist? A file may sit in a PP folder, never
@@ -343,7 +423,7 @@ const throughPp = (segments: readonly string[], upTo: number) =>
 export function isAllowedSegments(segments: string[]): boolean {
   return (
     segments.length > 0 &&
-    !segments.slice(0, -1).some(isDeniedFolderName) &&
+    !hasDeniedFolder(segments, "file") &&
     !throughPp(segments, segments.length - 2) &&
     (COMPILED.some((p) => matchSegments(p, segments, false)) ||
       isChapterFolderPresentation(segments))
@@ -357,7 +437,7 @@ export function isAllowedSegments(segments: string[]): boolean {
  */
 export function leadsToAllowed(segments: string[]): boolean {
   return (
-    !segments.some(isDeniedFolderName) &&
+    !hasDeniedFolder(segments, "dir") &&
     !throughPp(segments, segments.length - 1) &&
     COMPILED.some((p) => matchSegments(p, segments, true))
   );
