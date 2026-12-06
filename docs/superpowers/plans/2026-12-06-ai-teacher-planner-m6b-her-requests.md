@@ -56,4 +56,5 @@ Her words: "Tues 22 Dec should be a revision class before the mocks for 11D" (th
 
 - Pack lock: the blocker names the units ("Unit 2 and Unit 5 are not marked as checked."), never a count alone (she read "2 units" as the two units she does not teach).
 - The declared band leads with the most recent topic: "Ratio Analysis (and 7 earlier topics)"; the full list stays in the description. Update `declaredBand` and its tests.
-- Tests for both; e2e text where it shows.
+- Redo is offered only straight after an undo made with the new button: store the undone revision on the plan (migration 0023, `plans.redo_id`, cleared by any new head). Old undone revisions from before R.1 are never offered. (Seen on her data: IB offered Redo of the 4 Dec change she had asked to undo.)
+- Tests for each; e2e text where it shows.
