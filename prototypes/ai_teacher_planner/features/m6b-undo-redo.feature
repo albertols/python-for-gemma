@@ -14,7 +14,7 @@ Feature: Undo says what it takes back, asks first, and can be redone
     When I press undo for the IAL course
     Then a dialog asks what undo takes back, for which course, and what the plan goes back to
     And the undo dialog has no serious accessibility violations in either theme
-    When I choose "Keep it" in the undo dialog
+    When I press Escape in the undo dialog
     Then nothing was undone and the focus is back on the IAL undo button
     When I press undo for the IAL course and choose "Undo"
     Then the board says what was undone, and a Redo for the IAL course shows beside the IGCSE undo

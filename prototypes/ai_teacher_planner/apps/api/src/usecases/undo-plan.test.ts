@@ -603,3 +603,30 @@ test("redoing a plain re-plan puts back no decision", async () => {
   expect(res.body.restored).toBe(0);
   expect(res.body.head).toEqual(replanned.head);
 });
+
+test("only the change undone last can be redone: undo R1, accept R2, undo R2, then redo R1 is refused and redo R2 works", async () => {
+  const app = await planner();
+  const start = await status(app);
+  await previewAndApply(app, slotPin());
+  const r1 = (await status(app)).head;
+  expect((await undo(app, r1.id)).status).toBe(200);
+  await shortAndReplanned(app);
+  const r2 = (await status(app)).head;
+  expect(r2.parentId).toBe(start.head.id);
+  expect((await undo(app, r2.id)).status).toBe(200);
+  expect((await status(app)).redo).toEqual(brief(r2));
+  const d = await decisions(app);
+
+  const refused = await redo(app, r1.id);
+  expect(refused.status).toBe(409);
+  expect(refused.body.error.code).toBe("stale-redo");
+  expect(refused.body.error.message).toBe(
+    '"Plan decisions" cannot be redone, because the plan has changed since you undid it.',
+  );
+  expect((await status(app)).head).toEqual(start.head);
+  expect(await decisions(app)).toEqual(d);
+
+  const res = await redo(app, r2.id);
+  expect(res.status).toBe(200);
+  expect(res.body.head).toEqual(r2);
+});

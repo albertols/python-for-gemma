@@ -140,9 +140,10 @@ export function undoPlan(
 /**
  * Redo (M6b, Task R.1): the head goes forward again to `revisionId`, a change
  * she undid, and the course's decision rows that change stored are put back
- * as it left them. Only while the head is still that revision's parent: once
- * a newer plan was accepted it is refused (409 `stale-redo`) with nothing
- * stored, and so is a redo that would wipe a decision changed after the undo
+ * as it left them. Only the change she undid last: the head must still be
+ * that revision's parent, and the revision the head's newest child (the one
+ * the plan status offers). Once a newer plan was accepted, even if that one
+ * was undone too, it is refused (409 `stale-redo`) with nothing stored, and so is a redo that would wipe a decision changed after the undo
  * (409 `decisions-changed`, naming each), the same rule as undo. A revision
  * stored before migration 0016 by a change that may have stored decisions is
  * refused too (`undo-unknown`). Returns how many decision rows it put back.
@@ -171,7 +172,10 @@ export function redoPlan(
       },
     };
     const out = redo(chain, revision.id);
-    if (!out.ok)
+    // only the change undone last (the head's newest child, as the status offers
+    // it): an older one was undone before newer work was accepted on this head
+    const newest = head ? repos.plans.lastChild(head.id) : null;
+    if (!out.ok || newest?.id !== revision.id)
       throw new ApiError(
         409,
         "stale-redo",

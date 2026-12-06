@@ -127,8 +127,10 @@ Then(
   },
 );
 
-When('I choose "Keep it" in the undo dialog', async ({ page }) => {
-  await undoDialog(page).getByRole("button", { name: "Keep it" }).click();
+When("I press Escape in the undo dialog", async ({ page }) => {
+  // the keyboard path: Escape is Keep it (Keep it is clicked in the axe step)
+  await expect(undoDialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 Then(
