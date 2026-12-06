@@ -245,4 +245,60 @@ describe("planningToItems", () => {
     });
     expect(item("ch2", out.items).lessons).toBe(0);
   });
+
+  describe("a counted row with no chapter number", () => {
+    const withRows = (extra: SheetCell[][]) => {
+      const rows: SheetCell[][] = [...SYNTHETIC_PLANNING_ROWS];
+      rows.splice(6, 0, ...extra);
+      return rows;
+    };
+    const build = async (extra: SheetCell[][]) =>
+      planningToItems({
+        courseId: COURSE,
+        board: "IGCSE",
+        planning: await readPlanningSheet(
+          await buildSyntheticPlanningSheet(withRows(extra)),
+        ),
+        schedule,
+        pack: syntheticPack(),
+        today: "2026-11-09",
+      });
+
+    test("one that says revision, exam practice or review becomes a revision item she can re-label", async () => {
+      const out = await build([["Exam Practice & Revision", 5]]);
+      expect(
+        out.items.find((i) => i.title === "Exam Practice & Revision"),
+      ).toMatchObject({
+        id: "revision-exam-practice-revision",
+        kind: "revision",
+        lessons: 5,
+        packRefs: [],
+      });
+    });
+
+    test("it is not reported as 'not linked to the specification'", async () => {
+      const out = await build([["Exam Practice & Revision", 5]]);
+      const unlinked = (r: typeof out) =>
+        r.findings.filter((f) => f.kind === "unlinked-chapter").length;
+      expect(unlinked(out)).toBe(unlinked(await build([])));
+    });
+
+    test("its id is stable across imports and unique when the title repeats", async () => {
+      const a = await build([
+        ["Review week", 2],
+        ["Review week", 1],
+      ]);
+      const ids = a.items.filter((i) => i.kind === "revision").map((i) => i.id);
+      expect(ids).toEqual(["revision-review-week", "revision-review-week-2"]);
+    });
+
+    test("any other unnumbered counted row stays a teaching item with its finding", async () => {
+      const out = await build([["Field trip", 2]]);
+      const it = out.items.find((i) => i.title === "Field trip");
+      expect(it).toMatchObject({ kind: "teaching", packRefs: [] });
+      const unlinked = (r: typeof out) =>
+        r.findings.filter((f) => f.kind === "unlinked-chapter").length;
+      expect(unlinked(out)).toBe(unlinked(await build([])) + 1);
+    });
+  });
 });

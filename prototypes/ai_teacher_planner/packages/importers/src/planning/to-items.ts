@@ -23,6 +23,22 @@ const warn = (
   message,
 });
 
+/** An unnumbered counted row whose title says it is revision, exam practice or review. */
+const REVISION_TITLE = /\b(revision|revise|exam practice|review)\b/i;
+
+/** "Exam Practice & Revision" becomes "exam-practice-revision", for a stable id. */
+const slugOf = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** The count note, then the third column's text, joined with "; ". */
+const noteOf = (row: { countNote: string | null; extra: string | null }) => {
+  const note = [row.countNote, row.extra].filter((t) => t !== null).join("; ");
+  return note === "" ? null : note;
+};
+
 /**
  * The chapter numbers a schedule topic names: "Chapters 1-2", "Chapter 3",
  * "Ch 4, 6 and 7". After the word "chapter" when there is one, so that
@@ -76,6 +92,20 @@ export function planningToItems(args: {
   const chapters = planning.rows
     .filter((r) => r.kind === "chapter")
     .map((row) => {
+      if (row.number === null && REVISION_TITLE.test(row.title)) {
+        const item: SowItem = {
+          ...base,
+          id: unique(`revision-${slugOf(row.title)}`),
+          order: 0,
+          kind: "revision",
+          title: row.title,
+          lessons: row.lessons ?? 0,
+          packRefs: [],
+          note: noteOf(row),
+          assessment: null,
+        };
+        return { number: row.number, item };
+      }
       const linked = pack.chapters.find(
         (c) => row.number !== null && c.number === row.number,
       );
@@ -87,9 +117,6 @@ export function planningToItems(args: {
             `Row ${row.sheetRow} (${row.number === null ? "no chapter number" : `chapter ${row.number}`}) matches no chapter in the pack, so it is not linked to any spec point.`,
           ),
         );
-      const note = [row.countNote, row.extra]
-        .filter((t) => t !== null)
-        .join("; ");
       const item: SowItem = {
         ...base,
         id: unique(linked?.id ?? `ch${row.number ?? `row${row.sheetRow}`}`),
@@ -98,7 +125,7 @@ export function planningToItems(args: {
         title: row.title,
         lessons: row.lessons ?? 0,
         packRefs: linked ? [linked.id] : [],
-        note: note === "" ? null : note,
+        note: noteOf(row),
         assessment: null,
       };
       return { number: row.number, item };
