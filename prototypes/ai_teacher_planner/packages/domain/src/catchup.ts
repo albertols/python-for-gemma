@@ -260,7 +260,8 @@ function levelDate(
  *   null when there are fewer buffer lessons than lessons short.
  * - wait: always; `levelAgainOn` is the first date in the plan on which the
  *   group has taught every lesson it was short of and is within the jitter of
- *   every other group of its set.
+ *   every other group of its set. A group alone on its plan (11D) has no
+ *   other group: it is then "level with the department's dates".
  * A group that is not short gets only "wait", with no date. A group or
  * checkpoint the plan does not have gets nothing. Each proposal is `propose`
  * with the change on `head`, so it is the plan the apply recomputes.
@@ -309,6 +310,9 @@ export function catchUpOptions(args: {
       : `${groupId} is then still ${plural(x, "lesson")} short before ${cp.label}.`;
 
   const level = levelDate(fresh, inputs, group, setIds, short, jitter);
+  // a group alone on its plan (11D) is measured against the department's dates (spec 10.6)
+  const measure =
+    others.length === 0 ? "the department's dates" : "the other groups";
   const wait: CatchUpOption = {
     kind: "wait",
     title: "Wait for the timetable to close the gap",
@@ -316,12 +320,12 @@ export function catchUpOptions(args: {
       n === 0
         ? `${groupId} is not short before ${cp.label}: there is nothing to catch up.`
         : level === null
-          ? `The plan does not bring ${groupId} level with the other groups again.`
+          ? `The plan does not bring ${groupId} level with ${measure} again.`
           : `${groupId} teaches ${listed(short.map(name))} by ${dayInWords(level)}, and is then ${
               jitter === 0
                 ? "level with"
                 : `within ${plural(jitter, "lesson")} of`
-            } the other groups.`,
+            } ${measure}.`,
     change: null,
     proposal: null,
     shortBefore: n,

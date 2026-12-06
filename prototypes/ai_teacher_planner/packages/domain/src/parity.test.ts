@@ -292,3 +292,151 @@ describe("pace sets", () => {
     expect(r.jitter).toBe(1);
   });
 });
+
+describe("one group against the department's dates (11D, M6 Task 6.2)", () => {
+  /**
+   * paceWorld cut down to 13 1: one group, as 11D is. Its dated assessments
+   * stand for the department's dates. `change` edits the world first.
+   */
+  const alone = (change: (w: PlanInputs) => PlanInputs = (w) => w) =>
+    change(paceWorldOn("ial-business-u4", ["13 1"]));
+  const departmentReport = (
+    world: PlanInputs,
+    snapshot: PlanSnapshot = sequence(world),
+  ): ParityReport => {
+    const reports = parity({
+      snapshot,
+      inputs: world,
+      timetable: SEED_TIMETABLE,
+      unitOf,
+      againstDepartment: true,
+    });
+    expect(reports).toHaveLength(1);
+    const r = reports[0];
+    if (!r) throw new Error("no report");
+    return r;
+  };
+  const withC1 = (lessons: number) => (w: PlanInputs) => ({
+    ...w,
+    items: w.items.map((i) => (i.id === "c1" ? { ...i, lessons } : i)),
+  });
+  const deptShortAt = (world: PlanInputs, checkpointId: string) =>
+    departmentReport(world).checkpoints.find(
+      (c) => c.checkpoint.id === checkpointId,
+    )?.lessonsShort ?? {};
+
+  test("a single group measured against the department has slack before each dated assessment", () => {
+    // 8 slots before a1 (9 to 25 November) and 6 lessons due (c1 3, c2 3)
+    const report = departmentReport(alone());
+    expect(report.against).toBe("department");
+    expect(report.groupIds).toEqual(["13 1"]);
+    expect(report.jitter).toBe(0);
+    expect(report.gapToday).toBeNull();
+    expect(report.checkpoints.map((c) => c.checkpoint.id)).toEqual(["cp:a1"]);
+    expect(report.checkpoints[0]?.slack).toEqual({ "13 1": 2 });
+    expect(report.checkpoints[0]?.lessonsShort).toEqual({ "13 1": [] });
+  });
+
+  test("when the group cannot finish what is due before the department's assessment, it is short", () => {
+    // c1 with 7 lessons: 10 due, 8 slots: 2 short
+    const world = alone(withC1(7));
+    expect(deptShortAt(world, "cp:a1")["13 1"]).toHaveLength(2);
+    expect(departmentReport(world).checkpoints[0]?.slack).toEqual({
+      "13 1": -2,
+    });
+  });
+
+  test("without againstDepartment a single group still has no report", () => {
+    const world = alone();
+    const args = {
+      snapshot: sequence(world),
+      inputs: world,
+      timetable: SEED_TIMETABLE,
+      unitOf,
+    };
+    expect(parity(args)).toEqual([]);
+    expect(parity({ ...args, againstDepartment: false })).toEqual([]);
+  });
+
+  test("groups that share a plan are still compared with each other", () => {
+    const r = parity({
+      snapshot: sequence(paceWorld()),
+      inputs: paceWorld(),
+      timetable: SEED_TIMETABLE,
+      unitOf,
+      againstDepartment: true,
+    });
+    expect(r.map((x) => x.against)).toEqual(["groups"]);
+    expect(report(sequence(paceWorld())).against).toBe("groups");
+  });
+
+  /** paceWorld for 13 1 with a0, a test on 18 November after c1, taking `slotUse`. */
+  const withA0 = (slotUse: "whole" | "in-lesson") =>
+    alone((w) => {
+      const a1 = w.items.find((i) => i.id === "a1");
+      if (!a1?.assessment) throw new Error("no a1");
+      return {
+        ...w,
+        items: [
+          ...w.items,
+          {
+            ...a1,
+            id: "a0",
+            order: 1.5,
+            title: "a0",
+            assessment: {
+              ...a1.assessment,
+              date: "2026-11-18",
+              slotUse,
+              covers: ["c1"],
+            },
+          },
+        ],
+      };
+    });
+
+  test("an assessment that takes a whole lesson before the checkpoint is not a slot for teaching", () => {
+    // one of the 8 slots before a1 goes to a0
+    const r = departmentReport(withA0("whole"));
+    expect(r.checkpoints.map((c) => c.checkpoint.id)).toEqual([
+      "cp:a0",
+      "cp:a1",
+    ]);
+    expect(r.checkpoints[1]?.slack).toEqual({ "13 1": 1 });
+  });
+
+  test("an assessment inside a lesson takes no slot", () =>
+    expect(departmentReport(withA0("in-lesson")).checkpoints[1]?.slack).toEqual(
+      { "13 1": 2 },
+    ));
+
+  test("lessons already taught are neither due nor counted as slots: the cushion holds as days pass", () => {
+    const head = sequence(alone());
+    const later = alone((w) => ({ ...w, today: "2026-11-16", previous: head }));
+    expect(
+      departmentReport(later, sequence(later)).checkpoints[0]?.slack,
+    ).toEqual({ "13 1": 2 });
+  });
+
+  test("two lessons she merged take one slot", () => {
+    const world = alone((w) => ({
+      ...w,
+      merges: [{ id: "m", groupId: "13 1", first: "c2#2", second: "c2#3" }],
+    }));
+    expect(departmentReport(world).checkpoints[0]?.slack).toEqual({
+      "13 1": 3,
+    });
+  });
+
+  test("slack is negative exactly when lessons are short", () => {
+    for (const lessons of [1, 3, 4, 5, 6, 7, 9]) {
+      const world = alone(withC1(lessons));
+      for (const c of departmentReport(world).checkpoints) {
+        const slack = c.slack["13 1"] ?? 0;
+        const short = c.lessonsShort["13 1"] ?? [];
+        expect(slack < 0, `c1 at ${lessons}`).toBe(short.length > 0);
+        if (short.length > 0) expect(slack).toBe(-short.length);
+      }
+    }
+  });
+});

@@ -5,11 +5,22 @@ import {
   parity,
   sequence,
 } from "@planner/domain";
-import { SEED_TIMETABLE, shortWorld, withDisruptions } from "@planner/fixtures";
+import {
+  paceWorldOn,
+  SEED_TIMETABLE,
+  shortWorld,
+  withDisruptions,
+} from "@planner/fixtures";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { COVER_WORK, TeacherLedMissed, WhereToday } from "./ParityScreen.tsx";
+import {
+  AGAINST_DEPARTMENT,
+  COVER_WORK,
+  measuredAgainst,
+  TeacherLedMissed,
+  WhereToday,
+} from "./ParityScreen.tsx";
 import {
   gapSentence,
   jitterSentence,
@@ -179,4 +190,71 @@ test("where each group is today: its next lesson on the up-to-date plan and the 
   expect(text(html)).toContain(
     "These groups are normally up to 1 lesson apart during a fortnight, because of the timetable",
   );
+});
+
+// ---- M6 Task 6.2: 11D against the department's dates ----
+
+/** 13 1 alone (as 11D is) with c1 at 7 lessons, measured against the department: 2 short before a1. */
+function departmentReport(): ParityReport {
+  const w = paceWorldOn("ial-business-u4", ["13 1"]);
+  const world = {
+    ...w,
+    items: w.items.map((i) => (i.id === "c1" ? { ...i, lessons: 7 } : i)),
+  };
+  const [report] = parity({
+    snapshot: sequence(world),
+    inputs: world,
+    timetable: SEED_TIMETABLE,
+    unitOf: () => "U1",
+    againstDepartment: true,
+  });
+  if (!report) throw new Error("no report");
+  return report;
+}
+
+test("against the department: one column for the group, one row per dated assessment", () => {
+  const report = departmentReport();
+  const html = renderToStaticMarkup(
+    createElement(ParityTable, { report, open: null, onSeeOptions: () => {} }),
+  );
+  const headers = [...html.matchAll(/<th scope="col"[^>]*>([^<]*)</g)].map(
+    (m) => m[1],
+  );
+  expect(headers).toEqual(["Checkpoint", "13 1"]);
+  expect(html.match(/<th scope="row"/g)).toHaveLength(1);
+  expect(text(html)).toContain("a1");
+  expect(text(html)).toContain("2 short See options for 13 1 before a1");
+});
+
+test("the sentence that says what a report is measured against", () => {
+  expect(AGAINST_DEPARTMENT).toBe(
+    "Compared with the department's assessment dates.",
+  );
+  expect(measuredAgainst(departmentReport())).toBe(AGAINST_DEPARTMENT);
+  expect(measuredAgainst(shortReport())).toBeNull();
+});
+
+test("one group against the department: where it is today, with no gap and no jitter line", () => {
+  const html = renderToStaticMarkup(
+    createElement(WhereToday, {
+      positions: [
+        {
+          groupId: "11D",
+          nextLessonId: "ch1#1",
+          itemTitle: "Demand",
+          lessonName: "Demand 1 of 3",
+          slotKey: "11D|2026-11-24|3",
+          delivered: 0,
+        },
+      ],
+      gap: null,
+      jitter: 0,
+      against: "department",
+    }),
+  );
+  expect(text(html)).toContain(
+    "11D: 0 lessons delivered; next is Demand 1 of 3, Tuesday 24 November, period 3",
+  );
+  expect(text(html)).not.toContain("timetable");
+  expect(text(html)).not.toContain("groups");
 });

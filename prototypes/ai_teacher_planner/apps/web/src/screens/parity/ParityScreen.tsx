@@ -26,6 +26,14 @@ import {
 export const NOT_REPLANNED =
   "This counts the lessons you have not yet re-planned";
 export const COVER_WORK = "The class covered these with cover work.";
+/** Said above a report for a group alone on its plan (11D, spec 10.6). */
+export const AGAINST_DEPARTMENT =
+  "Compared with the department's assessment dates.";
+
+/** What a report is measured against, in words; null for groups compared with each other. */
+export function measuredAgainst(report: ParityReport): string | null {
+  return report.against === "department" ? AGAINST_DEPARTMENT : null;
+}
 
 /** "13 1: 8 lessons delivered; next is Markets 2 of 4, Friday 20 November, period 6". */
 function positionSentence(p: GroupPositionData): string {
@@ -47,26 +55,39 @@ const listed = (ids: readonly string[]) =>
  * of the head, so a lesson waiting to be re-planned is never named), the gap
  * only when it is more than the timetable explains, and the jitter line. It
  * comes in the same answer as the table, so it is never shown half-loaded.
+ * A group measured against the department has no other group: no gap and no
+ * jitter line.
  */
 export function WhereToday({
   positions,
   gap,
   jitter,
+  against = "groups",
 }: {
   positions: readonly GroupPositionData[];
   gap: ParityReport["gapToday"];
   jitter: number;
+  against?: ParityReport["against"];
 }) {
+  const alone = against === "department" ? positions[0]?.groupId : undefined;
+  const title =
+    alone === undefined
+      ? "Where each group is today"
+      : `Where ${alone} is today`;
   return (
-    <section aria-label="Where each group is today" className="space-y-2">
-      <h3 className="text-lg font-semibold">Where each group is today</h3>
+    <section aria-label={title} className="space-y-2">
+      <h3 className="text-lg font-semibold">{title}</h3>
       <ul className="list-disc pl-5">
         {positions.map((p) => (
           <li key={p.groupId}>{positionSentence(p)}</li>
         ))}
       </ul>
-      <p className="font-medium">{gapSentence(gap)}</p>
-      <p className="text-muted-foreground">{jitterSentence(jitter)}.</p>
+      {against === "department" ? null : (
+        <>
+          <p className="font-medium">{gapSentence(gap)}</p>
+          <p className="text-muted-foreground">{jitterSentence(jitter)}.</p>
+        </>
+      )}
     </section>
   );
 }
@@ -161,12 +182,16 @@ function Reports({
             className="space-y-6"
           >
             <h2 className="text-xl font-semibold">{listed(report.groupIds)}</h2>
+            {measuredAgainst(report) === null ? null : (
+              <p className="font-medium">{measuredAgainst(report)}</p>
+            )}
             <WhereToday
               positions={data.positions.filter((p) =>
                 report.groupIds.includes(p.groupId),
               )}
               gap={report.gapToday}
               jitter={report.jitter}
+              against={report.against}
             />
             <ParityTable
               report={report}
@@ -206,7 +231,9 @@ function Reports({
  * Parity for one course's plan (spec 10.7): for each set of groups that share
  * it, where each group is today and the gap, the slack before each checkpoint
  * in words, the teacher-led lessons missed, and catch-up options for a group
- * that is short, each previewed before anything is stored.
+ * that is short, each previewed before anything is stored. 11D, alone on the
+ * IGCSE plan, is compared with the department's assessment dates instead
+ * (spec 10.6): one column, one row per dated assessment.
  */
 export function ParityScreen() {
   const { courseId = "" } = useParams();

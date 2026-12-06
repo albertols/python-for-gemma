@@ -133,6 +133,7 @@ test("no plan yet: no reports", async () => {
   const res = await get(app, `/api/parity/${COURSE}`);
   expect(res.status).toBe(200);
   expect(res.body).toEqual({
+    against: "groups",
     revisionId: null,
     upToDate: false,
     reports: [],
@@ -429,4 +430,70 @@ test("a lesson cancelled and not yet re-planned is never named as next: the plac
 test("no plan: no positions", async () => {
   const app = await planner("m2-no-positions");
   expect((await get(app, `/api/parity/${COURSE}`)).body.positions).toEqual([]);
+});
+
+// ---- M6 Task 6.2: 11D against the department's dates ("m6-igcse") ----
+
+const IGCSE = "igcse-business";
+
+test("m6-igcse: 11D alone on the IGCSE plan is measured against the department's dated assessments", async () => {
+  const app = await planner("m6-igcse");
+  const res = await get(app, `/api/parity/${IGCSE}`);
+  expect(res.status).toBe(200);
+  expect(res.body.against).toBe("department");
+  expect(res.body.revisionId).toBe(
+    (await get(app, `/api/plans/${IGCSE}`)).body.head.id,
+  );
+  expect(res.body.upToDate).toBe(true);
+  expect(res.body.reports).toHaveLength(1);
+  const [r] = res.body.reports;
+  expect(r.against).toBe("department");
+  expect(r.groupIds).toEqual(["11D"]);
+  expect(r.jitter).toBe(0);
+  expect(r.gapToday).toBeNull();
+  // the scheme's dated assessments only: no block ends, no revision
+  expect(r.checkpoints.map((c: Json) => c.checkpoint.id)).toEqual([
+    "cp:a-ch2",
+    "cp:a-ch3",
+  ]);
+  // measured on m6-igcse: the synthetic calendar leaves 11D two lessons
+  // (24 Nov, P3 and P4) before its slot for the 20-mark test (30 Nov, P3),
+  // with 7 lessons due; two more (1 Dec) before the 12-mark question, with 11 due
+  expect(r.checkpoints.map((c: Json) => c.slack)).toEqual([
+    { "11D": -5 },
+    { "11D": -7 },
+  ]);
+  expect(r.checkpoints[0].lessonsShort["11D"]).toEqual([
+    "ch1#3",
+    "ch2#1",
+    "ch2#2",
+    "ch2#3",
+    "ch2#4",
+  ]);
+  expect(res.body.positions.map((p: Json) => p.groupId)).toEqual(["11D"]);
+});
+
+test("only the IGCSE course is measured against the department: the IAL groups are compared with each other, and IB S alone has no report", async () => {
+  const ial = await get(await planner("m6-igcse"), `/api/parity/${COURSE}`);
+  expect(ial.body.against).toBe("groups");
+  expect(ial.body.reports.map((r: Json) => r.against)).toEqual(["groups"]);
+  const ib = await get(await planner("m4-ib"), "/api/parity/ib-business");
+  expect(ib.body.against).toBe("groups");
+  expect(ib.body.reports).toEqual([]);
+});
+
+test("m6-igcse: catch-up for 11D offers no 'hold the others', and 'wait' names the department's dates", async () => {
+  const app = await planner("m6-igcse");
+  const options = await get(
+    app,
+    `/api/parity/${IGCSE}/options?groupId=11D&checkpointId=cp:a-ch2`,
+  );
+  expect(options.status).toBe(200);
+  const kinds = options.body.options.map((o: Json) => o.kind);
+  expect(kinds).not.toContain("hold-others");
+  expect(kinds.at(-1)).toBe("wait");
+  const wait = options.body.options.at(-1);
+  expect(wait.shortBefore).toBe(5);
+  expect(wait.detail).toContain("level with the department's dates");
+  expect(wait.detail).not.toContain("other groups");
 });

@@ -9,6 +9,10 @@ Feature: Parity
   # 2026. "m2-planned": nobody is short. "m3-short": ch3 has 8 lessons, so 13 3
   # has no spare lesson before the ch3 assessment ("12 mark", Friday 11 December)
   # and losing its lesson on 3 December, period 3 leaves it one short (ch3#8).
+  # M6 Task 6.2 (spec 10.6): 11D is alone on the IGCSE plan, so it is compared
+  # with the department's assessment dates instead. "m6-igcse": the synthetic
+  # scheme's two dated assessments stand for the department's dates (Gemma has
+  # not given 11D's real ones yet).
   Scenario: Slack before each checkpoint
     Given the course has an accepted plan
     When I open parity for the Year 13 course
@@ -44,3 +48,10 @@ Feature: Parity
     And the page has no serious accessibility violations
     When I open the options and preview "Condense two lessons into one"
     Then the page has no serious accessibility violations
+
+  Scenario: 11D is compared with the department's assessment dates
+    Given 11D alone follows the IGCSE plan
+    When I open parity for the IGCSE course
+    Then I read "Compared with the department's assessment dates." and one column headed "11D"
+    And each of the department's assessments shows 11D's slack in words
+    And the page has no serious accessibility violations

@@ -270,6 +270,58 @@ Then("I am told there is no plan to compare yet", async ({ page }) => {
   await expect(table(page)).toHaveCount(0);
 });
 
+// ---- features/m3-parity.feature, M6 Task 6.2: 11D against the department ----
+
+const IGCSE = "igcse-business";
+
+Given("11D alone follows the IGCSE plan", async ({ request }) => {
+  await resetTo(request, "m6-igcse");
+});
+
+When("I open parity for the IGCSE course", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Parity", exact: true })
+    .click();
+  await page
+    .getByRole("link", { name: "Open parity for International GCSE Business" })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/parity/${IGCSE}$`));
+  await expect(table(page)).toBeVisible();
+});
+
+Then(
+  "I read {string} and one column headed {string}",
+  async ({ page }, sentence: string, groupId: string) => {
+    await expect(page.getByText(sentence, { exact: true })).toBeVisible();
+    await expect(table(page).getByRole("columnheader")).toHaveText([
+      "Checkpoint",
+      groupId,
+    ]);
+    const today = page.getByRole("region", {
+      name: `Where ${groupId} is today`,
+    });
+    await expect(today.getByRole("listitem")).toHaveText([
+      "11D: 0 lessons delivered; next is Demand 1 of 3, Tuesday 24 November, period 3",
+    ]);
+    // one group: no gap between groups and no jitter line
+    await expect(today).not.toContainText("timetable");
+  },
+);
+
+Then(
+  "each of the department's assessments shows 11D's slack in words",
+  async ({ page }) => {
+    // the scheme's dated assessments only: no block ends, no revision
+    const rows = table(page).locator("tbody").getByRole("row");
+    await expect(rows).toHaveCount(2);
+    // measured on m6-igcse: two lessons before the 20-mark test, four before the 12-mark question
+    await expect(row(page, CH2_TEST).getByRole("cell")).toHaveText(/^5 short/);
+    await expect(row(page, CH3_TEST).getByRole("cell")).toHaveText(/^7 short/);
+  },
+);
+
 // ---- features/06-worked-example.feature ----
 
 Given(

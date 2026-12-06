@@ -31,6 +31,12 @@ import {
 
 /** What the parity screen reads for one course. */
 export interface ParityView {
+  /**
+   * What the course's groups are measured against: each other, or, for the
+   * IGCSE course (11D alone), the department's assessment dates (spec 10.6).
+   * Read from the course's board, never its id; said even with no plan.
+   */
+  against: ParityReport["against"];
   /** The head revision the plan was sequenced on; null when there is no plan. */
   revisionId: string | null;
   /**
@@ -39,7 +45,7 @@ export interface ParityView {
    * and the screen says "This counts the lessons you have not yet re-planned".
    */
   upToDate: boolean;
-  /** One per pace set of two or more groups. */
+  /** One per pace set of two or more groups; against the department, one for the group alone. */
   reports: ParityReport[];
   /** Where each group of those reports is today, on the same plan, in group order. */
   positions: GroupPosition[];
@@ -172,7 +178,9 @@ function timetableOn(repos: Repos, today: IsoDate): TimetableVersion {
 /**
  * Parity for a course's plan (spec 10.7, Task 3.4), computed on the plan
  * sequenced from today's inputs on top of the head (pre-flight finding 13),
- * with the timetable version in force today. Stores nothing.
+ * with the timetable version in force today. An IGCSE course is measured
+ * against the department's assessment dates (M6 Task 6.2, pre-flight
+ * finding 3): `parity` with `againstDepartment`. Stores nothing.
  */
 export function parityFor(
   repos: Repos,
@@ -180,11 +188,14 @@ export function parityFor(
   courseId: CourseId,
   today: IsoDate,
 ): ParityView {
-  courseOrThrow(repos, courseId);
+  const course = courseOrThrow(repos, courseId);
+  const againstDepartment = course.board === "IGCSE";
+  const against = againstDepartment ? "department" : "groups";
   const head = repos.plans.head(courseId);
   const pack = packs.locked(courseId);
   if (!head || pack === null)
     return {
+      against,
       revisionId: head?.id ?? null,
       upToDate: false,
       reports: [],
@@ -198,8 +209,10 @@ export function parityFor(
     inputs,
     timetable,
     unitOf: unitsOf(pack, inputs.items),
+    againstDepartment,
   });
   return {
+    against,
     revisionId: head.id,
     upToDate: upToDateWith(inputs, head.snapshot, fresh),
     reports,

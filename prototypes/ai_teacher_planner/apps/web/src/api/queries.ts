@@ -1742,11 +1742,13 @@ export function useDraftExtraList(courseId: string) {
 
 /** What the parity screen reads: GET /api/parity/{courseId}. */
 export interface ParityData {
+  /** Each other, or for the IGCSE course (11D alone) the department's assessment dates. */
+  against: ParityReport["against"];
   /** The accepted plan it is counted on; null when there is no plan yet. */
   revisionId: string | null;
   /** False: it counts lessons she has not yet re-planned. */
   upToDate: boolean;
-  /** One per set of groups that share a plan; empty with a plan when only one group follows it. */
+  /** One per set of groups that share a plan, or one for 11D against the department; empty with a plan when only one group follows it otherwise. */
   reports: ParityReport[];
   /** Where each group of the reports is today, on the same up-to-date plan. */
   positions: GroupPositionData[];

@@ -331,11 +331,15 @@ export const changePreview = z.object({
 
 /** GET /api/parity/{courseId}: the reports and whether they count lessons not yet re-planned. */
 export const parityView = z.object({
+  against: z.enum(["groups", "department"]).openapi({
+    description:
+      "What the groups are measured against: each other, or for an IGCSE course (11D alone) the department's assessment dates",
+  }),
   revisionId: z.string().nullable(),
   upToDate: z.boolean(),
   reports: z.array(
     passThrough<ParityReport>(
-      "A ParityReport (packages/domain parity.ts): slack and lessons short before each checkpoint, jitter, the gap today and teacher-led lessons missed per unit",
+      "A ParityReport (packages/domain parity.ts): what it is measured against, slack and lessons short before each checkpoint, jitter, the gap today and teacher-led lessons missed per unit",
     ),
   ),
   positions: z

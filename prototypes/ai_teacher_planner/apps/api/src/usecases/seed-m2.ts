@@ -19,6 +19,7 @@ export const SEED_STATES = [
   "m4-ib-pack",
   "m4-hl-map",
   "m4-ib",
+  "m6-igcse",
 ] as const;
 export type SeedState = (typeof SEED_STATES)[number];
 
@@ -52,6 +53,9 @@ const SHORT_ON = "2026-11-20";
  *   scheme the prerequisite map is reviewed on (`seedHlMap`).
  * - "m4-ib": the same as "m2-planned". The caller then seeds the IB course the HL helper is
  *   tried on (`seedIb`): pack, scheme with h3, positions and an accepted first plan.
+ * - "m6-igcse": the same as "m2-planned". The caller then seeds the IGCSE course 11D is
+ *   measured on against the department's dates (`seedIgcse`): pack, scheme, 11D at ch1#1
+ *   and a first plan accepted on 20 Nov 2026.
  * The database must hold the seed (firstRun) and the synthetic calendar already.
  */
 export async function seedM2(

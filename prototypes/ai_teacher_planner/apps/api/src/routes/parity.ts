@@ -15,7 +15,7 @@ const get = createRoute({
   responses: {
     200: {
       description:
-        "Parity for each pace set of two or more groups, on the plan sequenced from today's inputs on top of the head. upToDate false: it counts lessons not yet re-planned. No plan: no reports",
+        "Parity for each pace set of two or more groups, on the plan sequenced from today's inputs on top of the head; an IGCSE course (one group) is measured against the department's dated assessments instead (against: department). upToDate false: it counts lessons not yet re-planned. No plan: no reports",
       content: { "application/json": { schema: parityView } },
     },
     403: errorResponse("Not allowed to see parity and coverage"),

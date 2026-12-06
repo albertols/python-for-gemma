@@ -1,4 +1,9 @@
-import { SEED_TIMETABLE, shortWorld, withDisruptions } from "@planner/fixtures";
+import {
+  paceWorldOn,
+  SEED_TIMETABLE,
+  shortWorld,
+  withDisruptions,
+} from "@planner/fixtures";
 import { describe, expect, test } from "vitest";
 import { type CatchUpKind, catchUpOptions } from "./catchup.ts";
 import type { PlanInputs, PlanSnapshot } from "./plan.ts";
@@ -346,5 +351,38 @@ describe("groups that are not short, and groups two short", () => {
     });
     expect([homework.shortBefore, homework.shortAfter]).toEqual([2, 1]);
     expect(homework.detail).toContain("1 lesson short");
+  });
+});
+
+describe("one group against the department's dates (11D, M6 Task 6.2)", () => {
+  /** 13 1 alone, as 11D is, with c1 at 7 lessons: 10 due before a1 and 8 slots, so 2 short. */
+  const alone = () => {
+    const w = paceWorldOn("ial-business-u4", ["13 1"]);
+    return setUp(
+      {
+        ...w,
+        items: w.items.map((i) => (i.id === "c1" ? { ...i, lessons: 7 } : i)),
+      },
+      [],
+    );
+  };
+
+  test("catch-up options for a single group leave out 'hold-others'", () => {
+    const { head, inputs } = alone();
+    const options = optionsFor(head, inputs, "13 1");
+    expect(options.map((o) => o.kind)).toEqual([
+      "condense",
+      "homework",
+      "wait",
+    ]);
+    expect(options[0]?.shortBefore).toBe(2);
+  });
+
+  test("'wait' measures one group against the department's dates, not other groups", () => {
+    const { head, inputs } = alone();
+    const wait = pick(optionsFor(head, inputs, "13 1"), "wait");
+    expect(wait.levelAgainOn).not.toBeNull();
+    expect(wait.detail).toContain("level with the department's dates");
+    expect(wait.detail).not.toContain("other groups");
   });
 });

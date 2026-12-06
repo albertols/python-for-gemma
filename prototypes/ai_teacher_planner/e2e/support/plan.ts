@@ -21,7 +21,8 @@ export async function resetTo(
     | "m2b-reports"
     | "m2c-extra-time"
     | "m2c-list-locked"
-    | "m3-short",
+    | "m3-short"
+    | "m6-igcse",
 ): Promise<void> {
   const res = await request.post("/api/test/reset", {
     headers: TEST,
