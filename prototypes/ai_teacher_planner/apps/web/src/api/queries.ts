@@ -1901,14 +1901,18 @@ export function useLinkContentFolder(courseId: string) {
   });
 }
 
-/** She accepts the suggested folder for these chapters (one, or all): each becomes her link. */
+/**
+ * She accepts suggested folders: all of these chapters' (a chapter's, or all),
+ * or one folder of one chapter (`folderId`, one of two: Task B.6b). Each
+ * becomes one more link of its chapter.
+ */
 export function useAcceptContentFolderSuggestions(courseId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (chapterIds: string[]) =>
+    mutationFn: (json: { chapterIds: string[]; folderId?: string }) =>
       call<ContentFolderCourse>(() =>
         api.api["content-folder"].courses[":courseId"].suggestions.accept.$post(
-          { param: { courseId }, json: { chapterIds } },
+          { param: { courseId }, json },
         ),
       ),
     onSuccess: (view) => {

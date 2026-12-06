@@ -191,7 +191,7 @@ test("a link wins over the folders matched by number, and a linked folder that h
   ).toBeUndefined();
   const view = courseFolders(s.repos, s.packs, without, "ib-business");
   expect(view.chapters.find((c) => c.id === "ch1")).toMatchObject({
-    linkedFolderId: null,
+    linkedFolderIds: [],
     linkMissing: true,
     files: 0,
   });
@@ -327,18 +327,18 @@ test("IAL and IGCSE: a chapter whose number is one plain-numbered folder's numbe
   const suggested = () =>
     view().chapters.map((c) => [
       c.number,
-      c.suggestedFolderId === null
-        ? null
-        : ialIndex.find((f) => f.id === c.suggestedFolderId)?.label,
+      c.suggestedFolderIds.map(
+        (id) => ialIndex.find((f) => f.id === id)?.label,
+      ),
     ]);
-  // ch3 → "3 Markets"; ch4 → "04 Prices" (the same number); ch5 has two folders, so none
+  // ch3 → "3 Markets"; ch4 → "04 Prices" (the same number); ch5 has two folders, neither under the course's unit, so none
   expect(suggested()).toEqual([
-    ["1", null],
-    ["2", null],
-    ["3", "Y13 / 3 Markets"],
-    ["4", "Y13 / 04 Prices"],
-    ["5", null],
-    ["6", null],
+    ["1", []],
+    ["2", []],
+    ["3", ["Y13 / 3 Markets"]],
+    ["4", ["Y13 / 04 Prices"]],
+    ["5", []],
+    ["6", []],
   ]);
   expect(s.repos.contentFolderLinks.list("ial-business-u4")).toEqual([]);
   expect(
@@ -349,7 +349,7 @@ test("IAL and IGCSE: a chapter whose number is one plain-numbered folder's numbe
   // IB chapters are matched by their codes, never suggested
   expect(
     courseFolders(s.repos, s.packs, ialIndex, "ib-business").chapters.every(
-      (c) => c.suggestedFolderId === null,
+      (c) => c.suggestedFolderIds.length === 0,
     ),
   ).toBe(true);
 
@@ -377,7 +377,7 @@ test("IAL and IGCSE: a chapter whose number is one plain-numbered folder's numbe
     ["ch4", "ial/1. Content/Y13/04 Prices"],
   ]);
   // once linked, a chapter has no suggestion; the lessons have the files
-  expect(suggested()[2]).toEqual(["3", null]);
+  expect(suggested()[2]).toEqual(["3", []]);
   expect(view().chapters[2]?.matchedBy).toBe("link");
   expect(
     lessonFiles(s.repos, s.packs, ialIndex)
@@ -389,22 +389,22 @@ test("IAL and IGCSE: a chapter whose number is one plain-numbered folder's numbe
   ]);
 });
 
-test("two folders with the chapter's number: the one under the course's own unit is suggested, else none", async () => {
+test("two folders with the chapter's number in different units: the one under the course's own unit is suggested, else none", async () => {
   const s = await world(); // the IAL course is "IAL Business Unit 4"
   const two = (second: string) =>
     buildIndex([
       file("ial/1. Content/Y12 Content/Unit 2 Marketing/3 Old/PP/a.pptx"),
       file(`ial/1. Content/Y13 Content/${second}/3 New/PP/b.pptx`),
     ]);
-  const suggestion = (index: ContentFolder[]) => {
-    const id = courseFolders(s.repos, s.packs, index, "ial-business-u4")
-      .chapters[2]?.suggestedFolderId;
-    return index.find((f) => f.id === id)?.label ?? null;
-  };
-  expect(suggestion(two("Unit 4 Global Business"))).toBe(
+  const suggestion = (index: ContentFolder[]) =>
+    (
+      courseFolders(s.repos, s.packs, index, "ial-business-u4").chapters[2]
+        ?.suggestedFolderIds ?? []
+    ).map((id) => index.find((f) => f.id === id)?.label);
+  expect(suggestion(two("Unit 4 Global Business"))).toEqual([
     "Y13 Content / Unit 4 Global Business / 3 New",
-  );
-  expect(suggestion(two("Unit 3 Marketing"))).toBeNull();
+  ]);
+  expect(suggestion(two("Unit 3 Marketing"))).toEqual([]);
 });
 
 test("a file is opened only while its path is still a content presentation (directly in PP), whatever the index holds", () => {
@@ -428,4 +428,188 @@ test("a file is opened only while its path is still a content presentation (dire
     },
   ];
   expect(() => fileById(forged, "deep")).toThrow(ApiError);
+});
+
+// Task B.6b: chapter folders named with C, PowerPoints with no PP folder, and two folders for one chapter.
+const U4 = "ial/1. Content/Y13 Content/Unit 4 Global Business/Content";
+
+test("the index takes a C-named chapter folder by its number, and a chapter folder's own PowerPoints beside its PP folder's", () => {
+  const i = buildIndex([
+    file(`${U4}/2/C27 Blocs/C27 slides.pptx`),
+    file(`${U4}/3/33 Topic/PP/33 a.pptx`),
+    file(`${U4}/3/33 Topic/33 b.key`),
+    // never: a PDF or a Word file directly in it, a PowerPoint in another subfolder of it
+    file(`${U4}/3/33 Topic/33 handout.pdf`),
+    file(`${U4}/3/33 Topic/33 notes.docx`),
+    file(`${U4}/3/33 Topic/student1/student1.pptx`),
+    file(`${U4}/3/Revision ideas/ideas.pptx`),
+  ]);
+  expect(
+    i.map((f) => [f.label, f.number, f.code, f.files.map((x) => x.name)]),
+  ).toEqual([
+    [
+      "Y13 Content / Unit 4 Global Business / Content / 2 / C27 Blocs",
+      "27",
+      null,
+      ["C27 slides.pptx"],
+    ],
+    [
+      "Y13 Content / Unit 4 Global Business / Content / 3 / 33 Topic",
+      "33",
+      null,
+      ["33 a.pptx", "33 b.key"],
+    ],
+  ]);
+  expect(JSON.stringify(i)).not.toMatch(/student1|handout|notes|Revision/);
+});
+
+/** Chapter 3 of the IAL pack has two folders under the course's unit: "3 Trade" (PP) and "C3 Blocs" (no PP). */
+const DOUBLE = buildIndex([
+  file(`${U4}/1/3 Trade/PP/3 trade.pptx`),
+  file(`${U4}/2/C3 Blocs/C3 blocs.pptx`),
+  file(`${U4}/2/5 Other/PP/5 other.pptx`),
+]);
+const labelOf = (rel: string) => rel.split("/").slice(2).join(" / ");
+const TRADE = folder(DOUBLE, labelOf(`${U4}/1/3 Trade`));
+const BLOCS = folder(DOUBLE, labelOf(`${U4}/2/C3 Blocs`));
+const OTHER = folder(DOUBLE, labelOf(`${U4}/2/5 Other`));
+
+test("two folders with the chapter's number under the course's unit: both are suggested; she accepts one, then the other", async () => {
+  const s = await world();
+  const ch3 = () =>
+    courseFolders(s.repos, s.packs, DOUBLE, "ial-business-u4").chapters[2];
+  const files13 = () =>
+    lessonFiles(s.repos, s.packs, DOUBLE)
+      .find((i) => i.groupId === "13 1" && i.itemId === "ch3")
+      ?.files.map((f) => f.name);
+  expect(ch3()).toMatchObject({
+    matchedBy: null,
+    linkedFolderIds: [],
+    suggestedFolderIds: [TRADE.id, BLOCS.id],
+    files: 0,
+  });
+  acceptSuggestions(s.repos, s.packs, DOUBLE, {
+    courseId: "ial-business-u4",
+    chapterIds: ["ch3"],
+    folderId: BLOCS.id,
+    now: NOW,
+  });
+  expect(ch3()).toMatchObject({
+    matchedBy: "link",
+    linkedFolderIds: [BLOCS.id],
+    // the other folder with its number is still offered
+    suggestedFolderIds: [TRADE.id],
+    files: 1,
+  });
+  expect(files13()).toEqual(["C3 blocs.pptx"]);
+  acceptSuggestions(s.repos, s.packs, DOUBLE, {
+    courseId: "ial-business-u4",
+    chapterIds: ["ch3"],
+    folderId: TRADE.id,
+    now: NOW,
+  });
+  expect(ch3()).toMatchObject({
+    matchedBy: "link",
+    linkedFolderIds: [TRADE.id, BLOCS.id],
+    suggestedFolderIds: [],
+    files: 2,
+  });
+  expect(files13()).toEqual(["3 trade.pptx", "C3 blocs.pptx"]);
+  expect(
+    s.repos.contentFolderLinks
+      .list("ial-business-u4")
+      .map((l) => [l.chapterId, l.folderPath]),
+  ).toEqual([
+    ["ch3", `${U4}/1/3 Trade`],
+    ["ch3", `${U4}/2/C3 Blocs`],
+  ]);
+  // a folder she picks herself replaces both; "No folder" removes every link
+  linkFolder(s.repos, s.packs, DOUBLE, {
+    courseId: "ial-business-u4",
+    chapterId: "ch3",
+    folderId: TRADE.id,
+    now: NOW,
+  });
+  expect(ch3()).toMatchObject({
+    linkedFolderIds: [TRADE.id],
+    suggestedFolderIds: [BLOCS.id],
+  });
+  linkFolder(s.repos, s.packs, DOUBLE, {
+    courseId: "ial-business-u4",
+    chapterId: "ch3",
+    folderId: null,
+    now: NOW,
+  });
+  expect(s.repos.contentFolderLinks.list("ial-business-u4")).toEqual([]);
+});
+
+test("accepting a chapter's suggestions without naming a folder links both; Accept all counts each folder", async () => {
+  const s = await world();
+  acceptSuggestions(s.repos, s.packs, DOUBLE, {
+    courseId: "ial-business-u4",
+    chapterIds: ["ch3", "ch5"],
+    now: NOW,
+  });
+  expect(
+    s.repos.contentFolderLinks
+      .list("ial-business-u4")
+      .map((l) => [l.chapterId, l.folderPath]),
+  ).toEqual([
+    ["ch3", `${U4}/1/3 Trade`],
+    ["ch3", `${U4}/2/C3 Blocs`],
+    ["ch5", `${U4}/2/5 Other`],
+  ]);
+});
+
+test("a folder that is not one of the chapter's suggestions is refused, and nothing is stored", async () => {
+  const s = await world();
+  const refused = (args: { chapterIds: string[]; folderId: string }) => {
+    try {
+      acceptSuggestions(s.repos, s.packs, DOUBLE, {
+        courseId: "ial-business-u4",
+        now: NOW,
+        ...args,
+      });
+      return null;
+    } catch (e) {
+      if (e instanceof ApiError) return [e.status, e.message];
+      throw e;
+    }
+  };
+  expect(refused({ chapterIds: ["ch3"], folderId: OTHER.id })).toEqual([
+    422,
+    "That folder is not suggested for chapter 3.",
+  ]);
+  expect(refused({ chapterIds: ["ch3", "ch5"], folderId: TRADE.id })?.[0]).toBe(
+    422,
+  );
+  expect(s.repos.contentFolderLinks.list("ial-business-u4")).toEqual([]);
+});
+
+test("a chapter she linked to a folder of another number is offered nothing more", async () => {
+  const s = await world();
+  linkFolder(s.repos, s.packs, DOUBLE, {
+    courseId: "ial-business-u4",
+    chapterId: "ch3",
+    folderId: OTHER.id,
+    now: NOW,
+  });
+  expect(
+    courseFolders(s.repos, s.packs, DOUBLE, "ial-business-u4").chapters[2],
+  ).toMatchObject({ linkedFolderIds: [OTHER.id], suggestedFolderIds: [] });
+});
+
+test("a course with no unit in its title: every folder with the chapter's number is suggested", async () => {
+  const s = await world();
+  const igcse = { ...syntheticPack(), courseId: "igcse-business" };
+  s.packs.saveDraft(igcse);
+  s.packs.saveLocked(await lockPack(igcse, new Date("2026-11-24T10:00:00Z")));
+  const i = buildIndex([
+    file("igcse/1. Content/Y10/3 Markets/PP/a.pptx"),
+    file("igcse/1. Content/Y11/C3 Markets/b.pptx"),
+  ]);
+  expect(
+    courseFolders(s.repos, s.packs, i, "igcse-business").chapters[2]
+      ?.suggestedFolderIds.length,
+  ).toBe(2);
 });

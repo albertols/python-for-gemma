@@ -15,7 +15,8 @@ import { courseOrThrow, groupsOf, requireLockedPack } from "./plan-inputs.ts";
 
 /**
  * Her topic PowerPoints (M5b, Task B.6). A read-only index of the presentations
- * under `<board>/1. Content/**​/<topic>/PP/`, taken from `ResourceGateway`
+ * under `<board>/1. Content/**​/<topic>/PP/`, and those directly in a
+ * number-led topic folder (Task B.6b), taken from `ResourceGateway`
  * (names, sizes and dates; nothing is opened), matched to the chapters of each
  * course's locked pack: by the sub-topic code the topic folder starts with (IB:
  * "4.1 …" is chapter 4.1), or by the folder she linked to the chapter (IAL,
@@ -65,10 +66,11 @@ const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Only a topic folder whose name starts with a chapter or sub-topic number is
- * indexed (IB "4.1 …", IAL and IGCSE "26 …"), only files directly in its PP
- * folder, and only when every folder above it is a course, year or unit folder
- * (`contentPresentation`, checked by the gateway too). A folder named any other
- * way could be named after a student, so it is left out.
+ * indexed (IB "4.1 …", IAL and IGCSE "26 …" or "C27 …"), only files directly in
+ * its PP folder or PowerPoints directly in it, and only when every folder above
+ * it is a course, year or unit folder (`contentPresentation`, checked by the
+ * gateway too). A folder named any other way could be named after a student,
+ * so it is left out.
  */
 
 export function buildIndex(
@@ -148,13 +150,13 @@ interface ChapterMatch {
   /** The folders the chapter's files come from. */
   folders: ContentFolder[];
   matchedBy: "number" | "link" | null;
-  /** Her link, when the folder is in the index. */
-  linkedFolderId: string | null;
+  /** Her links whose folders are in the index (one or more: Task B.6b). */
+  linkedFolders: ContentFolder[];
   /** She linked a folder that is no longer there. */
   linkMissing: boolean;
 }
 
-/** Each chapter of the pack, and the folders its files come from: her link wins, else the folders with its code. */
+/** Each chapter of the pack, and the folders its files come from: her links win, else the folders with its code. */
 function matchChapters(
   repos: Repos,
   course: Course,
@@ -163,21 +165,19 @@ function matchChapters(
 ): Map<string, ChapterMatch> {
   const board = BOARD_FOLDER[course.board];
   const mine = index.filter((f) => f.board === board);
-  const links = new Map(
-    repos.contentFolderLinks
-      .list(course.id)
-      .map((l) => [l.chapterId, l.folderPath]),
-  );
+  const links = new Map<string, string[]>();
+  for (const l of repos.contentFolderLinks.list(course.id))
+    links.set(l.chapterId, [...(links.get(l.chapterId) ?? []), l.folderPath]);
   const out = new Map<string, ChapterMatch>();
   for (const chapter of pack.chapters) {
-    const link = links.get(chapter.id);
-    if (link !== undefined) {
-      const linked = mine.find((f) => f.path === link);
+    const paths = links.get(chapter.id);
+    if (paths !== undefined) {
+      const linked = mine.filter((f) => paths.includes(f.path));
       out.set(chapter.id, {
-        folders: linked ? [linked] : [],
-        matchedBy: linked ? "link" : null,
-        linkedFolderId: linked?.id ?? null,
-        linkMissing: linked === undefined,
+        folders: linked,
+        matchedBy: linked.length > 0 ? "link" : null,
+        linkedFolders: linked,
+        linkMissing: linked.length < paths.length,
       });
       continue;
     }
@@ -189,7 +189,7 @@ function matchChapters(
     out.set(chapter.id, {
       folders: byCode,
       matchedBy: byCode.length > 0 ? "number" : null,
-      linkedFolderId: null,
+      linkedFolders: [],
       linkMissing: false,
     });
   }
@@ -251,47 +251,57 @@ export interface CourseFoldersView {
     title: string;
     matchedBy: "number" | "link" | null;
     matchedFolderIds: string[];
-    linkedFolderId: string | null;
+    /** The folders she linked to it, sorted by label: none, one, or more (Task B.6b). */
+    linkedFolderIds: string[];
     linkMissing: boolean;
     files: number;
     /**
-     * A folder she may accept for a chapter with no link and no folder by its
-     * code: the one folder of the board whose plain leading number is the
-     * chapter's number ("26 …" for chapter 26). Never linked until she accepts.
+     * The folders she may accept for a chapter with no folder by its code: the
+     * folders of the board whose plain leading number is the chapter's number
+     * ("26 …" or "C26 …" for chapter 26; `suggestionsFor`), less those she has
+     * linked already. Offered only while every folder she linked to it is one
+     * of them (she accepted one of two, Task B.6b), never after she chose
+     * another folder or one she linked has gone. Never linked until she
+     * accepts. Sorted by label.
      */
-    suggestedFolderId: string | null;
+    suggestedFolderIds: string[];
   }[];
 }
 
 const PLAIN_NUMBER = /^\d{1,2}$/;
 
 /**
- * The one plain-numbered folder of `mine` with the chapter's number. When there
- * are several (a Year 12 and a Year 13 folder "3 …"), the one under a folder
- * named for the course's own unit ("Unit 4" in "IAL Business Unit 4"). Null
- * when there is none, or still more than one.
+ * The plain-numbered folders of `mine` with the chapter's number. One is
+ * suggested on its own. When there are several, and the course's title names
+ * a unit ("Unit 4" in "IAL Business Unit 4"), those under a folder named for
+ * that unit: a Year 12 and a Year 13 folder "3 …" give the one in the course's
+ * unit, while two folders of the same unit (chapter 27 in one topic folder and
+ * "C27 …" in another) are both suggested (Task B.6b); none when no folder is
+ * under the unit. A course whose title names no unit gets them all.
  */
-function suggestionFor(
+function suggestionsFor(
   chapterNumber: string,
   mine: readonly ContentFolder[],
   courseTitle: string,
-): ContentFolder | null {
+): ContentFolder[] {
   const n = chapterNumber.trim();
-  if (!PLAIN_NUMBER.test(n)) return null;
+  if (!PLAIN_NUMBER.test(n)) return [];
   const same = mine.filter(
     (f) =>
       f.code === null &&
       PLAIN_NUMBER.test(f.number) &&
       Number(f.number) === Number(n),
   );
-  if (same.length === 1) return same[0] ?? null;
+  if (same.length <= 1) return same;
   const unit = /\bunit\s*(\d{1,2})\b/i.exec(courseTitle)?.[1];
-  if (unit === undefined) return null;
-  const inUnit = same.filter((f) =>
+  if (unit === undefined) return same;
+  return same.filter((f) =>
     new RegExp(`\\bunit\\s*${unit}\\b`, "i").test(f.label),
   );
-  return inUnit.length === 1 ? (inUnit[0] ?? null) : null;
 }
+
+const ids = (folders: readonly ContentFolder[]) =>
+  [...folders].sort((a, b) => byText(a.label, b.label)).map((f) => f.id);
 
 /** One course's content folders and chapters, for "Link a content folder to a chapter". */
 export function courseFolders(
@@ -315,38 +325,59 @@ export function courseFolders(
     folders,
     chapters: pack.chapters.map((c) => {
       const m = matches.get(c.id);
-      const open = m !== undefined && m.matchedBy === null && !m.linkMissing;
+      const linked = m?.linkedFolders ?? [];
+      const byCode = m?.matchedBy === "number";
+      const candidates =
+        m === undefined || byCode || m.linkMissing
+          ? []
+          : suggestionsFor(c.number, mine, course.title);
+      // after she chose a folder of her own, nothing more is offered
+      const open = linked.every((f) => candidates.includes(f));
       return {
         id: c.id,
         number: c.number,
         title: c.title,
         matchedBy: m?.matchedBy ?? null,
         matchedFolderIds: (m?.folders ?? []).map((f) => f.id),
-        linkedFolderId: m?.linkedFolderId ?? null,
+        linkedFolderIds: ids(linked),
         linkMissing: m?.linkMissing ?? false,
         files: filesOf(m?.folders ?? []).length,
-        suggestedFolderId: open
-          ? (suggestionFor(c.number, mine, course.title)?.id ?? null)
-          : null,
+        suggestedFolderIds: open
+          ? ids(candidates.filter((f) => !linked.includes(f)))
+          : [],
       };
     }),
   };
 }
 
 /**
- * She accepts the suggested folder for each of these chapters (one, or "Accept
- * all"). The suggestions are worked out again here, never taken from the
- * browser; a chapter without one refuses the whole lot, so nothing is stored.
+ * She accepts suggested folders: every suggestion of each of these chapters
+ * (a chapter's Accept, or "Accept all"), or, with `folderId` and one chapter,
+ * that one folder (one of two, Task B.6b). Each becomes one more link of the
+ * chapter. The suggestions are worked out again here, never taken from the
+ * browser; a chapter without one, or a folder that is not one, refuses the
+ * whole lot, so nothing is stored.
  */
 export function acceptSuggestions(
   repos: Repos,
   packs: PackStore,
   index: readonly ContentFolder[],
-  args: { courseId: CourseId; chapterIds: readonly string[]; now: Date },
+  args: {
+    courseId: CourseId;
+    chapterIds: readonly string[];
+    folderId?: string;
+    now: Date;
+  },
 ): void {
   requireLockedPack(packs, courseOrThrow(repos, args.courseId).id);
+  if (args.folderId !== undefined && args.chapterIds.length !== 1)
+    throw new ApiError(
+      422,
+      "one-chapter",
+      "A folder can be accepted for one chapter at a time.",
+    );
   const view = courseFolders(repos, packs, index, args.courseId);
-  const chosen = args.chapterIds.map((id) => {
+  const chosen = args.chapterIds.flatMap((id) => {
     const chapter = view.chapters.find((c) => c.id === id);
     if (chapter === undefined)
       throw new ApiError(
@@ -354,18 +385,37 @@ export function acceptSuggestions(
         "not-found",
         "There is no such chapter in the course's locked pack.",
       );
-    const folder = index.find((f) => f.id === chapter.suggestedFolderId);
-    if (folder === undefined)
+    if (chapter.suggestedFolderIds.length === 0)
       throw new ApiError(
         422,
         "no-suggestion",
         `There is no suggested folder for chapter ${chapter.number}.`,
       );
-    return { chapterId: id, path: folder.path };
+    if (
+      args.folderId !== undefined &&
+      !chapter.suggestedFolderIds.includes(args.folderId)
+    )
+      throw new ApiError(
+        422,
+        "no-suggestion",
+        `That folder is not suggested for chapter ${chapter.number}.`,
+      );
+    return (
+      args.folderId === undefined ? chapter.suggestedFolderIds : [args.folderId]
+    ).map((folderId) => {
+      const folder = index.find((f) => f.id === folderId);
+      if (folder === undefined)
+        throw new ApiError(
+          404,
+          "not-found",
+          "That content folder is not there any more.",
+        );
+      return { chapterId: id, path: folder.path };
+    });
   });
   repos.transaction(() => {
     for (const c of chosen)
-      repos.contentFolderLinks.set(
+      repos.contentFolderLinks.add(
         args.courseId,
         c.chapterId,
         c.path,
@@ -374,7 +424,11 @@ export function acceptSuggestions(
   });
 }
 
-/** Links a folder to a chapter, or removes the link (`folderId` null). Not a plan change: stored as she chooses it. */
+/**
+ * Links a folder to a chapter as its only folder (replacing every link it
+ * had), or removes them all (`folderId` null). Not a plan change: stored as she
+ * chooses it.
+ */
 export function linkFolder(
   repos: Repos,
   packs: PackStore,
@@ -423,7 +477,8 @@ export function linkFolder(
 /**
  * A file of the index by its id; anything else (a path, a folder's id) is a
  * 404. Its path is checked again as a content presentation (directly in PP of
- * a numbered topic folder) before anything opens it.
+ * a numbered topic folder, or a PowerPoint directly in that folder) before
+ * anything opens it.
  */
 export function fileById(
   index: readonly ContentFolder[],

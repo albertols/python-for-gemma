@@ -87,6 +87,27 @@ for (const [folder, name] of [
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, name), "invented presentation");
 }
+// Task B.6b: two folders with chapter 6's number under the course's unit, so both are suggested:
+// "6 Trade" with a PP folder, and "C6 Blocs", named with C, its PowerPoint directly in it with no
+// PP folder. The PDF beside that PowerPoint and the file in a subfolder of C6 are never offered.
+for (const [rel, text] of [
+  [
+    "Unit 4 Global Business/6 Trade/PP/Trade slides.pptx",
+    "invented presentation",
+  ],
+  [
+    "Unit 4 Global Business/C6 Blocs/Blocs slides.pptx",
+    "invented presentation",
+  ],
+  ["Unit 4 Global Business/C6 Blocs/Blocs handout.pdf", "never offered"],
+  [
+    "Unit 4 Global Business/C6 Blocs/student1/student1 talk.pptx",
+    "never offered",
+  ],
+] as const) {
+  fs.mkdirSync(path.dirname(path.join(contentDir, rel)), { recursive: true });
+  fs.writeFileSync(path.join(contentDir, rel), text);
+}
 // A file that is not a workbook at all, to see what she is told.
 fs.writeFileSync(
   path.join(planningDir, "Unreadable Sheet.xlsx"),

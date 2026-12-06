@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { summaryWords, unlinkedWords } from "./ContentFoldersCard.tsx";
+import {
+  linkedWords,
+  summaryWords,
+  unlinkedWords,
+} from "./ContentFoldersCard.tsx";
 
 const chapter = (over: Record<string, unknown> = {}) => ({
   id: "ch1",
@@ -7,10 +11,10 @@ const chapter = (over: Record<string, unknown> = {}) => ({
   title: "Intro",
   matchedBy: null,
   matchedFolderIds: [],
-  linkedFolderId: null,
+  linkedFolderIds: [],
   linkMissing: false,
   files: 0,
-  suggestedFolderId: null,
+  suggestedFolderIds: [],
   ...over,
 });
 const view = (over: Record<string, unknown> = {}) => ({
@@ -49,7 +53,7 @@ test("the first option says what the chapter gets without a link", () => {
   );
   expect(words(chapter())).toBe("No folder");
   expect(
-    words(chapter({ matchedBy: "link", linkedFolderId: "f1", files: 1 })),
+    words(chapter({ matchedBy: "link", linkedFolderIds: ["f1"], files: 1 })),
   ).toBe("No folder");
 });
 
@@ -60,8 +64,8 @@ test("the summary says how many suggested folders wait for her", () => {
     words(
       view({
         chapters: [
-          chapter({ suggestedFolderId: "f1" }),
-          chapter({ id: "ch2", suggestedFolderId: "f2" }),
+          chapter({ suggestedFolderIds: ["f1"] }),
+          chapter({ id: "ch2", suggestedFolderIds: ["f2"] }),
           chapter({ id: "ch3" }),
         ],
       }),
@@ -70,8 +74,46 @@ test("the summary says how many suggested folders wait for her", () => {
     "0 of 3 chapters have files from your content folder. 2 suggested folders wait for you to accept them.",
   );
   expect(
-    words(view({ chapters: [chapter({ suggestedFolderId: "f1" })] })),
+    words(view({ chapters: [chapter({ suggestedFolderIds: ["f1"] })] })),
   ).toBe(
     "0 of 1 chapter have files from your content folder. 1 suggested folder waits for you to accept it.",
+  );
+});
+
+test("Task B.6b: two suggested folders for one chapter count as two", () => {
+  // biome-ignore lint/suspicious/noExplicitAny: loose test data
+  const words = (v: any) => summaryWords(v);
+  expect(
+    words(
+      view({
+        chapters: [
+          chapter({ suggestedFolderIds: ["f1", "f2"] }),
+          chapter({ id: "ch2", suggestedFolderIds: ["f3"] }),
+        ],
+      }),
+    ),
+  ).toBe(
+    "0 of 2 chapters have files from your content folder. 3 suggested folders wait for you to accept them.",
+  );
+});
+
+test("Task B.6b: what a chapter is linked to, in words: one folder, or two or more", () => {
+  const labels: Record<string, string> = {
+    f1: "1 / 27 Trade",
+    f2: "2 / C27 Blocs",
+  };
+  const label = (id: string) => labels[id] ?? "";
+  // biome-ignore lint/suspicious/noExplicitAny: loose test data
+  const words = (c: any) => linkedWords(c, label);
+  expect(
+    words(chapter({ number: "27", title: "Trade", linkedFolderIds: ["f1"] })),
+  ).toBe("27 Trade is linked to 1 / 27 Trade.");
+  expect(
+    words(
+      chapter({ number: "27", title: "Trade", linkedFolderIds: ["f1", "f2"] }),
+    ),
+  ).toBe("27 Trade is linked to 1 / 27 Trade and 2 / C27 Blocs.");
+  expect(words(chapter({ number: "27", title: "Trade" }))).toBe(
+    "27 Trade has no linked folder now.",
   );
 });

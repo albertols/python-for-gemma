@@ -16,7 +16,9 @@ export const ALLOWLIST: readonly string[] = [
   "timetable.png",
   "{ial,ibdp,igcse}/Planning/**",
   "{ial,ibdp,igcse}/1. Content/**/Planning/**",
-  // files directly in a PP folder only: a folder below PP could be named after a student (Task B.6)
+  // files directly in a PP folder only: a folder below PP could be named after a student (Task B.6).
+  // One more rule under 1. Content is code, not a pattern: a PowerPoint directly in a number-led
+  // chapter folder (isChapterFolderPresentation, Task B.6b), checked in isAllowedSegments.
   "{ial,ibdp,igcse}/1. Content/**/PP/*",
   "{ial,ibdp,igcse}/1. Content/**/Exam Practice/**",
   IAL_SPECIFICATION,
@@ -96,10 +98,15 @@ export const PRESENTATION_FILE = /^(?![~.]).+\.(pptx|ppt|key|pdf)$/i;
  * first of a range of two chapters ("35-36"). Not a year ("2025 …"), three
  * digits, a date ("12.05.2025 …", "05-12-2025 …"), a third level ("1.2.3") or
  * a number run into a word in any alphabet ("26Émilie").
+ *
+ * The number may follow a chapter mark (Task B.6b): a single `C` right before
+ * it ("C27 …"), or `Ch` or `Chapter` with at most one space ("Ch 27",
+ * "Chapter 30"), in any letter case. No other letter or word counts ("A27",
+ * "Cara 27", "C 27"), and the rule for the number itself is unchanged.
  */
 export function topicNumber(name: string): string | null {
   const m =
-    /^([0-9]{1,2}(?:\.[0-9]{1,2})?)(?:-[0-9]{1,2})?(?![\p{L}\p{N}])(?![.\-/][0-9])/u.exec(
+    /^(?:c|ch ?|chapter ?)?([0-9]{1,2}(?:\.[0-9]{1,2})?)(?:-[0-9]{1,2})?(?![\p{L}\p{N}])(?![.\-/][0-9])/iu.exec(
       name.normalize("NFC").trim(),
     );
   return m?.[1] ?? null;
@@ -150,18 +157,70 @@ export function isShownPathSegment(name: string): boolean {
 }
 
 /**
- * A presentation directly inside a `PP` folder of `<board>/1. Content/` (Task
- * B.6): its board, its topic folder (the folder that holds `PP`, as
- * root-relative segments) and its name. The topic folder must start with a
- * chapter or sub-topic number, and every folder between `1. Content` and it
- * must pass `isShownPathSegment`. A file in a folder below `PP` is never one:
- * that folder could be named after a student. Null for anything else, and for
+ * Her slides directly in a chapter folder with no PP folder (Task B.6b):
+ * PowerPoint or Keynote only, never a PDF or a Word file beside them, and not
+ * Office's `~$` lock files or macOS's `._` files.
+ */
+export const CHAPTER_FOLDER_FILE = /^(?![~.]).+\.(pptx|ppt|key)$/i;
+
+/**
+ * Is this path a presentation directly inside a number-led chapter folder of
+ * `<board>/1. Content/` (Task B.6b)? The one rule of the allowlist written as
+ * code, because a glob cannot say "starts with a chapter number": the file is
+ * a `.pptx`, `.ppt` or `.key` (CHAPTER_FOLDER_FILE); the folder holding it
+ * starts with `topicNumber`; every folder between `1. Content` and it passes
+ * `isShownPathSegment`; no folder on the path is PP (a file below a subfolder
+ * of PP stays refused). A file in any other subfolder of a chapter folder is
+ * never one: that folder could be named after a student. Denied folder names
+ * are checked by `isAllowedSegments`, which calls this.
+ */
+export function isChapterFolderPresentation(
+  segments: readonly string[],
+): boolean {
+  const [board, content] = segments;
+  const name = segments.at(-1);
+  const chapter = segments.at(-2);
+  return (
+    segments.length >= 4 &&
+    board !== undefined &&
+    content !== undefined &&
+    name !== undefined &&
+    chapter !== undefined &&
+    BOARD_FOLDER.test(board) &&
+    fold(content) === CONTENT_FOLDER &&
+    CHAPTER_FOLDER_FILE.test(name) &&
+    topicNumber(chapter) !== null &&
+    segments.slice(2, -2).every(isShownPathSegment) &&
+    !segments.slice(0, -1).some((s) => fold(s) === PRESENTATION_FOLDER)
+  );
+}
+
+/**
+ * A presentation of a topic folder of `<board>/1. Content/` (Task B.6): its
+ * board, its topic folder (as root-relative segments) and its name. Either
+ * directly inside the topic folder's `PP` folder (the topic folder is the one
+ * holding `PP`), or a PowerPoint or Keynote directly inside the topic folder
+ * itself (Task B.6b, `isChapterFolderPresentation`). The topic folder must
+ * start with a chapter or sub-topic number, and every folder between
+ * `1. Content` and it must pass `isShownPathSegment`. A file in a folder below
+ * `PP`, or in any other subfolder of the topic folder, is never one: that
+ * folder could be named after a student. Null for anything else, and for
  * anything the allowlist refuses (a denied folder name anywhere wins).
  */
 export function contentPresentation(
   segments: readonly string[],
 ): { board: string; topic: string[]; name: string } | null {
   const [board, content] = segments;
+  if (
+    board !== undefined &&
+    isChapterFolderPresentation(segments) &&
+    isAllowedSegments([...segments])
+  )
+    return {
+      board,
+      topic: segments.slice(0, -1),
+      name: segments.at(-1) ?? "",
+    };
   const name = segments.at(-1);
   if (
     board === undefined ||
@@ -272,17 +331,26 @@ export function matchesGlob(pattern: string, segments: string[]): boolean {
 const throughPp = (segments: readonly string[], upTo: number) =>
   segments.slice(0, upTo).some((s) => fold(s) === "pp");
 
-/** Is this file path on the allowlist? A file may sit in a PP folder, never below one. */
+/**
+ * Is this file path on the allowlist? A file may sit in a PP folder, never
+ * below one. Besides the patterns, the one code rule: a PowerPoint directly in
+ * a number-led chapter folder (`isChapterFolderPresentation`, Task B.6b).
+ */
 export function isAllowedSegments(segments: string[]): boolean {
   return (
     segments.length > 0 &&
     !segments.slice(0, -1).some(isDeniedFolderName) &&
     !throughPp(segments, segments.length - 2) &&
-    COMPILED.some((p) => matchSegments(p, segments, false))
+    (COMPILED.some((p) => matchSegments(p, segments, false)) ||
+      isChapterFolderPresentation(segments))
   );
 }
 
-/** Could something allowed live at or beneath this directory? */
+/**
+ * Could something allowed live at or beneath this directory? (Every folder
+ * under `<board>/1. Content` could, through the PP pattern; that also covers
+ * the chapter folders of `isChapterFolderPresentation`.)
+ */
 export function leadsToAllowed(segments: string[]): boolean {
   return (
     !segments.some(isDeniedFolderName) &&

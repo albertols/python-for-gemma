@@ -45,3 +45,34 @@ test("one link per chapter: set, replaced, cleared; listed by course, then chapt
   ]);
   expect(links.list("ib-business")).toHaveLength(1);
 });
+
+test("Task B.6b: a chapter may have two folders; add keeps the others, set replaces them all, remove clears them all", () => {
+  const { contentFolderLinks: links } = createRepos(migratedDb());
+  const A = "ial/1. Content/Y13/1/27 Trade";
+  const B = "ial/1. Content/Y13/2/C27 Blocs";
+  links.add("ial-business-u4", "ch27", B, "t1");
+  links.add("ial-business-u4", "ch27", A, "t2");
+  links.add("ial-business-u4", "ch27", A, "t3"); // the same folder again is one link
+  links.add("ial-business-u4", "ch28", B, "t4");
+  expect(
+    links.list("ial-business-u4").map((l) => [l.chapterId, l.folderPath]),
+  ).toEqual([
+    ["ch27", A],
+    ["ch27", B],
+    ["ch28", B],
+  ]);
+  links.set("ial-business-u4", "ch27", B, "t5");
+  expect(
+    links
+      .list("ial-business-u4")
+      .map((l) => [l.chapterId, l.folderPath, l.linkedAt]),
+  ).toEqual([
+    ["ch27", B, "t5"],
+    ["ch28", B, "t4"],
+  ]);
+  links.add("ial-business-u4", "ch27", A, "t6");
+  expect(links.remove("ial-business-u4", "ch27")).toBe(true);
+  expect(links.list("ial-business-u4").map((l) => l.chapterId)).toEqual([
+    "ch28",
+  ]);
+});

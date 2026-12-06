@@ -226,7 +226,7 @@ test("IAL: Link a content folder to a chapter, then every lesson of it lists the
   const after = (await res.json()) as Json;
   expect(after.chapters.find((c: Json) => c.id === "ch3")).toMatchObject({
     matchedBy: "link",
-    linkedFolderId: folderId,
+    linkedFolderIds: [folderId],
     files: 1,
   });
   const lessons = await get(w.app, "/api/content-folder/lessons");
@@ -259,7 +259,7 @@ test("IAL: the suggested folders are offered, linked only when she accepts them,
   const w = await world({ gateway: await syntheticGateway(files) });
   const view = await get(w.app, "/api/content-folder/courses/ial-business-u4");
   const suggested = view.body.chapters
-    .filter((c: Json) => c.suggestedFolderId !== null)
+    .filter((c: Json) => c.suggestedFolderIds.length > 0)
     .map((c: Json) => c.id);
   expect(suggested).toEqual(["ch3", "ch4"]);
   expect(w.repos.contentFolderLinks.list("ial-business-u4")).toEqual([]);
@@ -281,7 +281,7 @@ test("IAL: the suggested folders are offered, linked only when she accepts them,
     after.chapters.map((c: Json) => [
       c.id,
       c.matchedBy,
-      c.suggestedFolderId !== null,
+      c.suggestedFolderIds.length > 0,
     ]),
   ).toEqual([
     ["ch1", null, false],
@@ -298,6 +298,69 @@ test("IAL: the suggested folders are offered, linked only when she accepts them,
       .filter((i: Json) => i.groupId === "13 1")
       .map((i: Json) => i.itemId),
   ).toEqual(["ch3", "ch4"]);
+});
+
+test("Task B.6b: two folders with a chapter's number (one C-named with no PP folder) are both suggested; she accepts one, then the other", async () => {
+  const U4 = "ial/1. Content/Y13 Content/Unit 4 Global Business/Content";
+  const files = {
+    ...FILES,
+    [`${U4}/1/3 Trade/PP/3 Canary trade.pptx`]: bytes("x"),
+    [`${U4}/2/C3 Blocs/C3 Canary blocs.pptx`]: bytes("y"),
+    // beside it and below it: never offered
+    [`${U4}/2/C3 Blocs/C3 Canary handout.pdf`]: bytes("never"),
+    [`${U4}/2/C3 Blocs/student1/student1 canary.pptx`]: bytes("never"),
+  };
+  const w = await world({ gateway: await syntheticGateway(files) });
+  const view = await get(w.app, "/api/content-folder/courses/ial-business-u4");
+  expect(JSON.stringify(view.body)).not.toMatch(/handout|student1/);
+  const labels = new Map(
+    view.body.folders.map((f: Json) => [f.id, f.label] as const),
+  );
+  const ch3 = view.body.chapters.find((c: Json) => c.id === "ch3");
+  expect(ch3.suggestedFolderIds.map((id: string) => labels.get(id))).toEqual([
+    "Y13 Content / Unit 4 Global Business / Content / 1 / 3 Trade",
+    "Y13 Content / Unit 4 Global Business / Content / 2 / C3 Blocs",
+  ]);
+  const [trade, blocs] = ch3.suggestedFolderIds;
+  const accept = (body: unknown) =>
+    w.app.request(
+      "/api/content-folder/courses/ial-business-u4/suggestions/accept",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+  expect(
+    (await accept({ chapterIds: ["ch3"], folderId: "0".repeat(24) })).status,
+  ).toBe(422);
+  const one = await accept({ chapterIds: ["ch3"], folderId: blocs });
+  expect(one.status).toBe(200);
+  expect(
+    ((await one.json()) as Json).chapters.find((c: Json) => c.id === "ch3"),
+  ).toMatchObject({
+    matchedBy: "link",
+    linkedFolderIds: [blocs],
+    suggestedFolderIds: [trade],
+    files: 1,
+  });
+  expect((await accept({ chapterIds: ["ch3"], folderId: trade })).status).toBe(
+    200,
+  );
+  const lessons = await get(w.app, "/api/content-folder/lessons");
+  expect(
+    lessons.body.items
+      .find((i: Json) => i.groupId === "13 1" && i.itemId === "ch3")
+      .files.map((f: Json) => f.name),
+  ).toEqual(["3 Canary trade.pptx", "C3 Canary blocs.pptx"]);
+  expect(JSON.stringify(lessons.body)).not.toContain("1. Content");
+  // Open reads a PowerPoint with no PP folder through the gateway
+  const file = lessons.body.items.find(
+    (i: Json) => i.groupId === "13 1" && i.itemId === "ch3",
+  ).files[1];
+  const res = await w.app.request(`/api/content-folder/files/${file.id}`);
+  expect(res.status).toBe(200);
+  expect(await res.text()).toBe("y");
 });
 
 test("a link is refused for another board's folder, an unknown chapter or folder, or a course with no locked pack", async () => {

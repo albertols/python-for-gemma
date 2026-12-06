@@ -43,10 +43,10 @@ const courseView = z.object({
       title: z.string(),
       matchedBy: z.enum(["number", "link"]).nullable(),
       matchedFolderIds: z.array(z.string()),
-      linkedFolderId: z.string().nullable(),
+      linkedFolderIds: z.array(z.string()),
       linkMissing: z.boolean(),
       files: z.number().int(),
-      suggestedFolderId: z.string().nullable(),
+      suggestedFolderIds: z.array(z.string()),
     }),
   ),
 });
@@ -122,7 +122,7 @@ const linkRoute = createRoute({
   responses: {
     200: {
       description:
-        "Link a content folder to a chapter (one per chapter; it wins over the folders matched by number), or remove the link with null. Not a plan change",
+        "Link a content folder to a chapter as its only folder (replacing every link it had; it wins over the folders matched by number), or remove its links with null. Not a plan change",
       content: json(courseView),
     },
     404: errorResponse("No such course, chapter or folder"),
@@ -139,7 +139,11 @@ const acceptRoute = createRoute({
     params: z.object({ courseId: z.string() }),
     body: {
       content: json(
-        z.object({ chapterIds: z.array(z.string().min(1)).min(1) }),
+        z.object({
+          chapterIds: z.array(z.string().min(1)).min(1),
+          /** One of the chapter's suggested folders (with one chapter); without it, all of them. */
+          folderId: z.string().min(1).optional(),
+        }),
       ),
       required: true,
     },
@@ -147,12 +151,14 @@ const acceptRoute = createRoute({
   responses: {
     200: {
       description:
-        "She accepts the suggested folder of each chapter (one, or Accept all): each becomes her link. The suggestions are worked out again on the server",
+        "She accepts suggested folders: all of each chapter's (a chapter's Accept, or Accept all), or one named by folderId for one chapter. Each becomes one more link of its chapter. The suggestions are worked out again on the server",
       content: json(courseView),
     },
     404: errorResponse("No such course or chapter"),
     409: errorResponse("The course's pack is not locked"),
-    422: errorResponse("A chapter has no suggested folder; nothing was linked"),
+    422: errorResponse(
+      "A chapter has no suggested folder, or the folder is not one of its suggestions; nothing was linked",
+    ),
   },
 });
 
@@ -207,9 +213,11 @@ export function contentFolderRoutes(deps: {
     .openapi(acceptRoute, async (c) => {
       const { courseId } = c.req.valid("param");
       const index = await contentIndex.index();
+      const { chapterIds, folderId } = c.req.valid("json");
       acceptSuggestions(repos, packs, index, {
         courseId,
-        chapterIds: c.req.valid("json").chapterIds,
+        chapterIds,
+        ...(folderId === undefined ? {} : { folderId }),
         now: now(),
       });
       return c.json(courseFolders(repos, packs, index, courseId), 200);

@@ -19,7 +19,7 @@ http: "HTTP routes (Host allowlist: 127.0.0.1 and\nlocalhost on our port only)\n
 core: "Core of apps/api" {
   class: group
 
-  usecases: "Use cases\nimport, corrections, disruptions, events,\nexams, todos, homework (resolved on the head),\nreview AI item, export data;\nloadPlanInputs, assessment rule view, make it mine,\nextra time view, save draft, lock;\npropose, accept, undo, check-in, seedM2;\nbuild from pack, unit totals, split check\n(a split that does not add up is refused);\nmove targets, pins, spans, explain (read\nthe head; pins on the fresh plan), preview a change\n(merges, homework, spare edits checked),\napply a change,\ncalendar re-import (preview, apply: the\nsame file stores nothing, her fixed dates kept);\nparity, catch-up options;\nHL map: propose, review, her edit, lock\n(a locked map refuses prerequisite changes);\nHL helper on the fresh plan, seedIb;\ncontent-folder index (names only, kept 30 s),\nmatched by sub-topic code or her link" {class: concept}
+  usecases: "Use cases\nimport, corrections, disruptions, events,\nexams, todos, homework (resolved on the head),\nreview AI item, export data;\nloadPlanInputs, assessment rule view, make it mine,\nextra time view, save draft, lock;\npropose, accept, undo, check-in, seedM2;\nbuild from pack, unit totals, split check\n(a split that does not add up is refused);\nmove targets, pins, spans, explain (read\nthe head; pins on the fresh plan), preview a change\n(merges, homework, spare edits checked),\napply a change,\ncalendar re-import (preview, apply: the\nsame file stores nothing, her fixed dates kept);\nparity, catch-up options;\nHL map: propose, review, her edit, lock\n(a locked map refuses prerequisite changes);\nHL helper on the fresh plan, seedIb;\ncontent-folder index (names only, kept 30 s),\nmatched by sub-topic code or her links" {class: concept}
   jobs: "Job queue\none AI job at a time,\nasks available() first,\nplain-words progress (SSE)" {class: concept}
 
   usecases -> jobs: "AI work" {class: flow}
@@ -30,7 +30,7 @@ engine: "Engine: packages/domain\npure TypeScript, no IO" {class: concept}
 adapters: "Driven adapters, each behind a port" {
   class: group
 
-  repo: "Repository ports\n+ SQLite adapter (Drizzle)\nmigrations 0001-0020: M1b rows, AI runs\nand items, courses, scheme, decisions,\nfacts, plan revisions, lesson notes,\nassessment rule, choices, skipped drafts,\nextra-time settings and lists,\nunit totals, HL map locks,\nwhat each revision replaced,\ncourse end date, half-done log outcome,\nhomework reminders, content-folder links" {class: concept}
+  repo: "Repository ports\n+ SQLite adapter (Drizzle)\nmigrations 0001-0021: M1b rows, AI runs\nand items, courses, scheme, decisions,\nfacts, plan revisions, lesson notes,\nassessment rule, choices, skipped drafts,\nextra-time settings and lists,\nunit totals, HL map locks,\nwhat each revision replaced,\ncourse end date, half-done log outcome,\nhomework reminders, content-folder\nlinks (one or more per chapter)" {class: concept}
   packs: "PackStore\npack JSON files,\nlocked hash in SQLite" {class: concept}
   importers: "packages/importers\ncalendar xlsx, specification PDF text,\nplanning xlsx, assessment schedule docx\n(to scheme items), locked pack to scheme\nitems, resource index" {class: concept}
   exporters: "packages/exporters\nExcel fortnight (exceljs), Teams text;\nleaves out AI items not yet reviewed\n(docx, pptx: later)" {class: concept}
@@ -45,7 +45,7 @@ db: "SQLite file + pack files\ndata/, git-ignored" {
   class: win
   shape: cylinder
 }
-gateway: "ResourceGateway\nallowlist only; find() lists\nplanning-files (Planning/ only);\npresentations() lists PP files\nunder 1. Content (names only)" {class: warn}
+gateway: "ResourceGateway\nallowlist only; find() lists\nplanning-files (Planning/ only);\npresentations() lists PP files\nand chapter-folder PowerPoints\nunder 1. Content (names only)" {class: warn}
 cli: "ClaudeCodeCliProvider\nclaude -p" {class: ai}
 fake: "FakeAiProvider\ntests and CI" {class: ai}
 

@@ -170,18 +170,29 @@ export interface ContentFolderLink {
   linkedAt: string;
 }
 
-/** Her links from a chapter to a content folder, one per chapter. Never read by a model, never exported. */
+/**
+ * Her links from a chapter to content folders: one or more per chapter (Task
+ * B.6b: two folders can carry the same chapter number). Never read by a model,
+ * never exported.
+ */
 export interface ContentFolderLinkRepo {
-  /** The course's links, sorted by chapter id. */
+  /** The course's links, sorted by chapter id, then folder path. */
   list(courseId: CourseId): ContentFolderLink[];
-  /** Sets or replaces the chapter's link. */
+  /** The chapter's only link from now on: replaces every link it had. */
   set(
     courseId: CourseId,
     chapterId: string,
     folderPath: string,
     linkedAt: string,
   ): void;
-  /** False when the chapter had no link. */
+  /** One more folder for the chapter, keeping its others; the same folder again is still one link. */
+  add(
+    courseId: CourseId,
+    chapterId: string,
+    folderPath: string,
+    linkedAt: string,
+  ): void;
+  /** Removes every link of the chapter; false when it had none. */
   remove(courseId: CourseId, chapterId: string): boolean;
 }
 

@@ -138,7 +138,13 @@ Then(
     const options = await select.locator("option").allTextContents();
     expect(options.slice(1)).toEqual(labels.split("; "));
     const text = (await card(page).textContent()) ?? "";
-    for (const never of ["Revision ideas", "Mock", "student1", "2025"])
+    for (const never of [
+      "Revision ideas",
+      "Mock",
+      "student1",
+      "2025",
+      "handout",
+    ])
       expect(text, never).not.toContain(never);
   },
 );
@@ -185,5 +191,47 @@ When(
     await course(page, title)
       .getByRole("button", { name: new RegExp(`^${name}`) })
       .click();
+  },
+);
+
+const chapterRow = (page: Page, chapter: string): Locator =>
+  card(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByLabel(chapter, { exact: true }) });
+
+/** The chapter's "Suggested: …" lines, in order. */
+const suggestions = (page: Page, chapter: string): Locator =>
+  chapterRow(page, chapter)
+    .locator("p")
+    .filter({ hasText: /^Suggested:/ });
+
+Then(
+  "{string} shows the suggested folders {string}",
+  async ({ page }, chapter: string, labels: string) => {
+    const lines = suggestions(page, chapter);
+    const expected = labels.split("; ");
+    await expect(lines).toHaveCount(expected.length);
+    for (const [i, label] of expected.entries())
+      await expect(lines.nth(i)).toContainText(`Suggested: ${label}`);
+  },
+);
+
+When(
+  "I accept the suggested folder {string} for {string}",
+  async ({ page }, label: string, chapter: string) => {
+    await card(page)
+      .getByRole("button", { name: `Accept ${label} for ${chapter}` })
+      .click();
+  },
+);
+
+Then(
+  "{string} shows {string} and no suggested folder",
+  async ({ page }, chapter: string, option: string) => {
+    const row = chapterRow(page, chapter);
+    await expect(
+      row.getByLabel(chapter, { exact: true }).locator("option:checked"),
+    ).toHaveText(option);
+    await expect(suggestions(page, chapter)).toHaveCount(0);
   },
 );

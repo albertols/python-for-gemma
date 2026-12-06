@@ -95,7 +95,7 @@ describe("contentPresentation", () => {
   test("outside <board>/1. Content/<topic>/PP it is nothing", () => {
     for (const p of [
       "ibdp/1. Content/PP/a.pptx", // no topic folder
-      "ibdp/1. Content/4.1 Intro/a.pptx", // not under PP
+      "ibdp/1. Content/4.1 Intro/a.pdf", // a PDF not under PP (a PowerPoint directly there is one: Task B.6b)
       "ibdp/1. Content/4.1 Intro/Planning/a.pptx",
       "ibdp/Planning/4.1 Intro/PP/a.pptx",
       "other/1. Content/4.1 Intro/PP/a.pptx",
@@ -113,6 +113,137 @@ describe("contentPresentation", () => {
       "ibdp/1. Content/IA 2026/PP/a.pptx",
       "ibdp/1. Content/EE/PP/a.pptx",
       "ibdp/1. Content/Reports/4.1 Intro/PP/a.pptx",
+    ])
+      expect(contentPresentation(seg(p)), p).toBeNull();
+  });
+});
+
+const U4 = "ial/1. Content/Y13 Content/Unit 4 Global Business/Content";
+
+describe("Task B.6b: a chapter folder named with C, and PowerPoints directly in a chapter folder", () => {
+  test("a C, Ch or Chapter right before the number counts as the chapter's number", () => {
+    for (const [name, n] of [
+      ["C27 Trade", "27"],
+      ["C31", "31"],
+      ["c28 Topic", "28"],
+      ["Ch27 Trade", "27"],
+      ["Ch 27 Trade", "27"],
+      ["CH 9", "9"],
+      ["Chapter 30 Topic", "30"],
+      ["chapter30", "30"],
+      ["C4.1 Intro", "4.1"],
+      ["C35-36 Two chapters", "35"],
+      ["C35-C36 Two chapters", "35"],
+    ] as const)
+      expect(topicNumber(name), name).toBe(n);
+  });
+
+  test("no other letter or word before the number, no space after a lone C, and the number rule is unchanged", () => {
+    for (const name of [
+      "A27 Topic",
+      "B27",
+      "X27 Topic",
+      "D 27",
+      "Cc27",
+      "Chap 27",
+      "Chapters 27",
+      "Cara 27",
+      "C 27 Topic",
+      "Ch  27",
+      "C-27",
+      "C.27",
+      "C2025 Trip",
+      "Chapter 2025",
+      "C123 Topic",
+      "C27Maria",
+      "C27Émilie",
+      "C12.05.2025 Trip",
+      "C05-12-2025 Trip",
+      "C1.2.3 Deep",
+      "Ç27",
+      "C",
+    ])
+      expect(topicNumber(name), name).toBeNull();
+  });
+
+  test("a C-named chapter folder holding a PP folder is a topic folder", () => {
+    expect(
+      contentPresentation(seg(`${U4}/2/C27 Trade/PP/a.pptx`))?.topic.at(-1),
+    ).toBe("C27 Trade");
+  });
+
+  test("a .pptx, .ppt or .key directly in a number-led chapter folder is one; its topic is that folder", () => {
+    expect(contentPresentation(seg(`${U4}/2/C28 Topic/a.pptx`))).toEqual({
+      board: "ial",
+      topic: seg(`${U4}/2/C28 Topic`),
+      name: "a.pptx",
+    });
+    for (const p of [
+      `${U4}/3/33 Topic/b.ppt`,
+      `${U4}/3/33 Topic/c.KEY`,
+      `${U4}/4/37/d.pptx`,
+      "igcse/1. Content/30 T/e.pptx",
+      "ibdp/1. Content/Unit 4/4.1 Intro/f.pptx",
+    ])
+      expect(contentPresentation(seg(p)), p).not.toBeNull();
+  });
+
+  test("never a PDF, a Word or other file beside it, a lock file or a hidden file", () => {
+    for (const name of [
+      "a.pdf",
+      "a.docx",
+      "a.doc",
+      "a.xlsx",
+      "a.png",
+      "~$a.pptx",
+      "._a.pptx",
+    ])
+      expect(
+        contentPresentation(seg(`${U4}/3/33 Topic/${name}`)),
+        name,
+      ).toBeNull();
+  });
+
+  test("never a PowerPoint in a folder below the chapter folder that is not PP (it could be named after a student)", () => {
+    for (const p of [
+      `${U4}/3/33 Topic/Old/a.pptx`,
+      `${U4}/3/33 Topic/student1/a.pptx`,
+      `${U4}/3/33 Topic/Revision ideas/a.pptx`,
+      `${U4}/3/33 Topic/2025 student1/a.pptx`,
+      `${U4}/3/33 Topic/Planning/a.pptx`,
+      `${U4}/3/33 Topic/Exam Practice/a.pptx`,
+      `${U4}/3/33 Topic/PP/student1/a.pptx`,
+      `${U4}/3/33 Topic/PP/12 Topic/a.pptx`,
+      `${U4}/3/33 Topic/PP/PP/a.pptx`,
+    ])
+      expect(contentPresentation(seg(p)), p).toBeNull();
+  });
+
+  test("never directly in a folder that is not number-led, nor with a folder above it that is not a course, unit or number", () => {
+    for (const p of [
+      `${U4}/3/student1/a.pptx`,
+      `${U4}/3/Revision ideas/a.pptx`,
+      `${U4}/3/2025 student1/a.pptx`,
+      `${U4}/3/B33 Topic/a.pptx`,
+      `${U4}/3/C 33 Topic/a.pptx`,
+      `${U4}/3/33Topic/a.pptx`,
+      `${U4}/a.pptx`,
+      "ial/1. Content/a.pptx",
+      "ial/1. Content/student1/33 Topic/a.pptx",
+      "ial/1. Content/Y13 Maria/33 Topic/a.pptx",
+      "ial/Planning/33 Topic/a.pptx",
+      "ial/2. Content/33 Topic/a.pptx",
+      "other/1. Content/33 Topic/a.pptx",
+    ])
+      expect(contentPresentation(seg(p)), p).toBeNull();
+  });
+
+  test("a denied folder name anywhere on the path still wins", () => {
+    for (const p of [
+      `${U4}/3/33 Mock Exams/a.pptx`,
+      `${U4}/3/33 Feedback/a.pptx`,
+      "ial/1. Content/Unit 4 Assessments/33 Topic/a.pptx",
+      "ial/1. Content/IA/33 Topic/a.pptx",
     ])
       expect(contentPresentation(seg(p)), p).toBeNull();
   });
@@ -348,4 +479,81 @@ describe("gateway presentations", () => {
     expect(
       await createResourceGateway(path.join(base, "missing")).presentations(),
     ).toEqual([]));
+});
+
+describe("gateway presentations, Task B.6b: C-named chapter folders and PowerPoints with no PP folder", () => {
+  let base: string;
+  let root: string;
+  let gw: ResourceGateway;
+  const put = (rel: string, text = "slides") => {
+    const full = path.join(root, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+  };
+  const offered = [
+    `${U4}/1/27 Trade/PP/27 a.pptx`,
+    `${U4}/2/C27 Blocs/PP/C27 b.pptx`,
+    `${U4}/2/C28 Topic/C28 c.pptx`,
+    `${U4}/3/33 Topic/33 d.ppt`,
+    `${U4}/3/33 Topic/33 e.key`,
+    `${U4}/4/37 Topic/37 f.pptx`,
+  ];
+  const refused = [
+    // beside an offered PowerPoint: not a presentation the rule takes
+    `${U4}/3/33 Topic/33 handout.pdf`,
+    `${U4}/3/33 Topic/33 notes.docx`,
+    `${U4}/3/33 Topic/~$33 d.pptx`,
+    // in a subfolder of a chapter folder that is not PP
+    `${U4}/3/33 Topic/Old/33 old.pptx`,
+    `${U4}/3/33 Topic/student1/student1 pitch.pptx`,
+    `${U4}/4/37 Topic/PP/student1/student1 work.pptx`,
+    // directly in a folder that is not number-led
+    `${U4}/3/Revision ideas/ideas.pptx`,
+    `${U4}/3/student1/student1 talk.pptx`,
+    `${U4}/3/B33 Topic/b33.pptx`,
+    `${U4}/3/2025 student1/old.pptx`,
+    // a denied folder
+    `${U4}/3/33 Mock Exams/mock.pptx`,
+  ];
+  beforeAll(() => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), "content-folder-b6b-"));
+    root = path.join(base, "resources");
+    fs.mkdirSync(root);
+    for (const rel of [...offered, ...refused]) put(rel);
+    gw = createResourceGateway(root);
+  });
+  afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
+
+  test("lists the PowerPoints of C-named chapter folders and those directly in a chapter folder, and nothing else", async () => {
+    expect((await gw.presentations()).map((f) => f.path)).toEqual(
+      [...offered].sort(),
+    );
+  });
+
+  test("read allows exactly those files; everything beside them or below them is refused", async () => {
+    for (const p of offered) {
+      expect(gw.isAllowed(p), p).toBe(true);
+      expect((await gw.read(p)).length, p).toBe(6);
+    }
+    for (const p of refused) {
+      expect(gw.isAllowed(p), p).toBe(false);
+      await expect(gw.read(p), p).rejects.toBeInstanceOf(ResourceDenied);
+    }
+  });
+
+  test("list shows a chapter folder's PowerPoints, never the PDF, the Word file or a subfolder beside them", async () => {
+    expect((await gw.list(`${U4}/3/33 Topic`)).map((e) => e.name)).toEqual([
+      "33 d.ppt",
+      "33 e.key",
+    ]);
+    for (const dir of [
+      `${U4}/3/33 Topic/Old`,
+      `${U4}/3/33 Topic/student1`,
+      `${U4}/3/student1`,
+      `${U4}/3/Revision ideas`,
+    ])
+      await expect(gw.list(dir), dir).rejects.toBeInstanceOf(ResourceDenied);
+    const names = (await gw.list(`${U4}/3`)).map((e) => e.name);
+    expect(names).toEqual(["33 Topic"]);
+  });
 });

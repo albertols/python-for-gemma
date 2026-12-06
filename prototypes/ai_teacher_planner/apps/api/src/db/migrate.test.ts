@@ -40,6 +40,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0018_log_half",
     "0019_homework_reminders",
     "0020_content_folder_links",
+    "0021_content_folder_links_many",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -87,6 +88,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0018_log_half" },
     { version: "0019_homework_reminders" },
     { version: "0020_content_folder_links" },
+    { version: "0021_content_folder_links_many" },
   ]);
 });
 
@@ -176,6 +178,7 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     "0018_log_half",
     "0019_homework_reminders",
     "0020_content_folder_links",
+    "0021_content_folder_links_many",
   ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
@@ -208,6 +211,7 @@ test("0016: a revision stored before it keeps its snapshot and has no record of 
     "0018_log_half",
     "0019_homework_reminders",
     "0020_content_folder_links",
+    "0021_content_folder_links_many",
   ]);
   expect(
     db.prepare("select id, snapshot, decisions from plan_revisions").all(),
@@ -233,6 +237,7 @@ test("0018: the lesson log keeps its rows and ids and now takes 'half'", () => {
     "0018_log_half",
     "0019_homework_reminders",
     "0020_content_folder_links",
+    "0021_content_folder_links_many",
   ]);
   put.run("13 1", "c1#2", null, "half", "2026-11-16", "ran out of time");
   expect(
@@ -242,5 +247,39 @@ test("0018: the lesson log keeps its rows and ids and now takes 'half'", () => {
   ).toEqual([
     { id: 1, lesson_id: "c1#1", outcome: "skipped" },
     { id: 2, lesson_id: "c1#2", outcome: "half" },
+  ]);
+});
+
+test("0021: her links keep their rows, and a chapter can now have two folders", () => {
+  const upTo20 = tmp();
+  for (const f of fs.readdirSync(realDir).filter((n) => n < "0021"))
+    fs.copyFileSync(path.join(realDir, f), path.join(upTo20, f));
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: upTo20, beforeMigrating: () => {} });
+  const put = db.prepare(
+    "insert into content_folder_links (course_id, chapter_id, folder_path, linked_at) values (?, ?, ?, ?)",
+  );
+  put.run("c", "ch27", "ial/1. Content/27 A", "t1");
+  put.run("c", "ch28", "ial/1. Content/28 A", "t2");
+  expect(() => put.run("c", "ch27", "ial/1. Content/C27 B", "t3")).toThrow();
+  expect(
+    migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
+  ).toEqual(["0021_content_folder_links_many"]);
+  put.run("c", "ch27", "ial/1. Content/C27 B", "t3");
+  expect(() => put.run("c", "ch27", "ial/1. Content/C27 B", "t4")).toThrow();
+  expect(
+    db
+      .prepare(
+        "select chapter_id, folder_path, linked_at from content_folder_links order by chapter_id, folder_path",
+      )
+      .all(),
+  ).toEqual([
+    { chapter_id: "ch27", folder_path: "ial/1. Content/27 A", linked_at: "t1" },
+    {
+      chapter_id: "ch27",
+      folder_path: "ial/1. Content/C27 B",
+      linked_at: "t3",
+    },
+    { chapter_id: "ch28", folder_path: "ial/1. Content/28 A", linked_at: "t2" },
   ]);
 });

@@ -18,21 +18,30 @@ const toLink = (r: Record_): ContentFolderLink => ({
 export function createContentFolderLinkRepo(
   db: Database,
 ): ContentFolderLinkRepo {
+  const add = db.prepare(
+    `insert into content_folder_links (course_id, chapter_id, folder_path, linked_at) values (?, ?, ?, ?)
+     on conflict (course_id, chapter_id, folder_path) do nothing`,
+  );
   return {
     list(courseId) {
       return (
         db
           .prepare(
-            "select * from content_folder_links where course_id = ? order by chapter_id",
+            "select * from content_folder_links where course_id = ? order by chapter_id, folder_path",
           )
           .all(courseId) as Record_[]
       ).map(toLink);
     },
     set(courseId, chapterId, folderPath, linkedAt) {
-      db.prepare(
-        `insert into content_folder_links (course_id, chapter_id, folder_path, linked_at) values (?, ?, ?, ?)
-         on conflict (course_id, chapter_id) do update set folder_path = excluded.folder_path, linked_at = excluded.linked_at`,
-      ).run(courseId, chapterId, folderPath, linkedAt);
+      db.transaction(() => {
+        db.prepare(
+          "delete from content_folder_links where course_id = ? and chapter_id = ?",
+        ).run(courseId, chapterId);
+        add.run(courseId, chapterId, folderPath, linkedAt);
+      })();
+    },
+    add(courseId, chapterId, folderPath, linkedAt) {
+      add.run(courseId, chapterId, folderPath, linkedAt);
     },
     remove(courseId, chapterId) {
       return (
