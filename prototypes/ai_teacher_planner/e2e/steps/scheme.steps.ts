@@ -471,3 +471,38 @@ Then(
     await expect(rowOf(page, gone)).toHaveCount(0);
   },
 );
+
+When(
+  "I add a revision row {string} of {int} lessons after {string}",
+  async ({ page }, title: string, lessons: number, after: string) => {
+    await rowOf(page, after)
+      .getByRole("button", { name: `Add a row after ${after}` })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: `Add a row after ${after}`,
+    });
+    await dialog.getByLabel("Kind of row").selectOption("revision");
+    await dialog.getByLabel("Title of the new row").fill(title);
+    await dialog.getByLabel("Lessons for the new row").fill(String(lessons));
+    await dialog.getByRole("button", { name: "Add the row" }).click();
+    await expect(dialog).toHaveCount(0);
+  },
+);
+
+Then(
+  "{string} comes right after {string} with {int} lessons",
+  async ({ page }, title: string, after: string, lessons: number) => {
+    const rows = table(page).getByRole("row");
+    const names = await rows.evaluateAll((els) =>
+      els.map((e) => e.getAttribute("aria-label")),
+    );
+    expect(names[names.indexOf(after) + 1]).toBe(title);
+    await expect(lessonsField(page, title)).toHaveValue(String(lessons));
+  },
+);
+
+Then("the preview says {string}", async ({ page }, text: string) => {
+  await expect(
+    importDialog(page).getByRole("list", { name: "What would change" }),
+  ).toContainText(text);
+});

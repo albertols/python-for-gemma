@@ -32,7 +32,8 @@ export interface ImportSources {
 export interface ItemChange {
   id: string;
   title: string;
-  change: "added" | "removed" | "changed";
+  /** "kept" is a row she added, which the import leaves in place. */
+  change: "added" | "removed" | "changed" | "kept";
 }
 export interface SchemePreview {
   items: SowItem[];
@@ -85,13 +86,20 @@ function academicYearOf(repos: Repos, today: IsoDate) {
 function changesBetween(
   stored: readonly SowItem[],
   imported: readonly SowItem[],
+  /** What the files themselves make: an imported item they did not make was carried over from the stored scheme. */
+  made: readonly SowItem[] = imported,
 ): ItemChange[] {
+  const fromFiles = new Set(made.map((i) => i.id));
   const old = new Map(stored.map((i) => [i.id, i]));
   const kept = new Set(imported.map((i) => i.id));
   const withoutOrder = ({ order: _order, ...rest }: SowItem) => rest;
   return [
     ...imported.flatMap((i): ItemChange[] => {
       const before = old.get(i.id);
+      if (before !== undefined && !fromFiles.has(i.id))
+        return addedByHer(i)
+          ? [{ id: i.id, title: i.title, change: "kept" }]
+          : [];
       if (before === undefined)
         return [{ id: i.id, title: i.title, change: "added" }];
       return isDeepStrictEqual(withoutOrder(before), withoutOrder(i))
@@ -106,16 +114,26 @@ function changesBetween(
   ];
 }
 
-/** `made` with the stored assessments put back after the item each followed (or last), and the order renumbered. */
-function carryAssessments(
+/** A row she added herself (a revision, project or assessment): nothing in a sheet makes it, so a re-import keeps it. */
+const addedByHer = (item: SowItem): boolean =>
+  item.provenance.origin === "teacher" && item.kind !== "teaching";
+
+/**
+ * `made` with the stored items that `keep` names put back after the item each followed (or
+ * first), in their stored order, and the order renumbered. An item `made` already has is not
+ * put back. `assessments` counts the assessments put back.
+ */
+function carryItems(
   stored: readonly SowItem[],
   made: readonly SowItem[],
-): { items: SowItem[]; count: number } {
+  keep: (item: SowItem) => boolean,
+): { items: SowItem[]; assessments: number } {
   const items = [...made];
-  let count = 0;
+  const madeIds = new Set(made.map((i) => i.id));
+  let assessments = 0;
   stored.forEach((item, at) => {
-    if (item.kind !== "assessment") return;
-    count++;
+    if (!keep(item) || madeIds.has(item.id)) return;
+    if (item.kind === "assessment") assessments++;
     const before = stored
       .slice(0, at)
       .map((s) => items.findIndex((i) => i.id === s.id))
@@ -125,7 +143,7 @@ function carryAssessments(
   });
   return {
     items: items.map((item, n) => ({ ...item, order: n + 1 })),
-    count,
+    assessments,
   };
 }
 
@@ -212,15 +230,19 @@ export async function importScheme(
   // A schedule is the only thing that says what her assessments are. Without one, the ones she
   // has are kept, each after the item it followed, and only the chapters are replaced.
   const stored = repos.scheme.items(courseId);
-  const kept =
+  // Without one, her stored assessments are kept; with or without, so is every row she added.
+  const kept = carryItems(
+    stored,
+    made.items,
     request.scheduleFile === null
-      ? carryAssessments(stored, made.items)
-      : { items: made.items, count: 0 };
+      ? (item) => item.kind === "assessment" || addedByHer(item)
+      : addedByHer,
+  );
   return {
     items: kept.items,
     findings: [...planning.findings, ...schedule.findings, ...made.findings],
-    changes: changesBetween(stored, kept.items),
-    keptAssessments: kept.count,
+    changes: changesBetween(stored, kept.items, made.items),
+    keptAssessments: kept.assessments,
   };
 }
 

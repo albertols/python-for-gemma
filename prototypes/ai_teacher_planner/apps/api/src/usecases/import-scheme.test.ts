@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import type { SowItem } from "@planner/domain";
 import {
   buildSyntheticPlanningSheet,
   buildSyntheticSchedule,
@@ -168,4 +169,48 @@ test("with a schedule, a stored assessment the schedule does not have is listed 
     { id: "a-ch3", title: "12 mark", change: "removed" },
   ]);
   expect(assessmentsOf(preview.items)).toEqual(["a-ch2"]);
+});
+
+test("a row she added is kept by a re-import, in its place, and the preview says it is kept", async () => {
+  const { repos, packs, gateway } = await setup("m2-no-positions");
+  const stored = repos.scheme.items(COURSE);
+  const added: SowItem = {
+    ...(stored[0] as SowItem),
+    id: "revision-mock-revision",
+    kind: "revision",
+    title: "Mock revision",
+    lessons: 2,
+    packRefs: [],
+    assessment: null,
+    provenance: { origin: "teacher", ai: null },
+  };
+  const at = stored.findIndex((i) => i.id === "ch2");
+  const withRow = [...stored];
+  withRow.splice(at + 1, 0, added);
+  saveScheme(
+    repos,
+    packs,
+    COURSE,
+    withRow.map((i, n) => ({ ...i, order: n + 1 })),
+    repos.scheme.overrides(COURSE),
+  );
+  for (const schedule of [null, DOC]) {
+    const preview = await importScheme(
+      { repos, packs, gateway },
+      COURSE,
+      { planningFile: SHEET, scheduleFile: schedule },
+      "2026-11-20",
+    );
+    const ids = preview.items.map((i) => i.id);
+    expect(ids[ids.indexOf("ch2") + 1]).toBe("revision-mock-revision");
+    expect(preview.items.map((i) => i.order)).toEqual(
+      preview.items.map((_, n) => n + 1),
+    );
+    expect(preview.changes).toContainEqual({
+      id: "revision-mock-revision",
+      title: "Mock revision",
+      change: "kept",
+    });
+    expect(preview.changes.filter((c) => c.change === "removed")).toEqual([]);
+  }
 });

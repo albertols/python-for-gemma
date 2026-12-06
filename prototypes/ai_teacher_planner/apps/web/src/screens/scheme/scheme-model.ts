@@ -172,6 +172,88 @@ export function addItem(
   return renumbered([...items, item]);
 }
 
+/** What she types to add a row: a revision or project takes lessons; an assessment, a date, marks and minutes. */
+export type NewRow =
+  | { kind: "revision" | "project"; title: string; lessons: number }
+  | {
+      kind: "assessment";
+      title: string;
+      date?: string | null;
+      marks?: number | null;
+      durationMinutes?: number | null;
+    };
+
+const ID_PREFIX = { revision: "revision", project: "project", assessment: "a" };
+
+/** "Mock revision!" becomes "mock-revision", for a readable id. */
+const slugOf = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** `id`, or `id-2`, `id-3`... the first nothing in the scheme uses (as the importers make theirs). */
+function unique(used: ReadonlySet<string>, id: string): string {
+  let candidate = id;
+  for (let n = 2; used.has(candidate); n++) candidate = `${id}-${n}`;
+  return candidate;
+}
+
+/**
+ * A row she adds right after another (last, when that row is not found). It is hers, so a
+ * re-import keeps it. The id follows the importers' `revision-<title>` pattern and never
+ * repeats one in the scheme.
+ */
+export function addRowAfter(
+  items: readonly SowItem[],
+  courseId: string,
+  afterId: string,
+  row: NewRow,
+): SowItem[] {
+  const title =
+    row.title.trim() === "" ? KIND_TITLE[row.kind] : row.title.trim();
+  const id = unique(
+    new Set(items.map((i) => i.id)),
+    `${ID_PREFIX[row.kind]}-${slugOf(title) || "row"}`,
+  );
+  const item: SowItem = {
+    id,
+    courseId,
+    order: 0,
+    kind: row.kind,
+    title,
+    lessons: row.kind === "assessment" ? 0 : row.lessons,
+    track: "core",
+    packRefs: [],
+    prerequisites: [],
+    availableFrom: null,
+    note: null,
+    assessment:
+      row.kind === "assessment"
+        ? {
+            date: row.date ?? null,
+            type: title,
+            marks: row.marks ?? null,
+            durationMinutes: row.durationMinutes ?? null,
+            slotUse: "whole",
+            status: "planned",
+            covers: [],
+          }
+        : null,
+    provenance: TEACHER,
+  };
+  const at = items.findIndex((i) => i.id === afterId);
+  const next = [...items];
+  next.splice(at === -1 ? next.length : at + 1, 0, item);
+  return renumbered(next);
+}
+
+const KIND_TITLE = {
+  revision: "Revision",
+  project: "Project",
+  assessment: "Assessment",
+} as const;
+
 export type Removal =
   | { ok: true; items: SowItem[]; overrides: GroupOverride[] }
   | { ok: false; blockedBy: string[] };

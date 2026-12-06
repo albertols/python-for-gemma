@@ -74,7 +74,8 @@ export function SchemePreviewBody({
           >
             {preview.changes.map((c) => (
               <li key={c.id}>
-                {c.title}: {c.change}
+                {c.title}:{" "}
+                {c.change === "kept" ? "Kept: added by you" : c.change}
               </li>
             ))}
           </ul>
@@ -223,7 +224,9 @@ export function ImportSchemeDialog({
           <Button
             type="button"
             variant="primary"
-            disabled={saving || result.changes.length === 0}
+            disabled={
+              saving || result.changes.every((c) => c.change === "kept")
+            }
             onClick={() => onAccept(result)}
           >
             Use the imported scheme

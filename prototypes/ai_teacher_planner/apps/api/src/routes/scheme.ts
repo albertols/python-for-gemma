@@ -135,7 +135,7 @@ const schemePreview = z.object({
     z.object({
       id: z.string(),
       title: z.string(),
-      change: z.enum(["added", "removed", "changed"]),
+      change: z.enum(["added", "removed", "changed", "kept"]),
     }),
   ),
 });

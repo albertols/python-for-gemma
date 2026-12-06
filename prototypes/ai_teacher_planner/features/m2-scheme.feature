@@ -79,6 +79,17 @@ Feature: Scheme of work
     Then the new chapter says it is not linked to the specification
     And the new project does not
 
+  Scenario: I add a revision row after a chapter and a re-import keeps it
+    Given the planner holds a planned scheme of work
+    When I add a revision row "Mock revision" of 2 lessons after "Markets"
+    Then "Mock revision" comes right after "Markets" with 2 lessons
+    When I save the scheme
+    Then the plan is out of date
+    When I open the import from my planning sheet
+    And I choose the planning sheet and ask for a preview
+    Then the preview says "Mock revision: Kept: added by you"
+    And the page has no serious accessibility violations
+
   Scenario: Revision weeks are set on the scheme
     Given the planner holds a planned scheme of work
     When I set the revision weeks to 3 and save them

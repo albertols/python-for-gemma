@@ -15,6 +15,7 @@ import {
 import { describe, expect, test } from "vitest";
 import {
   addItem,
+  addRowAfter,
   askedStatus,
   continuesText,
   courseEndMonth,
@@ -390,5 +391,98 @@ describe("unitLabel", () => {
       "Unit 1: Markets",
     );
     expect(unitLabel({ code: "4", title: "Markets" })).toBe("Unit 4: Markets");
+  });
+});
+
+describe("a row added after another", () => {
+  const COURSE = "ial-business-u4";
+  const ids = (items: readonly SowItem[]) => items.map((i) => i.id);
+
+  test("a revision row goes right after the chosen row, the order is renumbered, and it is hers", () => {
+    const after = world.items[1]?.id as string;
+    const next = addRowAfter(world.items, COURSE, after, {
+      kind: "revision",
+      title: "Mock revision",
+      lessons: 2,
+    });
+    expect(ids(next).slice(0, 3)).toEqual([
+      world.items[0]?.id,
+      after,
+      "revision-mock-revision",
+    ]);
+    expect(next.map((i) => i.order)).toEqual(next.map((_, n) => n + 1));
+    expect(next[2]).toMatchObject({
+      kind: "revision",
+      title: "Mock revision",
+      lessons: 2,
+      track: "core",
+      packRefs: [],
+      prerequisites: [],
+      availableFrom: null,
+      note: null,
+      assessment: null,
+      provenance: { origin: "teacher", ai: null },
+    });
+  });
+
+  test("the same title twice never gives the same id", () => {
+    const row = {
+      kind: "revision",
+      title: "Mock revision",
+      lessons: 1,
+    } as const;
+    const once = addRowAfter(
+      world.items,
+      COURSE,
+      world.items[0]?.id as string,
+      row,
+    );
+    const twice = addRowAfter(once, COURSE, world.items[0]?.id as string, row);
+    expect(new Set(ids(twice)).size).toBe(twice.length);
+    expect(ids(twice)).toContain("revision-mock-revision-2");
+  });
+
+  test("a project takes lessons; an assessment takes a date, marks, minutes and a whole lesson", () => {
+    const last = world.items.at(-1)?.id as string;
+    const project = addRowAfter(world.items, COURSE, last, {
+      kind: "project",
+      title: "Poster",
+      lessons: 3,
+    }).at(-1);
+    expect(project).toMatchObject({
+      kind: "project",
+      lessons: 3,
+      assessment: null,
+    });
+    const test1 = addRowAfter(world.items, COURSE, last, {
+      kind: "assessment",
+      title: "Mock exam",
+      date: "2026-12-22",
+      marks: 40,
+      durationMinutes: 50,
+    }).at(-1);
+    expect(test1).toMatchObject({
+      kind: "assessment",
+      lessons: 0,
+      assessment: {
+        date: "2026-12-22",
+        type: "Mock exam",
+        marks: 40,
+        durationMinutes: 50,
+        slotUse: "whole",
+        status: "planned",
+        covers: [],
+      },
+      provenance: { origin: "teacher", ai: null },
+    });
+  });
+
+  test("a blank title gets the kind's name, and an unknown row to add after goes last", () => {
+    const next = addRowAfter(world.items, COURSE, "nope", {
+      kind: "revision",
+      title: "  ",
+      lessons: 1,
+    });
+    expect(next.at(-1)?.title).toBe("Revision");
   });
 });

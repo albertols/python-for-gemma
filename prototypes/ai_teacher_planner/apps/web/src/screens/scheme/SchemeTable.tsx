@@ -10,7 +10,9 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { AiBadge } from "../../components/AiBadge.tsx";
 import { Button } from "../../components/ui/button.tsx";
+import { AddRowDialog } from "./AddRowDialog.tsx";
 import {
+  addRowAfter,
   editItem,
   isUnlinked,
   moveItem,
@@ -294,6 +296,9 @@ export function SchemeTable({
   }, [items.length]);
   const [counts, setCounts] = useState<Set<string>>(new Set());
   const [refusal, setRefusal] = useState<string | null>(null);
+  // the row she is adding a new row after
+  const [addingAfter, setAddingAfter] = useState<string | null>(null);
+  const adding = items.find((i) => i.id === addingAfter);
   const columns = 5 + groupIds.length;
 
   const toggleCounts = (id: string) =>
@@ -309,6 +314,15 @@ export function SchemeTable({
         <p role="alert" className="font-medium text-danger">
           {refusal}
         </p>
+      ) : null}
+      {adding ? (
+        <AddRowDialog
+          after={adding.title}
+          onAdd={(row) =>
+            onItems(addRowAfter(items, adding.courseId, adding.id, row))
+          }
+          onClose={() => setAddingAfter(null)}
+        />
       ) : null}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full border-collapse text-left">
@@ -513,6 +527,14 @@ export function SchemeTable({
                             <span className="sr-only"> for {item.title}</span>
                           </Button>
                         )}
+                        <Button
+                          type="button"
+                          className="px-2 py-1"
+                          onClick={() => setAddingAfter(item.id)}
+                        >
+                          Add a row
+                          <span className="sr-only"> after {item.title}</span>
+                        </Button>
                         <Button
                           type="button"
                           className="px-2 py-1"
