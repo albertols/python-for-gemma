@@ -27,3 +27,14 @@ v1 stores no student data at all.
 - The image links in `template_prompt.md` and `QUESTIONS_FOR_GEMMA.md` now show only on her Mac. The timetable is re-encoded as a committed JSON fixture with group codes and room numbers only (spec appendix A), created in milestone M1.
 - Trade-off: the four files remain in git history. They are the school's teaching calendar, two screenshots of its tab names and the timetable, which Gemma classed as not sensitive. Alberto chose not to rewrite history, which would disrupt both collaborators.
 - Rules out: sending whole textbooks to a model, and any feature that needs names or marks.
+
+## Amendment, 6 December 2026: her topic PowerPoints (M5b Task B.6, B.6b and the M6 gate)
+
+The allowlist now also lets the planner list, by name only, the presentations that belong to a chapter, so each lesson can show its slides. Every rule narrows; none widens what a model sees (still nothing):
+
+- **Where:** only under `{ial,ibdp,igcse}/1. Content/`. A file is listed only when it sits **directly** in a topic's `PP` or `PPs` folder, or is a `.pptx`, `.ppt` or `.key` directly in a numbered chapter folder. Nothing below `PP`/`PPs`, and no other subfolder of a chapter, is ever listed or opened.
+- **Folder names are checked word by word.** Every folder between `1. Content` and the chapter folder may hold only one- or two-digit numbers, a year such as "Y13", and a fixed list of course, unit and subject words (`FOLDER_WORDS`). A folder with any other word (a name, for instance) hides everything below it. The chapter folder must start with a chapter number (optionally after "C", "Ch" or "Chapter"); two numbers joined by "-", "&" or "and" count for both chapters; a year, a date, or a day and month never count.
+- **The denied folder words still win,** with one exact exception: a chapter folder in the chapter position whose name is the chapter number, then "Assessment of", then only listed subject words ("C28 Assessment of a Country as a Market"). These are textbook chapter titles. "Assessments", "Mock Assessment", "Peer Assessment of …" and any "Assessment of" folder deeper inside a topic stay refused. A future textbook title of this shape needs its words added to the list in `allowlist.ts`.
+- **She decides the links.** For IAL and IGCSE the planner only suggests the folder whose number matches the chapter; nothing is linked until she accepts it. Links are stored in the planner's own database.
+
+Each change had a security-first review; the checks on her real folder printed counts and word shapes only. The exact rule for her is in [`docs/security.md`](../security.md).
