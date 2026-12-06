@@ -31,7 +31,7 @@ print("Register:", register)
 # 🧪 TRY IT: create your own list called `subjects` with three subjects
 # you teach, then print() it.
 subjects = ["Business Y11", "Business Y12", "Business Y13"]
-print("Subjects:" , subjects)
+print("Subjects:", subjects)
 
 # ── 2. INDEXING — REACHING ONE ITEM BY POSITION ─────────────────
 # Every item in a list has a position number called an INDEX, and

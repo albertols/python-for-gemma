@@ -1,0 +1,107 @@
+{
+  "board": "Invented Board",
+  "unit": {
+    "code": "U1",
+    "title": "Markets"
+  },
+  "items": [
+    {
+      "id": "ch1",
+      "title": "Demand",
+      "lessons": 3,
+      "chapters": [
+        {
+          "number": "1",
+          "title": "Invented chapter 1"
+        }
+      ],
+      "specPoints": [
+        {
+          "code": "1.1",
+          "title": "Invented point 1"
+        },
+        {
+          "code": "1.2",
+          "title": "Invented point 2"
+        }
+      ]
+    },
+    {
+      "id": "ch2",
+      "title": "Supply",
+      "lessons": 4,
+      "chapters": [
+        {
+          "number": "2",
+          "title": "Invented chapter 2"
+        }
+      ],
+      "specPoints": [
+        {
+          "code": "1.3",
+          "title": "Invented point 3"
+        }
+      ]
+    },
+    {
+      "id": "ch3",
+      "title": "Markets",
+      "lessons": 4,
+      "chapters": [
+        {
+          "number": "3",
+          "title": "Invented chapter 3"
+        }
+      ],
+      "specPoints": [
+        {
+          "code": "1.3",
+          "title": "Invented point 3"
+        }
+      ]
+    },
+    {
+      "id": "ch4",
+      "title": "Prices",
+      "lessons": 2,
+      "chapters": [
+        {
+          "number": "4",
+          "title": "Invented chapter 4"
+        }
+      ],
+      "specPoints": [
+        {
+          "code": "1.4",
+          "title": "Invented point 4"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "page": 11,
+      "text": "Unit 1 Markets\n1.1 Invented point 1\nStudents should be able to describe how an invented demand schedule is drawn."
+    },
+    {
+      "page": 12,
+      "text": "1.2 Invented point 2\nStudents should be able to explain shifts of an invented supply schedule."
+    },
+    {
+      "page": 13,
+      "text": "1.3 Invented point 3\nStudents should be able to apply the invented pricing model to a business case\nand analyse the outcome using the invented equilibrium matrix."
+    },
+    {
+      "page": 14,
+      "text": "1.4 Invented point 4\nStudents should be able to explain invented price controls, invented taxes,\ninvented subsidies and invented price floors."
+    },
+    {
+      "page": 15,
+      "text": "1.5 Invented point 5\nStudents should be able to describe invented market structures."
+    },
+    {
+      "page": 16,
+      "text": "1.6 Invented point 6 (higher level only)\nStudents should be able to calculate an invented elasticity."
+    }
+  ]
+}

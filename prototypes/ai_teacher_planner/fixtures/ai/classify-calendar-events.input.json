@@ -1,0 +1,58 @@
+{
+  "candidates": [
+    {
+      "wordingKey": "geography trip",
+      "text": "Geography trip",
+      "yearGroup": 12,
+      "column": "events"
+    },
+    {
+      "wordingKey": "careers talk p3",
+      "text": "Careers talk P3",
+      "yearGroup": 13,
+      "column": "events"
+    },
+    {
+      "wordingKey": "science conference (selected students)",
+      "text": "Science conference (selected students)",
+      "yearGroup": 11,
+      "column": "events"
+    },
+    {
+      "wordingKey": "sports day",
+      "text": "Sports day",
+      "yearGroup": null,
+      "column": "secondary"
+    },
+    {
+      "wordingKey": "book week",
+      "text": "Book week",
+      "yearGroup": null,
+      "column": "secondary"
+    },
+    {
+      "wordingKey": "y13 photo",
+      "text": "Y13 photo",
+      "yearGroup": 13,
+      "column": "events"
+    },
+    {
+      "wordingKey": "university applications workshop",
+      "text": "University applications workshop",
+      "yearGroup": 12,
+      "column": "events"
+    },
+    {
+      "wordingKey": "no lessons for year 11 - museum day",
+      "text": "No lessons for Year 11 - museum day",
+      "yearGroup": 11,
+      "column": "events"
+    },
+    {
+      "wordingKey": "half day for students",
+      "text": "Half day for students",
+      "yearGroup": null,
+      "column": "secondary"
+    }
+  ]
+}

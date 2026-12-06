@@ -1,0 +1,61 @@
+...@_style
+
+vars: {
+  d2-config: {
+    layout-engine: tala
+  }
+  d2-legend: {
+    l1: "Engine step or use case" {class: concept}
+    l2: "Stored data" {class: win}
+    l3: "Check or teacher gate" {class: warn}
+  }
+}
+
+title: |md
+  # Changes: see it first, then record it
+  A fact or decision is previewed across every plan it touches and stored only when Gemma records it; the head moves only for the proposals she accepts, undo takes back the decisions the change stored, never the facts, and redo puts them back straight after an undo only (stored on the plan; any new head clears it).
+| {near: top-center}
+
+direction: right
+
+change: "A change she enters\nabsence or cancellation, its removal,\nevent confirmations, cover choices,\ntimetable, terms, plan decisions\n(a catch-up option, a move, a merge,\nhomework, unpin, a spare lesson's words),\na calendar re-import" {class: concept}
+moves: "Decision checks (M5)\na new slot pin or a spare's move where a\nlesson cannot go, a merge or homework of\na frozen or past lesson: 422 at preview,\n409 at apply; a rename with no spare there,\na merge that cannot be: 422" {class: warn}
+file: "Calendar file\nread again through the gateway;\nrows diffed by hash, new wordings;\nthe same file: Nothing changed;\nher fixed report dates kept unless\nthe school rewrote them; her own\nlayer is never in it" {class: warn}
+stored: "Stored facts and decisions\ndisruptions, confirmations,\ntimetable, terms, plan decisions" {class: win}
+overlay: "Stored state with the\nchange laid over it\nread only" {class: concept}
+loader: "loadPlanInputs\nthe same loader before\nand after the change" {class: concept}
+preview: "previewChange\none proposal per plan touched (cover\nchoices that settle waiting lessons too);\nlessons and drafts hit, teacher-led\nlessons lost, log entries to write" {class: concept}
+corrections: "Past lessons it hits\nlogged cover or skipped (marked as the\nplanner's), re-set or deleted by a later\nchange; her own answers left alone" {class: concept}
+gate: "Her choice\nRecord and apply · Record,\ndecide later · Cancel (nothing stored);\nboth records off when a pin of the\nchange is not honoured" {class: warn}
+apply: "One transaction\nstore the change and its log entries;\nre-make each accepted plan and\ncompare its key, else 409: nothing kept;\na re-import whose file changed, or a pin\nof the change not honoured: 409;\neach new revision keeps the decision\nrows of its course the change replaced" {class: warn}
+log: "Lesson log\nher answers are\nnever rewritten" {class: win}
+head: "Head revision\nmoves only for accepted\nproposals" {
+  class: win
+  shape: cylinder
+}
+direct: "Direct saves\ntimetable, terms, cancellation,\ncalendar import: record now,\ndecide later" {class: warn}
+undo: "Undo (the head she sees)\none transaction: the course's pins, merges,\nhomework, holds and cover choices put back;\nfacts and school-wide rows stay; 409 if\nthe head moved or a row changed since;\nthe board names the course and asks first" {class: warn}
+redo: "Redo (M6b: the change she undid)\none transaction: its decisions as it\nleft them; 409 unless it is the change just\nundone (plans.redo_id; any new head\nor a redo clears it), or if a row changed since" {class: warn}
+stranded: "Stranded lessons\nderived: head lessons whose slot is\ncancelled, gone or not yet covered;\nthe plan is out of date" {class: concept}
+
+change -> moves: "plan decisions" {class: flow}
+moves -> overlay: "preview\n(stores nothing)" {class: flow}
+change -> overlay: "any other change" {class: flow}
+file -> change: "new rows" {class: flow}
+stored -> overlay: {class: flow}
+overlay -> loader: "inputs after" {class: flow}
+stored -> loader: "inputs before" {class: flow}
+loader -> preview: {class: flow}
+preview -> corrections: {class: flow}
+preview -> gate: "proposals with keys" {class: flow}
+gate -> apply: "record" {class: flow}
+apply -> stored: {class: flow}
+apply -> log: {class: flow}
+apply -> head: "apply only" {class: flow}
+direct -> stored: {class: flow}
+stored -> stranded: "decided later" {class: flow}
+head -> stranded: {class: flow}
+undo -> head: "back to the parent" {class: flow}
+undo -> stored: "decisions only" {class: flow}
+redo -> head: "forward to the undone child" {class: flow}
+redo -> stored: "decisions only" {class: flow}

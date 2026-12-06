@@ -1,0 +1,24 @@
+{
+  "hlItems": [
+    { "id": "h1", "code": "", "title": "Debt and equity financing ratios" },
+    { "id": "h2", "code": "", "title": "Acquisitions (HL extension)" },
+    { "id": "h3", "code": "", "title": "Industrial and employee relations" },
+    {
+      "id": "h4",
+      "code": "",
+      "title": "Simple linear regression in sales forecasting"
+    }
+  ],
+  "coreItems": [
+    { "id": "k1", "code": "", "title": "Introduction to business management" },
+    { "id": "k2", "code": "", "title": "Final accounts" },
+    { "id": "k3", "code": "", "title": "Profitability and liquidity ratios" },
+    {
+      "id": "k4",
+      "code": "",
+      "title": "Introduction to human resource management"
+    },
+    { "id": "k5", "code": "", "title": "Marketing planning" },
+    { "id": "k6", "code": "", "title": "Growth and evolution" }
+  ]
+}
