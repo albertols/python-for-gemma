@@ -1,0 +1,213 @@
+import { addDays, mondayOf } from "@planner/domain";
+import type { AssessmentsData, Term } from "../../api/queries.ts";
+import { dayMonth, fullDay } from "../../lib/dates.ts";
+
+export type AssessmentEntryData = AssessmentsData["entries"][number];
+export type AssessmentWarningData = AssessmentsData["warnings"][number];
+export type ExamEventData = AssessmentsData["examEvents"][number];
+export type ReportWindowData = AssessmentsData["reportWindows"][number];
+
+/** One row for each Monday from the first term's week to the last term's, and any week an assessment or exam falls outside them. */
+export function weeksOf(
+  terms: readonly Pick<Term, "firstPupilDay" | "lastPupilDay">[],
+  entries: readonly AssessmentEntryData[],
+  events: readonly ExamEventData[] = [],
+): string[] {
+  const days = [
+    ...terms.flatMap((t) => [t.firstPupilDay, t.lastPupilDay]),
+    ...entries.flatMap((e) => (e.date === null ? [] : [e.date])),
+    ...events.flatMap((e) => [e.from, e.to]),
+  ].sort();
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (first === undefined || last === undefined) return [];
+  const out: string[] = [];
+  for (let m = mondayOf(first); m <= last; m = addDays(m, 7)) out.push(m);
+  return out;
+}
+
+export const entriesIn = (
+  entries: readonly AssessmentEntryData[],
+  groupId: string,
+  monday: string,
+): AssessmentEntryData[] =>
+  entries.filter(
+    (e) =>
+      e.groupId === groupId &&
+      e.date !== null &&
+      e.date >= monday &&
+      e.date <= addDays(monday, 6),
+  );
+
+export const undatedFor = (
+  entries: readonly AssessmentEntryData[],
+  groupId: string,
+): AssessmentEntryData[] =>
+  entries.filter((e) => e.groupId === groupId && e.date === null);
+
+/** The exam events of the group that touch the week starting on `monday`. */
+export const eventsIn = (
+  events: readonly ExamEventData[],
+  groupId: string,
+  monday: string,
+): ExamEventData[] =>
+  events.filter(
+    (x) =>
+      x.groupIds.includes(groupId) &&
+      x.from <= addDays(monday, 6) &&
+      x.to >= monday,
+  );
+
+/** "Test, 20 marks, a whole lesson". The marks are left out when the type already says them ("20 mark"). */
+export function kindWords(e: AssessmentEntryData): string {
+  const marks =
+    e.marks === null || e.type.includes(String(e.marks))
+      ? []
+      : [`${e.marks} marks`];
+  return [
+    e.type,
+    ...marks,
+    e.slotUse === "whole" ? "a whole lesson" : "part of a lesson",
+  ].join(", ");
+}
+
+/** "30 minutes, 37 with extra time", or "Length not set". */
+export function lengthWords(e: AssessmentEntryData): string {
+  if (e.durationMinutes === null || e.extraTimeMinutes === null)
+    return "Length not set";
+  return `${e.durationMinutes} minutes, ${e.extraTimeMinutes} with extra time`;
+}
+
+/** The day the group sits it, with the department's date beside it when they differ. */
+export function dateWords(e: AssessmentEntryData): string {
+  if (e.date === null) return "No date yet";
+  const own = fullDay(e.date);
+  return e.scheduledDate !== null && e.scheduledDate !== e.date
+    ? `${own} (department date: ${fullDay(e.scheduledDate)})`
+    : own;
+}
+
+export function stateWords(e: AssessmentEntryData): string {
+  switch (e.state) {
+    case "sat":
+      return "Sat";
+    case "not-sat":
+      return "Not sat";
+    case "assumed":
+      return "Assumed sat";
+    case "missed":
+      return "Its lesson did not happen";
+    case "planned":
+      return "Coming up";
+  }
+}
+
+export type SittingBox =
+  | { kind: "sitting"; checked: boolean }
+  | { kind: "check-in"; checked: false }
+  | { kind: "locked"; checked: boolean };
+
+/**
+ * The "Sat" box of a past assessment. One of hers is stored as a sitting;
+ * a drafted one is answered through the lesson log, which only waits for an
+ * answer while it is assumed, so it is ticked from there and otherwise only
+ * shown. Null for one that is today or later, or has no date.
+ */
+export function sittingBox(
+  e: AssessmentEntryData,
+  today: string,
+): SittingBox | null {
+  if (e.date === null || e.date >= today || !e.planned) return null;
+  if (e.origin === "scheme")
+    return { kind: "sitting", checked: e.state === "sat" };
+  return e.state === "assumed"
+    ? { kind: "check-in", checked: false }
+    : { kind: "locked", checked: e.state === "sat" };
+}
+
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six"];
+const countWord = (n: number) => NUMBER_WORDS[n] ?? String(n);
+const termNumber = (id: string) => id.slice(1);
+
+/** What the sentences need that the warning does not carry. */
+export interface WarningNames {
+  /** The title of one of the group's assessments. */
+  titleOf: (groupId: string, itemId: string) => string;
+}
+
+export function warningSentence(
+  w: AssessmentWarningData,
+  names: WarningNames,
+): string {
+  const title = (id: string) => `'${names.titleOf(w.groupId, id)}'`;
+  switch (w.kind) {
+    case "same-week":
+      return `${w.groupId} has ${countWord(w.itemIds.length)} assessments in the week of ${dayMonth(w.weekOf)}`;
+    case "too-few-in-term":
+      return `${w.groupId} has ${
+        w.count === 0
+          ? "no assessments"
+          : `${w.count} assessment${w.count === 1 ? "" : "s"}`
+      } in term ${termNumber(w.termId)}; you need ${w.needed}`;
+    case "no-date":
+      return `${w.groupId}: ${title(w.itemId)} has no date yet`;
+    case "in-exam-week":
+      return `${w.groupId}: ${title(w.itemId)} is dated ${dayMonth(w.date)}, in an exam week (${w.eventText})`;
+    case "no-slot":
+      return `${w.groupId}: ${title(w.itemId)} is dated ${dayMonth(w.date)}, but the plan has no lesson for it`;
+  }
+}
+
+/** The item a warning is about, for its link; null for a warning about a term, and a week names the first. */
+export const warningItem = (w: AssessmentWarningData): string | null =>
+  w.kind === "same-week"
+    ? (w.itemIds[0] ?? null)
+    : w.kind === "too-few-in-term"
+      ? null
+      : w.itemId;
+
+export interface ReportRow extends ReportWindowData {
+  /** One of its dates falls in the next 14 days. */
+  soon: boolean;
+}
+
+const dates = (w: ReportWindowData) =>
+  [w.dataDeadline, w.hodReview, w.sentHome].filter(
+    (d): d is string => d !== null,
+  );
+
+/** The windows with a date in the next 14 days first, then the rest by their first date (unknown last). */
+export function reportRows(
+  windows: readonly ReportWindowData[],
+  today: string,
+): ReportRow[] {
+  const end = addDays(today, 14);
+  const rows = windows.map((w) => ({
+    ...w,
+    soon: dates(w).some((d) => d >= today && d <= end),
+  }));
+  const first = (w: ReportWindowData) => dates(w).sort()[0] ?? "9999";
+  return rows.sort(
+    (a, b) =>
+      Number(b.soon) - Number(a.soon) ||
+      (first(a) < first(b) ? -1 : first(a) > first(b) ? 1 : 0),
+  );
+}
+
+/** The parents' evenings, the ones in the next 14 days first, then by date (unknown last). */
+export function eveningRows<T extends { date: string | null }>(
+  evenings: readonly T[],
+  today: string,
+): (T & { soon: boolean })[] {
+  const end = addDays(today, 14);
+  return evenings
+    .map((e) => ({
+      ...e,
+      soon: e.date !== null && e.date >= today && e.date <= end,
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.soon) - Number(a.soon) ||
+        (a.date ?? "9999").localeCompare(b.date ?? "9999"),
+    );
+}

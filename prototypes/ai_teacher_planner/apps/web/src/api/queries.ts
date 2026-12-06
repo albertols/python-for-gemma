@@ -1951,3 +1951,46 @@ export function useAcceptContentFolderSuggestions(courseId: string) {
     },
   });
 }
+
+export type AssessmentsData = InferResponseType<
+  typeof api.api.assessments.$get,
+  200
+>;
+
+/**
+ * Every group's assessments, the warnings and the report windows (Task 6.4).
+ * Under "board", so a plan change, a check-in answer or a sitting counts it again.
+ */
+export function useAssessments() {
+  return useQuery({
+    queryKey: ["board", "assessments"],
+    queryFn: () => call<AssessmentsData>(() => api.api.assessments.$get()),
+  });
+}
+
+/** Says whether a group sat one of her assessments; a fact, so no plan changes. */
+export function useRecordSitting() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: {
+      courseId: string;
+      itemId: string;
+      groupId: string;
+      sat: boolean;
+    }) =>
+      call<{ sat: boolean }>(() =>
+        api.api.assessments[":courseId"][":itemId"].groups[":groupId"].$put({
+          param: {
+            courseId: a.courseId,
+            itemId: a.itemId,
+            groupId: a.groupId,
+          },
+          json: { sat: a.sat },
+        }),
+      ),
+    onSettled: () => {
+      invalidateBoard(qc);
+      void qc.invalidateQueries({ queryKey: ["checkin"] });
+    },
+  });
+}

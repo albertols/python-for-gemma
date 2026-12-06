@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell.tsx";
+import { AssessmentsScreen } from "./screens/assessments/AssessmentsScreen.tsx";
 import { AuditScreen } from "./screens/audit/AuditScreen.tsx";
 import { BoardScreen } from "./screens/board/BoardScreen.tsx";
 import {
@@ -33,6 +34,7 @@ export function AppRoutes() {
         <Route path="parity/:courseId" element={<ParityScreen />} />
         <Route path="coverage" element={<CoverageCourses />} />
         <Route path="coverage/:courseId" element={<CoverageScreen />} />
+        <Route path="assessments" element={<AssessmentsScreen />} />
         <Route path="hl" element={<HlCourses />} />
         <Route path="hl/:courseId" element={<HlHelperScreen />} />
         <Route path="setup" element={<SetupScreen />} />

@@ -96,7 +96,11 @@ export function CoverageScreen() {
       </h1>
       <p className="text-muted-foreground">
         How much of the specification a group has been taught, and on what
-        evidence.
+        evidence. See{" "}
+        <Link to="/assessments" className="text-link underline">
+          Assessments
+        </Link>{" "}
+        for when each group sits them.
       </p>
       <div className="flex flex-wrap items-end gap-6">
         <label className="flex flex-col gap-1 text-sm font-medium">

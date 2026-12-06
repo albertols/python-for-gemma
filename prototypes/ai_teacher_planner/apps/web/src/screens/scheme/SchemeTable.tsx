@@ -286,6 +286,12 @@ export function SchemeTable({
   suggestionFor: (item: SowItem) => ReactNode;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
+  // a link from the assessment calendar (#item-<id>) lands on its row
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id.startsWith("item-") && items.length > 0)
+      document.getElementById(id)?.scrollIntoView({ block: "center" });
+  }, [items.length]);
   const [counts, setCounts] = useState<Set<string>>(new Set());
   const [refusal, setRefusal] = useState<string | null>(null);
   const columns = 5 + groupIds.length;
@@ -339,6 +345,7 @@ export function SchemeTable({
                 <Fragment key={item.id}>
                   <tr
                     aria-label={item.title}
+                    id={`item-${item.id}`}
                     data-item={item.id}
                     className="border-t border-border align-top"
                     onDragOver={(e) => {

@@ -17,6 +17,7 @@ const NAV = [
   { to: "/scheme", label: "Scheme of work", end: false },
   { to: "/parity", label: "Parity", end: false },
   { to: "/coverage", label: "Coverage", end: false },
+  { to: "/assessments", label: "Assessments", end: false },
   { to: "/hl", label: "HL helper", end: false },
   { to: "/audit", label: "Slot audit", end: false },
   { to: "/setup", label: "Setup", end: true },
