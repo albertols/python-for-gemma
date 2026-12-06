@@ -179,6 +179,15 @@ export function dateWords(e: AssessmentEntryData): string {
     : own;
 }
 
+/** Why one of her assessments cannot be moved on the board, with where its row is; null for one drafted from her rule. */
+export const UNDATED_PLACED =
+  "It is placed by its order in the scheme of work; move its row there.";
+export const DATED_IN_SCHEME = "Its date is set in the scheme of work.";
+export function schemeNote(e: AssessmentEntryData): string | null {
+  if (e.origin !== "scheme") return null;
+  return e.scheduledDate === null ? UNDATED_PLACED : DATED_IN_SCHEME;
+}
+
 export function stateWords(e: AssessmentEntryData): string {
   switch (e.state) {
     case "sat":

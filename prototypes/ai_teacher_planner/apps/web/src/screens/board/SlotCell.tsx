@@ -252,7 +252,8 @@ export function SlotCell({
             },
           )
         : [];
-    const menu = actions.length > 0;
+    // an assessment card has the menu too: "Open the lesson", and no "Move to…" (the scheme sets its place)
+    const menu = actions.length > 0 || card?.kind === "assessment";
     // a planned lesson of the plan can be picked up when "Move to…" would be offered for it
     const moveAction = actions.find((a) => a.id === "move");
     const carriable =

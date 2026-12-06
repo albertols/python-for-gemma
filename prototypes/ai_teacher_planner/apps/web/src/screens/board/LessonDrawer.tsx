@@ -23,6 +23,7 @@ import { layers } from "../../components/ui/layers.ts";
 import { WhyPopover } from "../../components/WhyPopover.tsx";
 import { fullDayWithYear, longDate } from "../../lib/dates.ts";
 import { STATE_LABEL } from "../../lib/plan-words.ts";
+import { DrawerAssessment } from "./AssessmentFacts.tsx";
 import type { CardModel } from "./board-plan.ts";
 import { DrawerHomework } from "./DrawerHomework.tsx";
 import type { LessonAction } from "./move-model.ts";
@@ -73,6 +74,7 @@ export function DrawerFacts({
   whyOpen = false,
   plan = null,
   homework = null,
+  assessment = null,
 }: {
   request: DrawerRequest;
   data: ExplainData | undefined;
@@ -84,6 +86,8 @@ export function DrawerFacts({
   plan?: ReactNode;
   /** The homework set in the lesson and to check in it (B.4): after her plan. */
   homework?: ReactNode;
+  /** An assessment card's own facts: right under the details. */
+  assessment?: ReactNode;
 }) {
   const ids = useId();
   const { card } = request;
@@ -119,9 +123,10 @@ export function DrawerFacts({
           </>
         ) : null}
       </dl>
+      {assessment}
       {plan}
       {homework}
-      {data ? (
+      {card.kind === "assessment" ? null : data ? (
         <WhyPopover explanation={data.explanation} defaultOpen={whyOpen} />
       ) : error ? (
         <p role="alert" className="text-danger">
@@ -332,6 +337,11 @@ export function LessonDrawer({
             data={explain.data}
             error={explain.error?.message ?? null}
             onAction={onAction}
+            assessment={
+              card.kind === "assessment" ? (
+                <DrawerAssessment card={card} />
+              ) : null
+            }
             homework={
               card.kind === "assessment" ? null : (
                 <DrawerHomework

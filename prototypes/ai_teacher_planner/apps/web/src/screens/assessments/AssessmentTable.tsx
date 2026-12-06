@@ -39,7 +39,8 @@ const EVENT_WORDS: Record<ExamEventData["category"], string> = {
   "external-exam": "Official exam",
 };
 
-function SatBox({
+/** The "Sat" box of one assessment, shared with the board's lesson drawer. */
+export function SatBox({
   entry,
   today,
   busy,

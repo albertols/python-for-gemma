@@ -1,23 +1,15 @@
 import { type Group, reportsFor } from "@planner/domain";
-import { useState } from "react";
 import { Link } from "react-router";
-import { ApiError } from "../../api/client.ts";
 import {
   useAssessments,
   useCourses,
-  useRecordCheckIn,
-  useRecordSitting,
   useTerms,
   useToday,
 } from "../../api/queries.ts";
 import { ErrorState, Loading } from "../../components/ui/states.tsx";
 import { AssessmentTable, type TableGroup } from "./AssessmentTable.tsx";
-import {
-  type AssessmentEntryData,
-  answerRequest,
-  type SittingBox,
-} from "./assessments-model.ts";
 import { ReportsPanel } from "./ReportsPanel.tsx";
+import { useAnswerAssessment } from "./use-answer-assessment.ts";
 import { WarningsPanel } from "./WarningsPanel.tsx";
 
 /** Said when a course's plan is behind the lessons: the dates are where a re-plan would put them. */
@@ -35,28 +27,7 @@ export function AssessmentsScreen() {
   const courses = useCourses();
   const terms = useTerms();
   const today = useToday();
-  const sitting = useRecordSitting();
-  const checkIn = useRecordCheckIn();
-  const [said, setSaid] = useState("");
-  const [problem, setProblem] = useState("");
-
-  const answer = (e: AssessmentEntryData, box: SittingBox, sat: boolean) => {
-    setSaid("");
-    setProblem("");
-    const done = () =>
-      setSaid(`Saved: ${e.groupId} ${sat ? "sat" : "did not sit"} ${e.title}.`);
-    const failed = (err: unknown) =>
-      setProblem(
-        err instanceof ApiError
-          ? err.message
-          : "That could not be saved. Try again.",
-      );
-    const req = answerRequest(e, box, sat);
-    if (req === null) return;
-    const handlers = { onSuccess: done, onError: failed };
-    if (req.kind === "sitting") sitting.mutate(req, handlers);
-    else checkIn.mutate({ entries: req.entries }, handlers);
-  };
+  const { answer, said, problem, busy } = useAnswerAssessment();
 
   const err = assessments.error ?? courses.error ?? terms.error ?? today.error;
   const data = assessments.data;
@@ -119,7 +90,7 @@ export function AssessmentsScreen() {
             groups={groups}
             terms={terms.data}
             today={today.data.date}
-            busy={sitting.isPending || checkIn.isPending}
+            busy={busy}
             onAnswer={answer}
           />
           <ReportsPanel
