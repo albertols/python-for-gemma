@@ -84,6 +84,12 @@ test("coverage of every spec point for 13 1, read from the head the board shows"
     basis: ["assumed"],
     // a-ch2 is on 27 Nov: not sat yet, and ch3 and ch4 are still to teach
     assessedBy: [],
+    comingAssessment: {
+      itemId: "a-ch2",
+      date: "2026-11-27",
+      title: "20 mark",
+      text: "Assessment coming: 20 mark, 27 November",
+    },
     flag: null,
     readFrom: "13 1",
   });

@@ -92,6 +92,9 @@ export function PointRow({
       {row.assessedBy.map((a) => (
         <p key={a.itemId}>{a.text}</p>
       ))}
+      {row.comingAssessment === null ? null : (
+        <p>{row.comingAssessment.text}</p>
+      )}
       {row.flag === null ? null : (
         <p className="flex items-center gap-2 font-semibold text-danger">
           <WarnIcon name="flag" />

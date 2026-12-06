@@ -655,6 +655,14 @@ export const coverageView = z.object({
           text: z.string(),
         }),
       ),
+      comingAssessment: z
+        .object({
+          itemId: z.string(),
+          date: isoDate,
+          title: z.string(),
+          text: z.string(),
+        })
+        .nullable(),
       flag: z.literal("taught-never-assessed").nullable(),
       readFrom: z.string().nullable(),
       note: z.string().nullable(),

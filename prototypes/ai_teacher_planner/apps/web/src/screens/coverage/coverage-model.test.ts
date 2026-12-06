@@ -20,6 +20,7 @@ const row = (over: Partial<Row>): Row => ({
   deliveredItems: [],
   basis: [],
   assessedBy: [],
+  comingAssessment: null,
   flag: null,
   readFrom: null,
   note: null,

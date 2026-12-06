@@ -2,6 +2,7 @@ import {
   assessedSentence,
   type CourseId,
   type CoverageState,
+  comingSentence,
   coverage,
   coverageSentence,
   coverageSummary,
@@ -22,7 +23,8 @@ import { loadPlanning } from "./planning.ts";
 import { headsToPlan } from "./preview-change.ts";
 
 /** One spec point for one group, with words for each sat assessment. */
-export interface CoverageRow extends Omit<SpecCoverage, "assessedBy"> {
+export interface CoverageRow
+  extends Omit<SpecCoverage, "assessedBy" | "comingAssessment"> {
   assessedBy: {
     itemId: string;
     confirmed: boolean;
@@ -30,6 +32,13 @@ export interface CoverageRow extends Omit<SpecCoverage, "assessedBy"> {
     /** "Assessed at chapter level by {title} (you confirmed it)" or "(assumed: its lesson has passed)". */
     text: string;
   }[];
+  /** The first assessment still to come that would assess the point, with "Assessment coming: {title}, 17 December"; null when none. */
+  comingAssessment: {
+    itemId: string;
+    date: IsoDate;
+    title: string;
+    text: string;
+  } | null;
 }
 
 /** What the coverage screen reads for one course and one group (Task 6.5 shows it). */
@@ -128,6 +137,18 @@ export async function coverageFor(
         const title = titles[a.itemId] ?? a.itemId;
         return { ...a, title, text: assessedSentence(title, a.confirmed) };
       }),
+      comingAssessment:
+        r.comingAssessment === null
+          ? null
+          : {
+              ...r.comingAssessment,
+              title:
+                titles[r.comingAssessment.itemId] ?? r.comingAssessment.itemId,
+              text: comingSentence(
+                titles[r.comingAssessment.itemId] ?? r.comingAssessment.itemId,
+                r.comingAssessment.date,
+              ),
+            },
     })),
     summary,
     sentence: coverageSentence(

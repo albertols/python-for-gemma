@@ -561,6 +561,88 @@ describe("coverage", () => {
   });
 });
 
+describe("an assessment still to come", () => {
+  // a-ch4 covers ch4 and is dated 13 Jan 2027, after u1 ends for 13 1 (11 Dec)
+  const { w, plan } = replanned((w) => {
+    const test2 = w.items.find((i) => i.id === "a-ch2");
+    if (!test2?.assessment) throw new Error("no a-ch2");
+    w.items.push({
+      ...test2,
+      id: "a-ch4",
+      order: 7,
+      title: "Prices test",
+      assessment: {
+        ...test2.assessment,
+        date: "2027-01-13",
+        covers: ["ch4"],
+      },
+    });
+  });
+
+  test("a unit that has ended is not flagged while an assessment covering it is planned; the row says it is coming", () => {
+    expect(
+      plan.assessments.find((a) => a.groupId === "13 1" && a.itemId === "a-ch4")
+        ?.slotKey,
+    ).toMatch(/^13 1\|2027-01-13\|/);
+    expect(row("sp4", { w, plan, today: "2026-12-16" })).toMatchObject({
+      state: "taught",
+      assessedBy: [],
+      flag: null,
+      comingAssessment: { itemId: "a-ch4", date: "2027-01-13" },
+    });
+    // a point nothing is coming for has no coming assessment
+    expect(row("sp1", { w, plan, today: "2026-12-16" }).comingAssessment).toBe(
+      null,
+    );
+  });
+
+  test("after its day it counts once sat, and the point is flagged when she says it was not sat", () => {
+    const after = { w, plan, today: "2027-01-20" };
+    expect(row("sp4", after)).toMatchObject({
+      assessedBy: [{ itemId: "a-ch4", confirmed: false }],
+      comingAssessment: null,
+      flag: null,
+    });
+    expect(
+      row("sp4", {
+        ...after,
+        sittings: [{ itemId: "a-ch4", groupId: "13 1", sat: false }],
+      }),
+    ).toMatchObject({
+      assessedBy: [],
+      comingAssessment: null,
+      flag: "taught-never-assessed",
+    });
+  });
+
+  test("a draft from her rule still to come counts as coming too", () => {
+    const draft: DraftPlacement = {
+      draftId: "draft:ial-business-u4:t2",
+      reportKey: "t2" as DraftPlacement["reportKey"],
+      reportName: "Term 2 report",
+      deadline: "2027-02-12",
+      groupId: "13 1",
+      slotKey: "13 1|2027-01-11|5",
+      slotUse: "in-lesson",
+      marks: 20,
+      durationMinutes: 30,
+      covers: ["ch4"],
+      window: { from: "2027-01-29", to: "2027-02-05" },
+      fallback: false,
+      state: "planned",
+    };
+    expect(
+      row("sp4", { plan: { ...head, drafts: [draft] }, today: "2026-12-16" }),
+    ).toMatchObject({
+      flag: null,
+      comingAssessment: {
+        itemId: "draft:ial-business-u4:t2",
+        date: "2027-01-11",
+      },
+    });
+  });
+});
+
 describe("tracks (IB)", () => {
   // ibWorld: IB S (core) teaches k1, k2, k3; IB H (hl) teaches h1, h2 and p3.
   // k1 → ch1, k2 → ch2, k3 → ch3, h1 → ch6 (the HL-only sp6), and h2 → ch3:
@@ -610,6 +692,92 @@ describe("tracks (IB)", () => {
       linkedItems: ["h1"],
       readFrom: "IB H",
     });
+  });
+});
+
+describe("IB S assessments count for IB H's HL content (her answer, 6 Dec)", () => {
+  // ch3 also holds HL content (sp6), taught to IB H as h2 (ch3). IB S sits
+  // a-k3, covering k3 (ch3), on Thursday 17 Dec; a-k1 (ch1) on 26 Nov.
+  const world = (): CoverageWorld => {
+    const w: PlanInputs = ibWorld();
+    const refs: Record<string, string[]> = {
+      k1: ["ch1"],
+      k2: ["ch2"],
+      k3: ["ch3"],
+      h1: ["ch6"],
+      h2: ["ch3"],
+    };
+    const assessment = (
+      id: string,
+      order: number,
+      date: string,
+      covers: string[],
+    ) => ({
+      ...(w.items[0] as PlanInputs["items"][number]),
+      id,
+      order,
+      kind: "assessment" as const,
+      lessons: 0,
+      title: id,
+      packRefs: [],
+      assessment: {
+        date,
+        type: "Test",
+        marks: 20,
+        durationMinutes: 30,
+        slotUse: "in-lesson" as const,
+        status: "planned" as const,
+        covers,
+      },
+    });
+    const base = coverageWorld().pack;
+    return {
+      ...w,
+      items: [
+        ...w.items.map((i) => ({ ...i, packRefs: refs[i.id] ?? [] })),
+        assessment("a-k1", 1.5, "2026-11-26", ["k1"]),
+        assessment("a-k3", 3.5, "2026-12-17", ["k3"]),
+      ],
+      pack: {
+        ...base,
+        courseId: w.courseId,
+        chapters: base.chapters.map((c) =>
+          c.id === "ch3" ? { ...c, specPointIds: ["sp3", "sp6"] } : c,
+        ),
+      },
+    };
+  };
+  const w = world();
+  const plan = sequence(w);
+  const sp6 = (today: string, sittings: AssessmentSitting[] = []) =>
+    row("sp6", { w, plan, groupId: "IB H", today, sittings });
+
+  test("an HL-only point is assessed by IB S's assessment of a chapter its HL item shares", () => {
+    expect(sp6("2026-12-21")).toMatchObject({
+      linkedItems: ["h1", "h2"],
+      readFrom: "IB H",
+      assessedBy: [{ itemId: "a-k3", confirmed: false }],
+    });
+    // IB S said it was sat
+    expect(
+      sp6("2026-12-21", [{ itemId: "a-k3", groupId: "IB S", sat: true }])
+        .assessedBy,
+    ).toEqual([{ itemId: "a-k3", confirmed: true }]);
+  });
+
+  test("before IB S sits it, it is coming for IB H", () => {
+    expect(sp6("2026-12-16")).toMatchObject({
+      assessedBy: [],
+      flag: null,
+      comingAssessment: { itemId: "a-k3", date: "2026-12-17" },
+    });
+  });
+
+  test("an IB S assessment of a chapter no HL item shares does not count", () => {
+    // a-k1 covers k1 (ch1); neither h1 (ch6) nor h2 (ch3) is taught from ch1
+    expect(sp6("2026-12-21").assessedBy.map((a) => a.itemId)).not.toContain(
+      "a-k1",
+    );
   });
 });
 

@@ -3,6 +3,7 @@
 // first, a lesson still planned on a past day assumed. It plans nothing.
 import type { IsoDate } from "./dates.ts";
 import { slotDate } from "./history.ts";
+import { dayMonth } from "./hl.ts";
 import type { CurriculumPack, SpecPoint } from "./pack.ts";
 import {
   type DraftPlacement,
@@ -135,7 +136,12 @@ export interface SpecCoverage {
   basis: TaughtBasis[];
   /** Her assessments (scheme order) then the drafts from her rule (slot order) that cover a linked item and that the group read has sat. */
   assessedBy: { itemId: string; confirmed: boolean }[];
-  /** Raised only when the point is taught, nothing assessed it, and the unit has ended for the group read. */
+  /**
+   * The first assessment (hers or a draft) still to come that would assess the
+   * point: planned for the group read on a slot today or later. Null when none.
+   */
+  comingAssessment: { itemId: string; date: IsoDate } | null;
+  /** Raised only when the point is taught, nothing assessed it, nothing that would is still to come, and the unit has ended for the group read. */
   flag: "taught-never-assessed" | null;
   /**
    * The group whose lessons are read: the group itself, or, for an HL group's
@@ -176,8 +182,14 @@ const ANOTHER_YEAR = "Taught in another year";
  * logged or stored as sat is confirmed, logged or stored as not sat is left
  * out, else its slot passed in the same sense makes it assumed sat.
  *
- * "Taught, never assessed" is raised at the unit's end: every item of the
- * reading track that reaches the unit is delivered. For a course that
+ * An HL group's HL-only point is also assessed by the core group's
+ * assessments (hers and drafts, read for the core group) whose covered items
+ * share a chapter with one of its linked HL items.
+ *
+ * "Taught, never assessed" is raised at the unit's end (every item of the
+ * reading track that reaches the unit is delivered) and only when no
+ * assessment that would assess the point is still to come
+ * (`comingAssessment`): one not sat or missed does not hold the flag back. For a course that
  * continues after this year (`continuesAfter`), a unit with a point not in
  * this year's scheme has not ended, so none of its points is flagged.
  */
@@ -251,31 +263,90 @@ export function coverage(args: {
     sittings: args.sittings,
     today,
   });
-  /** Sat for coverage: true when confirmed, false when assumed, null when left out. */
-  const asSat = (s: SittingState): boolean | null =>
-    s === "sat" ? true : s === "assumed" ? false : null;
-  const assessedBy = (linked: readonly string[], g: GroupId) => {
-    const covers = (ids: readonly string[]) =>
-      ids.some((id) => linked.includes(id));
-    const out: { itemId: string; confirmed: boolean }[] = [];
+  /** One assessment (hers or a draft) for one group: where it stands and the date of its slot, if placed. */
+  interface Candidate {
+    itemId: string;
+    state: SittingState;
+    date: IsoDate | null;
+  }
+  /** The assessments group `g` sits that cover an item `covers` accepts: hers in scheme order, then the drafts in slot order. */
+  const candidates = (
+    covers: (ids: readonly string[]) => boolean,
+    g: GroupId,
+  ): Candidate[] => {
+    const out: Candidate[] = [];
     for (const item of ordered) {
       if (item.kind !== "assessment" || !item.assessment) continue;
       if (!covers(item.assessment.covers)) continue;
-      const sat = asSat(sitting.hers(item, g));
-      if (sat !== null) out.push({ itemId: item.id, confirmed: sat });
+      const placed = head.assessments.find(
+        (a) => a.groupId === g && a.itemId === item.id,
+      );
+      out.push({
+        itemId: item.id,
+        state: sitting.hers(item, g),
+        date: placed ? slotDate(placed.slotKey) : null,
+      });
     }
     const drafts = draftsOf(head)
       .filter((d) => d.groupId === g && covers(d.covers))
       .sort((a, b) =>
         a.slotKey < b.slotKey ? -1 : a.slotKey > b.slotKey ? 1 : 0,
       );
-    for (const d of drafts) {
-      const sat = asSat(sitting.draft(d));
-      if (sat !== null && !out.some((a) => a.itemId === d.draftId))
-        out.push({ itemId: d.draftId, confirmed: sat });
-    }
+    for (const d of drafts)
+      if (!out.some((c) => c.itemId === d.draftId))
+        out.push({
+          itemId: d.draftId,
+          state: sitting.draft(d),
+          date: slotDate(d.slotKey),
+        });
     return out;
   };
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  /**
+   * The assessments that would assess a point whose linked items are
+   * `linked`, read for group `reader`. For an HL group's HL-only point, IB S's
+   * assessments count too (her answer of 6 Dec: the HL content is in the same
+   * assessment as an extra or a different question) when what they cover
+   * shares a chapter with a linked HL item; they are read for the core group.
+   */
+  const assessmentsFor = (
+    linked: readonly SowItem[],
+    reader: GroupId,
+    track: "core" | "hl",
+  ): Candidate[] => {
+    const ids = new Set(linked.map((i) => i.id));
+    const own = candidates(
+      (covers) => covers.some((id) => ids.has(id)),
+      reader,
+    );
+    if (track !== "hl" || coreGroup.id === reader) return own;
+    const chapters = new Set(linked.flatMap((i) => i.packRefs));
+    const shares = (covers: readonly string[]) =>
+      covers.some((id) =>
+        (itemById.get(id)?.packRefs ?? []).some((c) => chapters.has(c)),
+      );
+    const core = candidates(shares, coreGroup.id).filter(
+      (c) => !own.some((o) => o.itemId === c.itemId),
+    );
+    return [...own, ...core];
+  };
+  /** Sat for coverage: true when confirmed, false when assumed, null when left out. */
+  const asSat = (s: SittingState): boolean | null =>
+    s === "sat" ? true : s === "assumed" ? false : null;
+  const assessedBy = (list: readonly Candidate[]) =>
+    list.flatMap((c) => {
+      const confirmed = asSat(c.state);
+      return confirmed === null ? [] : [{ itemId: c.itemId, confirmed }];
+    });
+  /** The first assessment still to come on a placed slot, today or later. */
+  const coming = (list: readonly Candidate[]) =>
+    list
+      .filter(
+        (c): c is Candidate & { date: IsoDate } =>
+          c.state === "planned" && c.date !== null && c.date >= today,
+      )
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+      .map((c) => ({ itemId: c.itemId, date: c.date }))[0] ?? null;
   /** Every item of the track that reaches the unit is delivered for the group: the unit has ended. */
   const unitEnded = (unitId: string, track: "core" | "hl", g: GroupId) =>
     taughtBy(track, g)
@@ -292,6 +363,7 @@ export function coverage(args: {
     deliveredItems: [] as string[],
     basis: [] as TaughtBasis[],
     assessedBy: [] as { itemId: string; confirmed: boolean }[],
+    comingAssessment: null,
     flag: null,
     readFrom: null,
   });
@@ -327,7 +399,9 @@ export function coverage(args: {
           ? "partial"
           : "not-started";
     const linkedIds = linked.map((i) => i.id);
-    const assessed = assessedBy(linkedIds, reader);
+    const list = assessmentsFor(linked, reader, track);
+    const assessed = assessedBy(list);
+    const next = coming(list);
     return {
       ...base(p),
       state,
@@ -335,9 +409,11 @@ export function coverage(args: {
       deliveredItems: done.map((i) => i.id),
       basis: [...new Set(linkedSpans.flatMap((s) => s.basis))].sort(),
       assessedBy: assessed,
+      comingAssessment: next,
       flag:
         state === "taught" &&
         assessed.length === 0 &&
+        next === null &&
         unitEnded(p.unitId, track, reader)
           ? "taught-never-assessed"
           : null,
@@ -415,6 +491,11 @@ export function coverageSentence(
       ? ""
       : ` (the course ends ${MONTHS[Number(month) - 1] ?? month} ${year})`;
   return `${parts.join(", ")}${ends}`;
+}
+
+/** "Assessment coming: {title}, 17 December". */
+export function comingSentence(title: string, date: IsoDate): string {
+  return `Assessment coming: ${title}, ${dayMonth(date)}`;
 }
 
 /** "Assessed at chapter level by {title}", and whether she confirmed it or it is assumed. */
