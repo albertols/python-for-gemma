@@ -1784,6 +1784,32 @@ export function useParity(courseId: string) {
   });
 }
 
+/** What the coverage screen reads: GET /api/coverage/{courseId}?groupId= (Task 6.5). */
+export type CoverageData = InferResponseType<
+  (typeof api.api.coverage)[":courseId"]["$get"],
+  200
+>;
+
+/**
+ * Coverage of the course's locked pack for one group. Under "board", so a
+ * change to the plan, a lesson-log answer or a sitting counts it again. A
+ * pack that is not locked is a 409 the screen turns into one message.
+ */
+export function useCoverage(courseId: string, groupId: string) {
+  return useQuery({
+    queryKey: ["board", "coverage", courseId, groupId],
+    enabled: groupId !== "",
+    retry: false,
+    queryFn: () =>
+      call<CoverageData>(() =>
+        api.api.coverage[":courseId"].$get({
+          param: { courseId },
+          query: { groupId },
+        }),
+      ),
+  });
+}
+
 /** One group's catch-up options before one checkpoint; null while none is open. Stores nothing. */
 export function useCatchUpOptions(
   courseId: string,

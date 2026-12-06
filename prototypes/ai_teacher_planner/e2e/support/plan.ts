@@ -23,7 +23,9 @@ export async function resetTo(
     | "m2c-list-locked"
     | "m3-short"
     | "m6-igcse"
-    | "m6-assessment-past",
+    | "m6-assessment-past"
+    | "m6-coverage"
+    | "m2-draft-pack",
 ): Promise<void> {
   const res = await request.post("/api/test/reset", {
     headers: TEST,

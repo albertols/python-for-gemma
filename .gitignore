@@ -37,6 +37,8 @@ node_modules/
 *.tsbuildinfo
 .vite/
 coverage/
+# the planner's coverage screen is source, not a test report
+!prototypes/ai_teacher_planner/apps/web/src/screens/coverage/
 playwright-report/
 **/test-results/
 blob-report/

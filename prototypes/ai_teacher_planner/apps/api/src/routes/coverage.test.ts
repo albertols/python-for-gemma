@@ -171,3 +171,31 @@ test("coverage is the teacher's: a head of department may not see it", async () 
   expect(res.status).toBe(403);
   expect(res.body.error.code).toBe("forbidden");
 });
+
+// Task 6.5: the browser state "m6-coverage" (m2-planned, then ch1 to ch4
+// declared done for 13 1 and a-ch2 dated and sat on 13 Nov) is the world of
+// scenario 11: the unit has ended for 13 1, a-ch2 assesses ch1 and ch2, and
+// nothing assesses ch4.
+test("m6-coverage: 13 1's unit has ended; ch4's points were never assessed, ch1's were", async () => {
+  const app = await planner("m6-coverage");
+  const { status, body } = await get(app, url("13 1"));
+  expect(status).toBe(200);
+  const row = (code: string) =>
+    body.rows.find((r: Json) => r.code === code) as Json;
+  const sp4 = body.rows.find((r: Json) => r.specPointId === "sp4") as Json;
+  const sp1 = body.rows.find((r: Json) => r.specPointId === "sp1") as Json;
+  expect(sp4).toMatchObject({
+    state: "taught",
+    flag: "taught-never-assessed",
+    basis: ["declared"],
+  });
+  expect(sp1).toMatchObject({ state: "taught", flag: null });
+  expect(sp1.assessedBy).toHaveLength(1);
+  expect(sp1.assessedBy[0].confirmed).toBe(true);
+  expect(row(sp1.code)).toBeDefined();
+  // the other groups have not moved
+  const other = await get(app, url("13 3"));
+  expect(other.body.rows.find((r: Json) => r.specPointId === "sp4").state).toBe(
+    "not-started",
+  );
+});

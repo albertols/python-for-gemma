@@ -21,6 +21,7 @@ export const SEED_STATES = [
   "m4-ib",
   "m6-igcse",
   "m6-assessment-past",
+  "m6-coverage",
 ] as const;
 export type SeedState = (typeof SEED_STATES)[number];
 
@@ -30,7 +31,7 @@ const PLANNED_ON = "2026-10-26";
 const GROUPS = ["13 1", "13 3", "13 5"];
 /** "m3-short" re-plans as on the browser tests' today. */
 const SHORT_ON = "2026-11-20";
-/** "m6-assessment-past" dates a-ch2 on this day, a week before the browser tests' today. */
+/** "m6-assessment-past" and "m6-coverage" date a-ch2 on this day, a week before the browser tests' today. */
 const PAST_TEST_ON = "2026-11-13";
 
 /**
@@ -62,6 +63,8 @@ const PAST_TEST_ON = "2026-11-13";
  * - "m6-assessment-past": "m2-planned", except that a-ch2 is dated 13 Nov 2026 before the
  *   first plan is made, so on 20 Nov every Year 13 group's a-ch2 has passed (13 Nov for
  *   13 1 and 13 5, 17 Nov for 13 3) and the check-in asks whether it was sat (M6, Task 6.4).
+ * - "m6-coverage": the same as "m6-assessment-past". The caller then declares ch1 to ch4 done
+ *   for 13 1 and stores that 13 1 sat a-ch2 on 13 Nov (`seedCoverage`, M6 Task 6.5).
  * The database must hold the seed (firstRun) and the synthetic calendar already.
  */
 export async function seedM2(
@@ -111,7 +114,7 @@ export async function seedM2(
     repos,
     packs,
     COURSE,
-    state === "m6-assessment-past"
+    state === "m6-assessment-past" || state === "m6-coverage"
       ? scheme.map((i) =>
           i.id === "a-ch2" && i.assessment
             ? { ...i, assessment: { ...i.assessment, date: PAST_TEST_ON } }

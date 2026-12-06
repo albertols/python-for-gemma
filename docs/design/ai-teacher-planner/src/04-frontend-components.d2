@@ -18,7 +18,7 @@ grid-gap: 70
 
 screens: "Screens built" {
   class: group
-  grid-rows: 3
+  grid-rows: 4
   grid-columns: 3
   grid-gap: 16
 
@@ -30,6 +30,7 @@ screens: "Screens built" {
   packreview: "Curriculum and pack review\ncourses, units, spec points,\nchapter links, AI reasons, lock" {class: ai}
   hlmap: "HL prerequisite map (M4)\nfrom Groups and courses and the scheme:\nwhat each HL topic needs first,\nAsk Claude, then accept, edit or reject\neach suggestion (her own Change too);\nlock when none waits, unlock asks first" {class: ai}
   parity: "Parity (M3)\nslack before each checkpoint in words\n(level, N spare, N short) with an icon,\neach group's next lesson on the fresh\nplan, the gap only beyond the jitter,\njitter line, teacher-led lessons missed\nper unit; a short cell: See options,\neach with a Preview (apply or cancel);\nIB: \"different tracks, nothing to compare\"" {class: concept}
+  coverage: "Coverage (M6)\none group at a time, the locked pack as units\nand points: state in words with an icon\n(taught, partly, not started, not in your\nscheme), the evidence (declared, assumed\ntaught, logged, cover work), the assessment\nthat covers it and Taught, never assessed;\nshow everything, gaps only or flagged only;\na unit taught in another year is collapsed;\na draft pack says to review and lock it first" {class: concept}
   hlhelper: "HL helper (M4)\nrunway in words with an icon,\nteachable now with reasons, unlocks on\n(after IB S finishes ...), blocked;\nnext fortnight: Teach instead menu\n(Ready to teach / Not ready yet) previews\na slot pin; Finish by... previews a\ndeadline; Paper 3 mock; flags" {class: concept}
 }
 
@@ -39,10 +40,9 @@ later: "Screens later" {
   class: group
   style.stroke-dash: 4
   grid-rows: 1
-  grid-columns: 3
+  grid-columns: 2
   grid-gap: 16
 
-  coverage: "Coverage (M6)\ntaught, assessed\nper spec point" {class: later}
   assess: "Assessments (M6)\nand reports\nclashes, deadlines" {class: later}
   resources: "Resources (M7)\nrefresher, cover,\nindependent task" {class: later}
 }

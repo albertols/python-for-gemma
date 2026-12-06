@@ -48,3 +48,48 @@ export async function seedIgcse(
     { id: "r:seed-igcse-first-plan", createdAt: now().toISOString() },
   );
 }
+
+/** The first plan "m2-planned" accepts, and the day the re-plan below is made, as the browser tests' today. */
+const COVERAGE_COURSE = "ial-business-u4";
+const COVERAGE_TODAY = "2026-11-20";
+/** a-ch2 was sat on this day (the state dates it so before the first plan). */
+const COVERAGE_SAT_ON = "2026-11-13";
+
+/**
+ * The world of spec scenario 11, as the browser tests meet it on 20 Nov 2026
+ * (M6 Task 6.5): 13 1 has declared ch1 to ch4 done, so the unit has ended for
+ * it; a-ch2 (dated 13 Nov) covers ch1 and ch2 and 13 1 sat it; nothing
+ * assesses ch4. 13 3 and 13 5 stay where "m2-planned" put them. A new plan is
+ * accepted on top of the first. The browser state "m6-coverage" is
+ * "m6-assessment-past" plus this.
+ */
+export function seedCoverage(
+  repos: Repos,
+  packs: PackStore,
+  now: () => Date,
+): void {
+  const positions = repos.facts.positions(COVERAGE_COURSE).map((p) =>
+    p.groupId === "13 1"
+      ? {
+          ...p,
+          nextLessonId: null,
+          doneItemIds: ["ch1", "ch2", "ch3", "ch4"],
+          asOf: COVERAGE_TODAY,
+        }
+      : p,
+  );
+  savePositions(repos, COVERAGE_COURSE, positions);
+  repos.sittings.set(COVERAGE_COURSE, "a-ch2", "13 1", true, COVERAGE_SAT_ON);
+  const proposal = proposePlan(repos, packs, COVERAGE_COURSE, COVERAGE_TODAY);
+  acceptPlan(
+    repos,
+    packs,
+    COVERAGE_COURSE,
+    COVERAGE_TODAY,
+    {
+      baseRevisionId: repos.plans.head(COVERAGE_COURSE)?.id ?? null,
+      candidateKey: proposal.candidateKey,
+    },
+    { id: "r:seed-coverage-plan", createdAt: now().toISOString() },
+  );
+}
