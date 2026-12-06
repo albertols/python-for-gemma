@@ -217,6 +217,43 @@ describe("coverage", () => {
     ).toEqual([{ itemId: "a-ch2", confirmed: false }]);
   });
 
+  test("an in-lesson assessment whose lesson she logged as skipped or not finished is not assumed sat", () => {
+    // a-ch3 (covering ch3, in-lesson) sits in 13 1's ch4#2 lesson on 11 Dec
+    const a = head.assessments.find(
+      (x) => x.groupId === "13 1" && x.itemId === "a-ch3",
+    );
+    const host = head.placements.find(
+      (p) => p.groupId === "13 1" && p.slotKey === a?.slotKey,
+    );
+    expect(a?.slotUse).toBe("in-lesson");
+    expect(host?.lessonId).toBe("ch4#2");
+    const log = (outcome: "skipped" | "half" | "taught"): LessonLogEntry[] => [
+      {
+        seq: 1,
+        groupId: "13 1",
+        lessonId: "ch4#2",
+        slotKey: a?.slotKey ?? null,
+        outcome,
+        recordedOn: "2026-12-11",
+        note: null,
+      },
+    ];
+    const ids = (o: Options) =>
+      row("sp3", { today: "2026-12-16", ...o }).assessedBy.map((x) => x.itemId);
+    expect(ids({})).toEqual(["a-ch2", "a-ch3"]);
+    expect(ids({ log: log("taught") })).toEqual(["a-ch2", "a-ch3"]);
+    expect(ids({ log: log("skipped") })).toEqual(["a-ch2"]);
+    expect(ids({ log: log("half") })).toEqual(["a-ch2"]);
+    // her sitting row still decides
+    expect(
+      row("sp3", {
+        today: "2026-12-16",
+        log: log("skipped"),
+        sittings: [{ itemId: "a-ch3", groupId: "13 1", sat: true }],
+      }).assessedBy,
+    ).toContainEqual({ itemId: "a-ch3", confirmed: true });
+  });
+
   test("an assessment imported as sat is confirmed", () => {
     const w = coverageWorld();
     w.items = w.items.map((i) =>
@@ -304,6 +341,28 @@ describe("coverage", () => {
       ).toEqual([{ itemId: "draft:ial-business-u4:t1", confirmed: true }]);
     });
 
+    test("a draft in a lesson she logged as skipped is not assumed sat", () => {
+      const host = head.placements.find(
+        (p) => p.slotKey === "13 1|2026-12-14|5",
+      );
+      const log: LessonLogEntry[] = [
+        {
+          seq: 1,
+          groupId: "13 1",
+          lessonId: host?.lessonId ?? "",
+          slotKey: "13 1|2026-12-14|5",
+          outcome: "skipped",
+          recordedOn: "2026-12-14",
+          note: null,
+        },
+      ];
+      expect(host).toBeDefined();
+      expect(
+        row("sp4", { plan: withDraft(draft({})), today: "2026-12-16", log })
+          .assessedBy,
+      ).toEqual([]);
+    });
+
     test("another group's draft is not this group's", () => {
       expect(
         row("sp4", {
@@ -343,6 +402,61 @@ describe("coverage", () => {
     expect(row("sp1", { w, plan, today: "2026-12-16" }).flag).toBe(
       "taught-never-assessed",
     );
+  });
+
+  describe("a course that continues after this year", () => {
+    // nothing assesses ch1 to ch3 either, so only the unit's end decides
+    const unassessed = (w: CoverageWorld) => {
+      w.items = w.items.filter((i) => i.kind !== "assessment");
+    };
+
+    test("a unit with points not in this year's scheme has not ended: nothing is flagged early", () => {
+      // ch4 (sp4) and ch5 (sp5) are next year's
+      const { w, plan } = replanned((w) => {
+        unassessed(w);
+        w.items = w.items.filter((i) => i.id !== "ch4");
+      });
+      const on16 = (id: string, continuesAfter: boolean) =>
+        row(id, { w, plan, today: "2026-12-16", continuesAfter });
+      for (const id of ["sp1", "sp2", "sp3"]) {
+        expect(on16(id, true)).toMatchObject({
+          state: "taught",
+          assessedBy: [],
+          flag: null,
+        });
+        // a one-year course: a chapter she left out does not hold the unit open
+        expect(on16(id, false).flag).toBe("taught-never-assessed");
+      }
+    });
+
+    test("a unit wholly in this year's scheme is still flagged at its end", () => {
+      const { w, plan } = replanned((w) => {
+        unassessed(w);
+        // ch4 links sp5 too, so every point of u1 is in this year's scheme
+        w.pack = {
+          ...w.pack,
+          chapters: w.pack.chapters.map((c) =>
+            c.id === "ch4" ? { ...c, specPointIds: ["sp4", "sp5"] } : c,
+          ),
+        };
+      });
+      const at = (today: string) =>
+        rows({ w, plan, today, continuesAfter: true })
+          .filter((r) => r.unitId === "u1" && r.state !== "out-of-scope")
+          .map((r) => [r.specPointId, r.flag]);
+      expect(at("2026-12-16")).toEqual([
+        ["sp1", "taught-never-assessed"],
+        ["sp2", "taught-never-assessed"],
+        ["sp3", "taught-never-assessed"],
+        ["sp4", "taught-never-assessed"],
+        ["sp5", "taught-never-assessed"],
+      ]);
+      // before ch4 ends (planned without assessments, ch4 is not started on 30 Nov), nothing
+      expect(row("sp4", { w, plan, today: "2026-11-30" }).state).toBe(
+        "not-started",
+      );
+      expect(at("2026-11-30").every(([, flag]) => flag === null)).toBe(true);
+    });
   });
 
   test("a chapter removed from the scheme leaves its points 'not in your scheme'", () => {

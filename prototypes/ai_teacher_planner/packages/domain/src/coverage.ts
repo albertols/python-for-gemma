@@ -99,10 +99,15 @@ const ANOTHER_YEAR = "Taught in another year";
  *
  * Sat assessments: one of hers with a sitting row `sat: true` or status `sat`
  * is confirmed; a `sat: false` row leaves it out; else its slot for the group,
- * on a day before `today` and not cancelled since, makes it assumed sat
- * (`confirmed: false`). A draft: logged or stored as sat is confirmed, logged
- * or stored as not sat is left out, else its slot before `today` (not
- * cancelled) makes it assumed sat.
+ * on a day before `today`, not cancelled since and not a lesson she logged as
+ * skipped or not finished, makes it assumed sat (`confirmed: false`). A draft:
+ * logged or stored as sat is confirmed, logged or stored as not sat is left
+ * out, else its slot passed in the same sense makes it assumed sat.
+ *
+ * "Taught, never assessed" is raised at the unit's end: every item of the
+ * reading track that reaches the unit is delivered. For a course that
+ * continues after this year (`continuesAfter`), a unit with a point not in
+ * this year's scheme has not ended, so none of its points is flagged.
  */
 export function coverage(args: {
   pack: CurriculumPack;
@@ -169,9 +174,23 @@ export function coverage(args: {
 
   const logged = loggedOutcomes(log, head.placements);
   const slotStatus = new Map(slots.map((s) => [s.key, s.status]));
-  /** A slot on a day before today that has not been cancelled since the plan was made. */
+  /** Slots whose lesson she logged as skipped or not finished (half): an assessment in that lesson did not happen as planned. */
+  const notTaughtThere = new Set<string>();
+  for (const p of head.placements) {
+    if (p.slotKey === null) continue;
+    const shown =
+      logged.get(`${p.groupId}\u0000${p.lessonId}\u0000${p.slotKey}`) ??
+      p.state;
+    if (shown === "skipped" || shown === "half") notTaughtThere.add(p.slotKey);
+  }
+  /**
+   * A slot on a day before today that has not been cancelled since the plan
+   * was made, and whose lesson she did not log as skipped or not finished.
+   */
   const passed = (slotKey: string) =>
-    slotDate(slotKey) < today && slotStatus.get(slotKey) !== "cancelled";
+    slotDate(slotKey) < today &&
+    slotStatus.get(slotKey) !== "cancelled" &&
+    !notTaughtThere.has(slotKey);
   const satHers = (item: SowItem, g: GroupId): boolean | null => {
     const row = args.sittings.find(
       (s) => s.itemId === item.id && s.groupId === g,
@@ -234,7 +253,7 @@ export function coverage(args: {
     readFrom: null,
   });
 
-  return pack.specPoints.map((p): SpecCoverage => {
+  const rows = pack.specPoints.map((p): SpecCoverage => {
     if (!inScope.has(p.unitId))
       return { ...base(p), state: "out-of-scope", note: ANOTHER_YEAR };
     if (p.level === "hl-only" && group.track === "core")
@@ -283,6 +302,15 @@ export function coverage(args: {
       note: null,
     };
   });
+  if (!args.continuesAfter) return rows;
+  // A course that runs past this school year has this year's scheme only: a
+  // unit with a point not in it carries on next year, so it has not ended.
+  const continuing = new Set(
+    rows.filter((r) => r.state === "not-in-scheme").map((r) => r.unitId),
+  );
+  return rows.map((r) =>
+    r.flag !== null && continuing.has(r.unitId) ? { ...r, flag: null } : r,
+  );
 }
 
 /** How many points are in each state, and how many are flagged. */
