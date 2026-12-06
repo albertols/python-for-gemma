@@ -104,7 +104,7 @@ export interface PlanStatus {
   canUndo: boolean;
   /** M6b: the plan undo goes back to (the head's parent), by id and label; null for a first plan or none. */
   parent: { id: string; label: string } | null;
-  /** M6b: the change she undid last, which redo puts back; null until an undo, and again once a newer plan is accepted. */
+  /** M6b: the change she undid last, which redo puts back; stored by undo (`plans.redo_id`); null until an undo, and again once a redo or a newer plan is accepted. */
   redo: { id: string; label: string } | null;
   /** False when there is no plan, or a new plan made today would differ (see `isUpToDate`). */
   upToDate: boolean;
@@ -147,7 +147,7 @@ export function planStatus(
       : null;
   const parent =
     head.parentId === null ? null : repos.plans.brief(head.parentId);
-  const undone = repos.plans.lastChild(head.id);
+  const undone = repos.plans.redoOffer(courseId);
   return {
     head,
     canUndo: head.parentId !== null,

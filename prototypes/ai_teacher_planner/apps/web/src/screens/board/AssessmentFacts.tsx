@@ -29,6 +29,7 @@ export function assessmentItemId(card: Pick<CardModel, "id">): string {
 export function AssessmentFacts({
   entry,
   covers,
+  rule = null,
   today,
   busy,
   onAnswer,
@@ -37,6 +38,8 @@ export function AssessmentFacts({
 }: {
   entry: AssessmentEntryData;
   covers: readonly string[];
+  /** A draft's own reason and notice, from the card; null for one of hers. */
+  rule?: { reason: string; notice: string | null } | null;
   today: string;
   busy: boolean;
   onAnswer: (e: AssessmentEntryData, box: SittingBox, sat: boolean) => void;
@@ -58,6 +61,8 @@ export function AssessmentFacts({
         <p className="font-medium">{entry.extraTimeWarning}</p>
       )}
       {covers.length === 0 ? null : <p>Covers: {covers.join(", ")}</p>}
+      {rule === null ? null : <p>{rule.reason}</p>}
+      {rule?.notice ? <p className="font-medium">{rule.notice}</p> : null}
       <p>{stateWords(entry)}</p>
       <SatBox entry={entry} today={today} busy={busy} onAnswer={onAnswer} />
       <div aria-live="polite">
@@ -99,16 +104,19 @@ export function DrawerAssessment({ card }: { card: CardModel }) {
         {assessments.error.message}
       </p>
     );
-  if (!entry || !today.data)
+  if (!assessments.data || !today.data)
     return (
       <p role="status" className="text-muted-foreground">
         Loading the assessment...
       </p>
     );
+  if (!entry)
+    return <p role="status">This assessment is not in the plan any more.</p>;
   return (
     <AssessmentFacts
       entry={entry}
       covers={card.rule?.covers ?? []}
+      rule={card.rule ?? null}
       today={today.data.date}
       busy={busy}
       onAnswer={answer}

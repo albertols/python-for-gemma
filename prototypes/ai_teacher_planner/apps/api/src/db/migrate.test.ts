@@ -42,6 +42,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0020_content_folder_links",
     "0021_content_folder_links_many",
     "0022_assessment_sittings",
+    "0023_plan_redo",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -92,6 +93,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0020_content_folder_links" },
     { version: "0021_content_folder_links_many" },
     { version: "0022_assessment_sittings" },
+    { version: "0023_plan_redo" },
   ]);
 });
 
@@ -183,6 +185,7 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     "0020_content_folder_links",
     "0021_content_folder_links_many",
     "0022_assessment_sittings",
+    "0023_plan_redo",
   ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
@@ -217,6 +220,7 @@ test("0016: a revision stored before it keeps its snapshot and has no record of 
     "0020_content_folder_links",
     "0021_content_folder_links_many",
     "0022_assessment_sittings",
+    "0023_plan_redo",
   ]);
   expect(
     db.prepare("select id, snapshot, decisions from plan_revisions").all(),
@@ -244,6 +248,7 @@ test("0018: the lesson log keeps its rows and ids and now takes 'half'", () => {
     "0020_content_folder_links",
     "0021_content_folder_links_many",
     "0022_assessment_sittings",
+    "0023_plan_redo",
   ]);
   put.run("13 1", "c1#2", null, "half", "2026-11-16", "ran out of time");
   expect(
@@ -270,7 +275,11 @@ test("0021: her links keep their rows, and a chapter can now have two folders", 
   expect(() => put.run("c", "ch27", "ial/1. Content/C27 B", "t3")).toThrow();
   expect(
     migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
-  ).toEqual(["0021_content_folder_links_many", "0022_assessment_sittings"]);
+  ).toEqual([
+    "0021_content_folder_links_many",
+    "0022_assessment_sittings",
+    "0023_plan_redo",
+  ]);
   put.run("c", "ch27", "ial/1. Content/C27 B", "t3");
   expect(() => put.run("c", "ch27", "ial/1. Content/C27 B", "t4")).toThrow();
   expect(

@@ -6,8 +6,8 @@ import { afterAll, expect, test } from "vitest";
 import { ApiError } from "../errors.ts";
 import { buildTestApp, seededRepos } from "../test-support.ts";
 import { applyPlanChange } from "./apply-change.ts";
-import { proposePlan } from "./propose-plan.ts";
-import { undoPlan } from "./undo-plan.ts";
+import { planStatus, proposePlan } from "./propose-plan.ts";
+import { redoPlan, undoPlan } from "./undo-plan.ts";
 
 // Task F.4 (M4 fixes): undo takes back the course's own decision rows the
 // change that made the head stored; facts and school-wide rows stay (spec 10.8).
@@ -514,7 +514,7 @@ test("undo then redo returns exactly the head she had, with the choice it stored
   await expectSettled(app);
 });
 
-test("two undos, then two redos: each redo is offered in turn and puts its change back", async () => {
+test("two undos, then a redo: only the change undone last is offered, and once redone nothing is", async () => {
   const app = await planner();
   await previewAndApply(app, slotPin());
   const second = await status(app);
@@ -525,18 +525,18 @@ test("two undos, then two redos: each redo is offered in turn and puts its chang
     homework: [{ groupId: "13 3", lessonId: "ch4#2" }],
   });
   const third = await status(app);
-  const d2 = await decisions(app);
   expect((await undo(app, third.head.id)).status).toBe(200);
   expect((await undo(app, second.head.id)).status).toBe(200);
 
   expect((await status(app)).redo).toEqual(brief(second.head));
   expect((await redo(app, second.head.id)).status).toBe(200);
   expect(await decisions(app)).toEqual(d1);
-  expect((await status(app)).redo).toEqual(brief(third.head));
-  expect((await redo(app, third.head.id)).status).toBe(200);
-  expect((await status(app)).head).toEqual(third.head);
-  expect(await decisions(app)).toEqual(d2);
-  await expectSettled(app);
+  // a redo clears the offer: only the change undone last, straight after the undo
+  expect((await status(app)).redo).toBeNull();
+  const again = await redo(app, third.head.id);
+  expect(again.status).toBe(409);
+  expect(again.body.error.code).toBe("stale-redo");
+  expect((await status(app)).head).toEqual(second.head);
 });
 
 test("redo is refused with a plain sentence once a newer plan was accepted, and nothing is stored", async () => {
@@ -629,4 +629,28 @@ test("only the change undone last can be redone: undo R1, accept R2, undo R2, th
   const res = await redo(app, r2.id);
   expect(res.status).toBe(200);
   expect(res.body.head).toEqual(r2);
+});
+
+test("a revision undone before the Redo button existed is never offered or redone", async () => {
+  const { db, repos, packs } = await seededRepos("m2-planned");
+  const first = repos.plans.head(COURSE);
+  if (!first) throw new Error("no head");
+  const child = { ...first, id: "r:later", parentId: first.id, label: "Later" };
+  repos.plans.insertHead(child, COURSE, {});
+  // the old way: the head moved back with no record that she just undid it
+  repos.plans.setHead(COURSE, first.id, null);
+  expect(planStatus(repos, packs, COURSE, "2026-11-24").redo).toBeNull();
+  expect(() => redoPlan(repos, COURSE, child.id)).toThrow(/cannot be redone/);
+  expect(repos.plans.head(COURSE)?.id).toBe(first.id);
+  db.close();
+});
+
+test("an undo offers its change, and any new head clears the offer", async () => {
+  const app = await planner();
+  await previewAndApply(app, slotPin());
+  const head = (await status(app)).head;
+  expect((await undo(app, head.id)).body.redo).toEqual(brief(head));
+  expect((await status(app)).redo).toEqual(brief(head));
+  await shortAndReplanned(app);
+  expect((await status(app)).redo).toBeNull();
 });

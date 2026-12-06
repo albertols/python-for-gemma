@@ -4,7 +4,9 @@ Feature: Undo says what it takes back, asks first, and can be redone
   # saw two identical "Undo last change" buttons: one per course (IAL, IGCSE),
   # with the course only in a screen-reader span. Each button now names its
   # course, asks in an in-page dialog first, and an undo can be redone until a
-  # newer plan is accepted. The API side (redo, its refusals) is in
+  # newer plan is accepted. M6b R.4: Redo is offered only straight after an
+  # undo made with the button (stored on the plan, plans.redo_id), so an old
+  # undone change is never offered. The API side (redo, its refusals) is in
   # apps/api/src/usecases/undo-plan.test.ts; the browser steps are in
   # e2e/steps/undo-redo.steps.ts.
   @e2e

@@ -489,7 +489,7 @@ export const planStatus = z.object({
   canUndo: z.boolean(),
   /** M6b: the plan undo goes back to (the head's parent); null for a first plan. */
   parent: z.object({ id: z.string(), label: z.string() }).nullable(),
-  /** M6b: the change she undid last, which redo puts back; null once a newer plan is accepted. */
+  /** M6b: the change she undid last, which redo puts back; stored by undo, and null until an undo, once a redo or a newer plan is accepted, and for anything undone before the Redo button (migration 0023). */
   redo: z.object({ id: z.string(), label: z.string() }).nullable(),
   upToDate: z.boolean(),
   /** Head lessons and assessments from today on whose slot no longer exists. */

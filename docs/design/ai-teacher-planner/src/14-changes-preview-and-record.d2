@@ -13,7 +13,7 @@ vars: {
 
 title: |md
   # Changes: see it first, then record it
-  A fact or decision is previewed across every plan it touches and stored only when Gemma records it; the head moves only for the proposals she accepts, undo takes back the decisions the change stored, never the facts, and redo puts them back until a newer plan is accepted.
+  A fact or decision is previewed across every plan it touches and stored only when Gemma records it; the head moves only for the proposals she accepts, undo takes back the decisions the change stored, never the facts, and redo puts them back straight after an undo only (stored on the plan; any new head clears it).
 | {near: top-center}
 
 direction: right
@@ -35,7 +35,7 @@ head: "Head revision\nmoves only for accepted\nproposals" {
 }
 direct: "Direct saves\ntimetable, terms, cancellation,\ncalendar import: record now,\ndecide later" {class: warn}
 undo: "Undo (the head she sees)\none transaction: the course's pins, merges,\nhomework, holds and cover choices put back;\nfacts and school-wide rows stay; 409 if\nthe head moved or a row changed since;\nthe board names the course and asks first" {class: warn}
-redo: "Redo (M6b: the change she undid)\none transaction: its decisions as it\nleft them; 409 unless it is the change\nundone last, or if a row changed since" {class: warn}
+redo: "Redo (M6b: the change she undid)\none transaction: its decisions as it\nleft them; 409 unless it is the change just\nundone (plans.redo_id; any new head\nor a redo clears it), or if a row changed since" {class: warn}
 stranded: "Stranded lessons\nderived: head lessons whose slot is\ncancelled, gone or not yet covered;\nthe plan is out of date" {class: concept}
 
 change -> moves: "plan decisions" {class: flow}

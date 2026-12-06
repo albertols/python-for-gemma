@@ -496,16 +496,20 @@ export interface PlanRepo {
   ): void;
   /** What the revision's change replaced; null for no such revision, or one stored before migration 0016. */
   decisionsOf(revisionId: string): RevisionDecisions | null;
-  /** Moves the head to a revision already stored. */
-  setHead(planId: string, revisionId: string): void;
+  /**
+   * Moves the head to a revision already stored, and stores which revision a
+   * redo may put back: the one she just undid (undo passes it), or null (redo
+   * passes null, and a head move that is not an undo leaves nothing to redo).
+   */
+  setHead(planId: string, revisionId: string, redoId: string | null): void;
   /** A revision without its snapshot (its label and parent), or null for no such revision. */
   brief(revisionId: string): RevisionBrief | null;
   /**
-   * The latest revision made on top of this one, without its snapshot: while
-   * this one is the head, that is the change she undid last, which redo puts
-   * back (M6b, Task R.1). Null when nothing was made on top of it.
+   * The revision she undid last, without its snapshot, which redo puts back
+   * (M6b, Task R.4): stored by undo, cleared by redo and by any new head.
+   * Null when there is none, and for anything undone before migration 0023.
    */
-  lastChild(revisionId: string): RevisionBrief | null;
+  redoOffer(planId: string): RevisionBrief | null;
 }
 
 /** A revision's id, plan, parent, label and time, without its snapshot. */

@@ -543,8 +543,11 @@ test("dates before a group's position show a Declared band naming the topics, no
 
 test("a declared band of several topics reads first to last with a count, and keeps the full list for a reader", () => {
   expect(declaredBand(["Demand"])).toBe("Demand");
+  expect(declaredBand(["Demand", "Supply"])).toBe(
+    "Supply (and 1 earlier topic)",
+  );
   expect(declaredBand(["Demand", "Supply", "Markets", "Prices", "Trade"])).toBe(
-    "Demand to Trade (5 topics)",
+    "Trade (and 4 earlier topics)",
   );
   const { slots } = paceWorld();
   const topics = ["Demand", "Supply", "Markets", "Prices", "Trade"];
@@ -561,7 +564,7 @@ test("a declared band of several topics reads first to last with a count, and ke
   const out = html(cellAt(board, "2026-11-16", 5));
   // the face: first to last, never a cut-off list that reads as one chapter
   expect(out).toContain(
-    '<span class="block truncate" title="Demand, Supply, Markets, Prices, Trade">Demand to Trade (5 topics)</span>',
+    '<span class="block truncate" title="Demand, Supply, Markets, Prices, Trade">Trade (and 4 earlier topics)</span>',
   );
   // the description a reader hears: every topic
   expect(out).toContain(

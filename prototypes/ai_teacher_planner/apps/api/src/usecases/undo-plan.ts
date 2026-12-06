@@ -132,7 +132,7 @@ export function undoPlan(
       restored += differing(kind, before, replaced[kind]?.after ?? []).length;
       repos.decisions.replace(courseId, kind, before);
     }
-    repos.plans.setHead(courseId, out.chain.headId);
+    repos.plans.setHead(courseId, out.chain.headId, head.id);
     return restored;
   });
 }
@@ -141,9 +141,11 @@ export function undoPlan(
  * Redo (M6b, Task R.1): the head goes forward again to `revisionId`, a change
  * she undid, and the course's decision rows that change stored are put back
  * as it left them. Only the change she undid last: the head must still be
- * that revision's parent, and the revision the head's newest child (the one
- * the plan status offers). Once a newer plan was accepted, even if that one
- * was undone too, it is refused (409 `stale-redo`) with nothing stored, and so is a redo that would wipe a decision changed after the undo
+ * that revision's parent, and the revision the one the plan stored when she
+ * undid it (`plans.redo_id`, the one the status offers). Any new head or a
+ * redo clears it, so once a newer plan was accepted, even one undone too, or
+ * for a change undone before migration 0023, it is refused (409 `stale-redo`)
+ * with nothing stored, and so is a redo that would wipe a decision changed after the undo
  * (409 `decisions-changed`, naming each), the same rule as undo. A revision
  * stored before migration 0016 by a change that may have stored decisions is
  * refused too (`undo-unknown`). Returns how many decision rows it put back.
@@ -172,10 +174,9 @@ export function redoPlan(
       },
     };
     const out = redo(chain, revision.id);
-    // only the change undone last (the head's newest child, as the status offers
-    // it): an older one was undone before newer work was accepted on this head
-    const newest = head ? repos.plans.lastChild(head.id) : null;
-    if (!out.ok || newest?.id !== revision.id)
+    // only the change undone last, which the plan stores when she undoes it: an
+    // older one, or one undone before the Redo button, is never offered
+    if (!out.ok || repos.plans.redoOffer(courseId)?.id !== revision.id)
       throw new ApiError(
         409,
         "stale-redo",
@@ -209,7 +210,7 @@ export function redoPlan(
       restored += differing(kind, after, replaced[kind]?.before ?? []).length;
       repos.decisions.replace(courseId, kind, after);
     }
-    repos.plans.setHead(courseId, revision.id);
+    repos.plans.setHead(courseId, revision.id, null);
     return restored;
   });
 }

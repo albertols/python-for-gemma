@@ -42,9 +42,27 @@ test("several unlinked points are counted and listed by code", () => {
 test("an in-scope unit that is not checked blocks the lock; an out-of-scope one does not", () => {
   const pack = syntheticPack();
   expect(lockBlockers(pack, new Set())).toEqual([
-    "1 unit is not marked as checked.",
+    "U1 is not marked as checked.",
   ]);
   expect(lockBlockers(pack, CHECKED)).toEqual([]);
+});
+
+test("the blocker names the units, never a count alone", () => {
+  const pack = syntheticPack();
+  pack.units = [
+    { id: "a", code: "2", title: "Two", inScope: true },
+    { id: "b", code: "Unit 5", title: "Five", inScope: true },
+    { id: "c", code: "9", title: "Nine", inScope: true },
+    { id: "d", code: "3", title: "Three", inScope: false },
+  ];
+  pack.specPoints = [];
+  pack.chapters = [];
+  expect(lockBlockers(pack, new Set(["c"]))).toEqual([
+    "Unit 2 and Unit 5 are not marked as checked.",
+  ]);
+  expect(lockBlockers(pack, new Set())).toEqual([
+    "Unit 2, Unit 5 and Unit 9 are not marked as checked.",
+  ]);
 });
 
 test("a unit marked out of scope no longer needs a check or links, and its points stop counting", () => {

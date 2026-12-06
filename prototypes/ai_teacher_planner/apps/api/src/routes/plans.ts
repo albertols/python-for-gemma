@@ -154,7 +154,7 @@ const redoRoute = createRoute({
     },
     404: noCourse,
     409: errorResponse(
-      "nothing-to-redo (no such revision in this plan); stale-redo (not the change undone last: the head is no longer its parent, or it is not the head's newest child because a newer plan was accepted after it, even one undone since); decisions-changed (a decision was changed after the undo; `issues` names each); undo-unknown (a revision stored before migration 0016 by a change that may have stored decisions). Nothing is stored",
+      "nothing-to-redo (no such revision in this plan); stale-redo (not the change undone last: the head is no longer its parent, or it is not the one stored by the last undo, because a newer plan was accepted after it, even one undone since, or it was undone before the Redo button); decisions-changed (a decision was changed after the undo; `issues` names each); undo-unknown (a revision stored before migration 0016 by a change that may have stored decisions). Nothing is stored",
     ),
   },
 });

@@ -4,6 +4,11 @@ import {
   unmappedSpecPoints,
 } from "@planner/domain";
 
+/** "A", "A and B", "A, B and C": the units she must still check, by name, never a count alone. */
+const nameList = (names: string[]) =>
+  names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 const points = (n: number) => (n === 1 ? "1 point is" : `${n} points are`);
 
 /**
@@ -21,12 +26,12 @@ export function lockBlockers(
     reasons.push(
       `${points(unmapped.length)} not linked to a chapter: ${unmapped.map((p) => p.code).join(", ")}.`,
     );
-  const unchecked = pack.units.filter(
-    (u) => u.inScope && !checkedUnitIds.has(u.id),
-  ).length;
-  if (unchecked > 0)
+  const unchecked = pack.units
+    .filter((u) => u.inScope && !checkedUnitIds.has(u.id))
+    .map((u) => (/^\d+$/.test(u.code) ? `Unit ${u.code}` : u.code));
+  if (unchecked.length > 0)
     reasons.push(
-      `${unchecked === 1 ? "1 unit is" : `${unchecked} units are`} not marked as checked.`,
+      `${nameList(unchecked)} ${unchecked.length === 1 ? "is" : "are"} not marked as checked.`,
     );
   return reasons;
 }

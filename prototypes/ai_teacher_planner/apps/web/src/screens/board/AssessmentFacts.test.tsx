@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
@@ -7,7 +8,11 @@ import {
   schemeNote,
   UNDATED_PLACED,
 } from "../assessments/assessments-model.ts";
-import { AssessmentFacts, assessmentItemId } from "./AssessmentFacts.tsx";
+import {
+  AssessmentFacts,
+  assessmentItemId,
+  DrawerAssessment,
+} from "./AssessmentFacts.tsx";
 
 type Entry = AssessmentsData["entries"][number];
 const entry = (over: Partial<Entry> = {}): Entry => ({
@@ -36,6 +41,7 @@ const render = (
   today = "2026-12-01",
   covers: string[] = [],
   onAnswer = () => {},
+  rule: { reason: string; notice: string | null } | null = null,
 ) =>
   renderToStaticMarkup(
     <MemoryRouter>
@@ -45,6 +51,7 @@ const render = (
         today={today}
         busy={false}
         onAnswer={onAnswer}
+        rule={rule}
       />
     </MemoryRouter>,
   );
@@ -93,4 +100,43 @@ test("a past one shows the Sat box, the same as the Assessments screen", () => {
   expect(html).toContain('type="checkbox"');
   expect(html).toContain("Sat");
   expect(render(entry())).not.toContain('type="checkbox"');
+});
+
+test("a draft's own reason and notice are in the drawer", () => {
+  const e = entry({
+    origin: "rule",
+    itemId: "draft:c:r4",
+    scheduledDate: null,
+  });
+  const html = render(e, "2026-12-01", [], () => {}, {
+    reason: "Your rule: a test after every three chapters.",
+    notice: "Two of these fall in the same week.",
+  });
+  expect(html).toContain("Your rule: a test after every three chapters.");
+  expect(html).toContain("Two of these fall in the same week.");
+  expect(render(entry())).not.toContain("Your rule");
+});
+
+const drawer = (entries: Entry[]) => {
+  const qc = new QueryClient();
+  qc.setQueryData(["board", "assessments"], { entries });
+  qc.setQueryData(["today"], { date: "2026-12-01" });
+  const card = {
+    id: "11 1:assessment:a-ch2",
+    groupId: "11 1",
+  } as unknown as Parameters<typeof DrawerAssessment>[0]["card"];
+  return renderToStaticMarkup(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <DrawerAssessment card={card} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+test("an assessment that is not in the plan any more says so, never Loading forever", () => {
+  const html = drawer([]);
+  expect(html).toContain("This assessment is not in the plan any more.");
+  expect(html).not.toContain("Loading");
+  expect(drawer([entry()])).toContain("Unit test");
 });

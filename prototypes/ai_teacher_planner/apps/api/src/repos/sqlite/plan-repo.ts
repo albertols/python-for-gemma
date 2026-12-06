@@ -70,10 +70,9 @@ export function createPlanRepo(db: Database): PlanRepo {
           JSON.stringify(revision.snapshot),
           JSON.stringify(decisions),
         );
-        db.prepare("update plans set head_id = ? where id = ?").run(
-          revision.id,
-          revision.planId,
-        );
+        db.prepare(
+          "update plans set head_id = ?, redo_id = null where id = ?",
+        ).run(revision.id, revision.planId);
       })();
     },
     decisionsOf(revisionId) {
@@ -84,12 +83,13 @@ export function createPlanRepo(db: Database): PlanRepo {
         ? (JSON.parse(r.decisions) as RevisionDecisions)
         : null;
     },
-    setHead(planId, revisionId) {
+    setHead(planId, revisionId, redoId) {
       const r = get(revisionId);
       if (!r || r.planId !== planId)
         throw new Error(`revision ${revisionId} is not in plan ${planId}`);
-      db.prepare("update plans set head_id = ? where id = ?").run(
+      db.prepare("update plans set head_id = ?, redo_id = ? where id = ?").run(
         revisionId,
+        redoId,
         planId,
       );
     },
@@ -99,13 +99,12 @@ export function createPlanRepo(db: Database): PlanRepo {
         | undefined;
       return r ? toBrief(r) : null;
     },
-    lastChild(revisionId) {
-      // the latest made; rowid breaks a tie of two made in the same millisecond
+    redoOffer(planId) {
       const r = db
         .prepare(
-          `select ${BRIEF} where parent_id = ? order by created_at desc, rowid desc limit 1`,
+          "select r.id, r.plan_id, r.parent_id, r.label, r.created_at from plans p join plan_revisions r on r.id = p.redo_id where p.id = ?",
         )
-        .get(revisionId) as Omit<Record_, "snapshot"> | undefined;
+        .get(planId) as Omit<Record_, "snapshot"> | undefined;
       return r ? toBrief(r) : null;
     },
   };

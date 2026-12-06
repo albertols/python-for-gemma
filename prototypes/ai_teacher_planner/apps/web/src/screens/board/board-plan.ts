@@ -230,17 +230,18 @@ export function sameCard(a: CardModel | null, b: CardModel | null): boolean {
 }
 
 /**
- * The declared band's face: one topic by its title, several as first to last
- * with a count ("Demand to Trade (5 topics)"), so a cut-off list never reads
- * as the one chapter taught last week. The full list is the cell's description.
+ * The declared band's face: one topic by its title, several led by the most
+ * recent with a count of the rest ("Trade (and 4 earlier topics)"), so a
+ * cut-off face never reads as the first topic of the year. The full list is
+ * the cell's description.
  */
 export function declaredBand(topics: readonly string[]): string {
-  const [first] = topics;
   const last = topics.at(-1);
-  if (first === undefined || last === undefined) return "";
-  return topics.length === 1
-    ? first
-    : `${first} to ${last} (${topics.length} topics)`;
+  if (last === undefined) return "";
+  const earlier = topics.length - 1;
+  return earlier === 0
+    ? last
+    : `${last} (and ${earlier} earlier ${earlier === 1 ? "topic" : "topics"})`;
 }
 
 /** Each group's declared topics and the day the band ends, for BoardOptions. */

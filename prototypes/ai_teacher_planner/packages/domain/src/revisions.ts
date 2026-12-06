@@ -691,8 +691,9 @@ export function undo(
  * Forward again to a revision she undid (M6b, Task R.1). Only while the head is
  * still that revision's parent: once anything newer was accepted, or it was
  * never undone, it is refused as `not-undone`. The chain given is never changed.
- * The API also requires it to be the head's newest child (the change undone
- * last), which it reads from the store (`redoPlan`).
+ * The API also requires it to be the revision stored by the last undo
+ * (`plans.redo_id`, cleared by any new head or a redo), which it reads from the
+ * store (`redoPlan`).
  */
 export function redo(
   chain: PlanChain,
