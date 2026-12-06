@@ -183,6 +183,7 @@ test("a row she added is kept by a re-import, in its place, and the preview says
     packRefs: [],
     assessment: null,
     provenance: { origin: "teacher", ai: null },
+    addedByHer: true,
   };
   const at = stored.findIndex((i) => i.id === "ch2");
   const withRow = [...stored];
@@ -213,4 +214,70 @@ test("a row she added is kept by a re-import, in its place, and the preview says
     });
     expect(preview.changes.filter((c) => c.change === "removed")).toEqual([]);
   }
+});
+
+/** The stored scheme with her edit on one imported item: hers by provenance, but not created by her. */
+async function withEditedAssessment(id: string) {
+  const s = await setup("m2-no-positions");
+  const stored = s.repos.scheme.items(COURSE);
+  saveScheme(
+    s.repos,
+    s.packs,
+    COURSE,
+    stored.map((i) =>
+      i.id === id
+        ? { ...i, title: "Edited", provenance: { origin: "teacher", ai: null } }
+        : i,
+    ),
+    s.repos.scheme.overrides(COURSE),
+  );
+  return s;
+}
+
+test("an edited schedule assessment the schedule drops is removed, not kept", async () => {
+  const { repos, packs } = await withEditedAssessment("a-ch3");
+  const g = await syntheticGateway({
+    [SHEET]: await buildSyntheticPlanningSheet(),
+    [DOC]: await buildSyntheticSchedule([
+      ["27 Nov", "Chapters 1-2", "20 mark"],
+    ]),
+  });
+  const preview = await importScheme(
+    { repos, packs, gateway: g },
+    COURSE,
+    { planningFile: SHEET, scheduleFile: DOC },
+    "2026-11-20",
+  );
+  expect(preview.changes).toContainEqual({
+    id: "a-ch3",
+    title: "Edited",
+    change: "removed",
+  });
+  expect(preview.changes.filter((c) => c.change === "kept")).toEqual([]);
+  expect(assessmentsOf(preview.items)).toEqual(["a-ch2"]);
+});
+
+test("an edited schedule assessment whose chapter changed is removed and added, never duplicated", async () => {
+  const { repos, packs } = await withEditedAssessment("a-ch2");
+  const g = await syntheticGateway({
+    [SHEET]: await buildSyntheticPlanningSheet(),
+    [DOC]: await buildSyntheticSchedule([
+      ["27 Nov", "Chapters 1-3", "20 mark"],
+    ]),
+  });
+  const preview = await importScheme(
+    { repos, packs, gateway: g },
+    COURSE,
+    { planningFile: SHEET, scheduleFile: DOC },
+    "2026-11-20",
+  );
+  const ids = preview.items.map((i) => i.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids).not.toContain("a-ch2");
+  expect(preview.changes).toContainEqual({
+    id: "a-ch2",
+    title: "Edited",
+    change: "removed",
+  });
+  expect(preview.changes.filter((c) => c.change === "kept")).toEqual([]);
 });

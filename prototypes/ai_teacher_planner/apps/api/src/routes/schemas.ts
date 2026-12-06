@@ -424,6 +424,8 @@ export const sowItem = z.object({
   prerequisites: z.array(z.string()),
   /** Exact, so the parsed item fits `SowItem.prerequisitesProvenance?` under exactOptionalPropertyTypes. */
   prerequisitesProvenance: provenance.exactOptional(),
+  /** Exact, so the parsed item fits `SowItem.addedByHer?` under exactOptionalPropertyTypes. */
+  addedByHer: z.literal(true).exactOptional(),
   availableFrom: isoDate.nullable(),
   note: z.string().nullable(),
   assessment: z

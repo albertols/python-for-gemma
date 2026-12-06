@@ -114,9 +114,8 @@ function changesBetween(
   ];
 }
 
-/** A row she added herself (a revision, project or assessment): nothing in a sheet makes it, so a re-import keeps it. */
-const addedByHer = (item: SowItem): boolean =>
-  item.provenance.origin === "teacher" && item.kind !== "teaching";
+/** A row she created with "Add a row" (marked `addedByHer`): nothing in a sheet makes it, so a re-import keeps it. A sheet row she only edited is not one. */
+const addedByHer = (item: SowItem): boolean => item.addedByHer === true;
 
 /**
  * `made` with the stored items that `keep` names put back after the item each followed (or

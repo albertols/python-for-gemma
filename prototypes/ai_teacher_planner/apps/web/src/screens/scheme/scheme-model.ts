@@ -241,6 +241,7 @@ export function addRowAfter(
           }
         : null,
     provenance: TEACHER,
+    addedByHer: true,
   };
   const at = items.findIndex((i) => i.id === afterId);
   const next = [...items];

@@ -35,6 +35,8 @@ export interface SowItem {
   prerequisites: string[];
   /** Who set `prerequisites` (M4): a reviewed AI map suggestion, or her own edit. Absent: set by her or by an import. */
   prerequisitesProvenance?: Provenance;
+  /** Set only on a row she created with "Add a row" (M6b). A re-import keeps such a row; a sheet row she merely edited has no mark. */
+  addedByHer?: true;
   /** Used from M4. */
   availableFrom: IsoDate | null;
   note: string | null;

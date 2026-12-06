@@ -12,6 +12,9 @@ const KINDS: [Kind, string][] = [
   ["assessment", "Assessment"],
 ];
 
+const NEEDS_LESSONS = "A revision or project row needs at least 1 lesson.";
+const NEEDS_TITLE = "Give the new row a title.";
+
 const wholeNumber = (text: string): number | null => {
   if (text.trim() === "") return null;
   const n = Number(text);
@@ -48,8 +51,10 @@ export function AddRowDialog({
   }, []);
 
   const lessonCount = wholeNumber(lessons);
-  const ready =
-    title.trim() !== "" && (kind === "assessment" || lessonCount !== null);
+  const needsLessons = kind !== "assessment" && (lessonCount ?? 0) < 1;
+  const reason =
+    title.trim() === "" ? NEEDS_TITLE : needsLessons ? NEEDS_LESSONS : null;
+  const ready = reason === null;
 
   return (
     <dialog
@@ -143,7 +148,7 @@ export function AddRowDialog({
             Lessons for the new row
             <input
               type="number"
-              min={0}
+              min={1}
               step={1}
               value={lessons}
               className={`${FIELD} w-24`}
@@ -155,6 +160,7 @@ export function AddRowDialog({
           <Button type="submit" variant="primary" disabled={!ready}>
             Add the row
           </Button>
+          {reason ? <p className="self-center text-sm">{reason}</p> : null}
           <Button type="button" onClick={() => dialog.current?.close()}>
             Cancel
           </Button>

@@ -90,6 +90,18 @@ Feature: Scheme of work
     Then the preview says "Mock revision: Kept: added by you"
     And the page has no serious accessibility violations
 
+  Scenario: The add-a-row dialog is accessible and says why it cannot add yet
+    Given the planner holds a planned scheme of work
+    When I open the add a row dialog after "Markets"
+    Then the add a row dialog says "Give the new row a title." and cannot add yet
+    When I give the new row the title "Mock revision" and 0 lessons
+    Then the add a row dialog says "A revision or project row needs at least 1 lesson." and cannot add yet
+    And the page has no serious accessibility violations
+    When I close the add a row dialog
+    And I switch to the light theme and reload
+    And I open the add a row dialog after "Markets"
+    Then the page has no serious accessibility violations
+
   Scenario: Revision weeks are set on the scheme
     Given the planner holds a planned scheme of work
     When I set the revision weeks to 3 and save them

@@ -506,3 +506,41 @@ Then("the preview says {string}", async ({ page }, text: string) => {
     importDialog(page).getByRole("list", { name: "What would change" }),
   ).toContainText(text);
 });
+
+const addRowDialog = (page: Page, after: string) =>
+  page.getByRole("dialog", { name: `Add a row after ${after}` });
+
+When(
+  "I open the add a row dialog after {string}",
+  async ({ page }, after: string) => {
+    await rowOf(page, after)
+      .getByRole("button", { name: `Add a row after ${after}` })
+      .click();
+    await expect(addRowDialog(page, after)).toBeVisible();
+  },
+);
+
+When(
+  "I give the new row the title {string} and {int} lessons",
+  async ({ page }, title: string, lessons: number) => {
+    const dialog = addRowDialog(page, "Markets");
+    await dialog.getByLabel("Title of the new row").fill(title);
+    await dialog.getByLabel("Lessons for the new row").fill(String(lessons));
+  },
+);
+
+Then(
+  "the add a row dialog says {string} and cannot add yet",
+  async ({ page }, text: string) => {
+    const dialog = addRowDialog(page, "Markets");
+    await expect(dialog).toContainText(text);
+    await expect(
+      dialog.getByRole("button", { name: "Add the row" }),
+    ).toBeDisabled();
+  },
+);
+
+When("I close the add a row dialog", async ({ page }) => {
+  await page.keyboard.press("Escape");
+  await expect(addRowDialog(page, "Markets")).toHaveCount(0);
+});

@@ -422,7 +422,25 @@ describe("a row added after another", () => {
       note: null,
       assessment: null,
       provenance: { origin: "teacher", ai: null },
+      addedByHer: true,
     });
+  });
+
+  test("editing a row she added keeps its mark; editing any other row does not give it one", () => {
+    const row = { kind: "revision", title: "Mock", lessons: 1 } as const;
+    const next = addRowAfter(
+      world.items,
+      "ial-business-u4",
+      world.items[0]?.id as string,
+      row,
+    );
+    const edited = editItem(next, "revision-mock", { lessons: 3 });
+    expect(edited.find((i) => i.id === "revision-mock")?.addedByHer).toBe(true);
+    const other = world.items[0]?.id as string;
+    expect(
+      editItem(next, other, { lessons: 9 }).find((i) => i.id === other)
+        ?.addedByHer,
+    ).toBeUndefined();
   });
 
   test("the same title twice never gives the same id", () => {

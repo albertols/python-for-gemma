@@ -761,11 +761,14 @@ export type SchemeData = Omit<RawSchemeData, "items"> & { items: SowItem[] };
 
 /** The response type of a JSON route says `forReport?: string | undefined`; JSON has no `undefined`, so dropping the key changes nothing. */
 export function exactItem(item: RawSchemeData["items"][number]): SowItem {
-  const { prerequisitesProvenance, ...own } = item;
-  const base =
-    prerequisitesProvenance === undefined
-      ? own
-      : { ...own, prerequisitesProvenance };
+  const { prerequisitesProvenance, addedByHer, ...own } = item;
+  const base = {
+    ...own,
+    ...(prerequisitesProvenance === undefined
+      ? {}
+      : { prerequisitesProvenance }),
+    ...(addedByHer === undefined ? {} : { addedByHer }),
+  };
   if (item.assessment === null) return { ...base, assessment: null };
   const { forReport, ...rest } = item.assessment;
   return {
