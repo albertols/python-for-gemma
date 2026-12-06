@@ -118,14 +118,18 @@ export function topicNumber(name: string): string | null {
  * folders use (found by count on her real folder: every folder she has above
  * a topic is made of these). Nothing that is commonly a given name or surname.
  * A new folder with another word hides the topics below it until the word is
- * added here (the golden test counts them).
+ * added here (the golden test counts them). "markets", "expansion",
+ * "industries" and "companies" were added in Task B.6b for her IAL topic
+ * folders 2 and 4 (checked by the controller; ordinary words from her pack's
+ * own titles, not names).
  */
 export const FOLDER_WORDS: ReadonlySet<string> = new Set(
   `content contents unit units topic topics theme themes chapter chapters section sections module modules
   paper papers core hl sl y yr year years ib ibdp dp ial igcse gcse business management economics
   and of the to in intro
   accounts activities finance financial global globalisation human managing marketing operations people
-  planning resource resources`
+  planning resource resources
+  markets expansion industries companies`
     .split(/\s+/)
     .filter((w) => w !== ""),
 );

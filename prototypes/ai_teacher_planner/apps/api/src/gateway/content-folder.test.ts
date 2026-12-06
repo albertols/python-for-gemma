@@ -249,6 +249,39 @@ describe("Task B.6b: a chapter folder named with C, and PowerPoints directly in 
   });
 });
 
+describe("Task B.6b follow-up: the topic-folder words her IAL folder uses", () => {
+  test("markets, expansion, industries and companies are folder words; a name beside them still is not", () => {
+    for (const name of [
+      "2 Global Markets and Business Expansion",
+      "4 Global Industries and Companies",
+      "Markets",
+      "Expansion",
+    ])
+      expect(isShownPathSegment(name), name).toBe(true);
+    for (const name of [
+      "4 Industries Maria",
+      "Maria Companies",
+      "2 Markets Émilie",
+      "Market",
+      "Industry",
+      "Company",
+    ])
+      expect(isShownPathSegment(name), name).toBe(false);
+  });
+
+  test("a C-named chapter folder and a chapter folder with no PP folder below such a topic folder are offered", () => {
+    for (const p of [
+      `${U4}/2 Global Markets and Business Expansion/C27 Blocs/PP/a.pptx`,
+      `${U4}/2 Global Markets and Business Expansion/C28 Topic/a.pptx`,
+      `${U4}/4 Global Industries and Companies/37 Topic/a.pptx`,
+    ])
+      expect(contentPresentation(seg(p)), p).not.toBeNull();
+    expect(
+      contentPresentation(seg(`${U4}/4 Industries Maria/37 Topic/a.pptx`)),
+    ).toBeNull();
+  });
+});
+
 describe("topicNumber and isShownPathSegment", () => {
   test("a chapter or sub-topic number: one or two digits, maybe a dot and one or two more", () => {
     expect(topicNumber("26 Trading blocs")).toBe("26");
