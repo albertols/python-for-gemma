@@ -20,6 +20,7 @@ import {
   type PlanChain,
   planMetrics,
   propose,
+  redo,
   sameExceptHistoryStates,
   snapshotKey,
   undo,
@@ -703,6 +704,48 @@ describe("accept and undo", () => {
     const again = acceptProposal(undone.chain, propose2(world), meta("r3"));
     if (!again.ok) throw new Error("refused");
     expect(again.chain.revisions.r3?.parentId).toBe("r1");
+  });
+
+  test("redo after undo puts back exactly the head she had", () => {
+    const p = propose2(cancel(world, "13 1|2026-11-18|2"));
+    const accepted = acceptProposal(onChain(first), p, meta("r2"));
+    if (!accepted.ok) throw new Error("refused");
+    const undone = undo(accepted.chain);
+    if (!undone.ok) throw new Error("refused");
+    const redone = redo(undone.chain, "r2");
+    if (!redone.ok) throw new Error("refused");
+    expect(redone.chain).toEqual(accepted.chain);
+    expect(headSnapshot(redone.chain)).toEqual(p.candidate);
+    // the chain given is never changed
+    expect(undone.chain.headId).toBe("r1");
+  });
+
+  test("redo is refused once the head is no longer the undone revision's parent", () => {
+    const accepted = acceptProposal(
+      onChain(first),
+      propose2(cancel(world, "13 1|2026-11-18|2")),
+      meta("r2"),
+    );
+    if (!accepted.ok) throw new Error("refused");
+    // not undone: the head is r2 itself
+    expect(redo(accepted.chain, "r2")).toEqual({
+      ok: false,
+      reason: "not-undone",
+    });
+    const undone = undo(accepted.chain);
+    if (!undone.ok) throw new Error("refused");
+    // something newer was accepted after the undo
+    const newer = acceptProposal(undone.chain, propose2(world), meta("r3"));
+    if (!newer.ok) throw new Error("refused");
+    expect(redo(newer.chain, "r2")).toEqual({
+      ok: false,
+      reason: "not-undone",
+    });
+    // a revision the chain does not have
+    expect(redo(undone.chain, "r9")).toEqual({
+      ok: false,
+      reason: "not-undone",
+    });
   });
 
   test("undo with one revision or none says there is nothing to undo", () => {

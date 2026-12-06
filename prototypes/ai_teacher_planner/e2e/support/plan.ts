@@ -83,3 +83,16 @@ export async function boardCells(page: Page): Promise<string[]> {
     }),
   );
 }
+
+/** The board's "Undo last change to {course}" (M6b: the course is in its text). */
+export const undoLastChange = (page: Page): Locator =>
+  page.getByRole("button", { name: /^Undo last change to / });
+
+/** Presses the board's undo and says "Undo" in the dialog that asks first (M6b, Task R.1). */
+export async function undoAndConfirm(page: Page): Promise<void> {
+  await undoLastChange(page).click();
+  const dialog = page.getByRole("dialog", { name: /^Undo "/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(dialog).toBeHidden();
+}

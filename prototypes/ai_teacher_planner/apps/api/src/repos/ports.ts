@@ -498,7 +498,18 @@ export interface PlanRepo {
   decisionsOf(revisionId: string): RevisionDecisions | null;
   /** Moves the head to a revision already stored. */
   setHead(planId: string, revisionId: string): void;
+  /** A revision without its snapshot (its label and parent), or null for no such revision. */
+  brief(revisionId: string): RevisionBrief | null;
+  /**
+   * The latest revision made on top of this one, without its snapshot: while
+   * this one is the head, that is the change she undid last, which redo puts
+   * back (M6b, Task R.1). Null when nothing was made on top of it.
+   */
+  lastChild(revisionId: string): RevisionBrief | null;
 }
+
+/** A revision's id, plan, parent, label and time, without its snapshot. */
+export type RevisionBrief = Omit<PlanRevision, "snapshot">;
 
 /**
  * Curriculum packs, as JSON files in `data/packs/` (`<courseId>.draft.json` and

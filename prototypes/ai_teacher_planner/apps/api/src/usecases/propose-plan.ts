@@ -102,6 +102,10 @@ export interface WithoutSlot {
 export interface PlanStatus {
   head: PlanRevision | null;
   canUndo: boolean;
+  /** M6b: the plan undo goes back to (the head's parent), by id and label; null for a first plan or none. */
+  parent: { id: string; label: string } | null;
+  /** M6b: the change she undid last, which redo puts back; null until an undo, and again once a newer plan is accepted. */
+  redo: { id: string; label: string } | null;
   /** False when there is no plan, or a new plan made today would differ (see `isUpToDate`). */
   upToDate: boolean;
   /**
@@ -118,7 +122,7 @@ export interface PlanStatus {
   stranded: Placement[];
 }
 
-/** The head, whether undo can go back, and whether the head is still the plan. */
+/** The head, whether undo can go back and to what, what redo would put back, and whether the head is still the plan. */
 export function planStatus(
   repos: Repos,
   packs: PackStore,
@@ -131,6 +135,8 @@ export function planStatus(
     return {
       head: null,
       canUndo: false,
+      parent: null,
+      redo: null,
       upToDate: false,
       withoutSlot: [],
       stranded: [],
@@ -139,9 +145,14 @@ export function planStatus(
     packs.locked(courseId) !== null
       ? loadPlanInputs(repos, packs, courseId, today)
       : null;
+  const parent =
+    head.parentId === null ? null : repos.plans.brief(head.parentId);
+  const undone = repos.plans.lastChild(head.id);
   return {
     head,
     canUndo: head.parentId !== null,
+    parent: parent ? { id: parent.id, label: parent.label } : null,
+    redo: undone ? { id: undone.id, label: undone.label } : null,
     upToDate: inputs !== null && upToDateFrom(inputs, head),
     withoutSlot: inputs ? withoutSlot(head, inputs.slots, today) : [],
     stranded: inputs

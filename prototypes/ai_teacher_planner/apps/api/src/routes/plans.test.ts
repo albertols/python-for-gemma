@@ -932,6 +932,7 @@ test("every course-scoped route answers 404 for a course that does not exist", a
       { baseRevisionId: null, candidateKey: "k" },
     ],
     ["POST", "/api/plans/nope/undo", { baseRevisionId: "r:any" }],
+    ["POST", "/api/plans/nope/redo", { revisionId: "r:any" }],
   ];
   const answers: string[] = [];
   for (const [method, url, body] of calls) {

@@ -485,6 +485,10 @@ export const placement = z.object({
 export const planStatus = z.object({
   head: planRevision.nullable(),
   canUndo: z.boolean(),
+  /** M6b: the plan undo goes back to (the head's parent); null for a first plan. */
+  parent: z.object({ id: z.string(), label: z.string() }).nullable(),
+  /** M6b: the change she undid last, which redo puts back; null once a newer plan is accepted. */
+  redo: z.object({ id: z.string(), label: z.string() }).nullable(),
   upToDate: z.boolean(),
   /** Head lessons and assessments from today on whose slot no longer exists. */
   withoutSlot: z.array(

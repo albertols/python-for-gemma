@@ -13,7 +13,7 @@ import { courseOrThrow, loadPlanInputs } from "../usecases/plan-inputs.ts";
 import { savePositions } from "../usecases/positions.ts";
 import { planStatus, proposePlan } from "../usecases/propose-plan.ts";
 import { spansFor } from "../usecases/spans.ts";
-import { undoPlan } from "../usecases/undo-plan.ts";
+import { redoPlan, undoPlan } from "../usecases/undo-plan.ts";
 import { note as lessonNote } from "./lesson-notes.ts";
 import { guard } from "./require-access.ts";
 import { createRouter } from "./router.ts";
@@ -127,6 +127,34 @@ const undo = createRoute({
     404: noCourse,
     409: errorResponse(
       "nothing-to-undo (a first plan); stale-undo (the head is no longer baseRevisionId); decisions-changed (a decision the change stored was changed since; `issues` names each); undo-unknown (a revision stored before migration 0016 by a change that may have stored decisions). Nothing is stored",
+    ),
+  },
+});
+const redoRoute = createRoute({
+  method: "post",
+  path: "/api/plans/{courseId}/redo",
+  ...guard("lesson-plans", "edit"),
+  request: {
+    params,
+    body: {
+      content: json(
+        z.object({
+          /** The change she undid (`redo` in the plan status): redo puts that revision back only. */
+          revisionId: z.string().min(1),
+        }),
+      ),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "M6b: the head is the undone revision again, and the course's decisions that change stored are put back. `restored`: how many decision rows were put back (0 for a plain re-plan)",
+      content: json(planStatusSchema.extend({ restored: z.number().int() })),
+    },
+    404: noCourse,
+    409: errorResponse(
+      "nothing-to-redo (no such revision in this plan); stale-redo (the head is no longer the revision's parent: it was never undone, or a newer plan was accepted); decisions-changed (a decision was changed after the undo; `issues` names each); undo-unknown (a revision stored before migration 0016 by a change that may have stored decisions). Nothing is stored",
     ),
   },
 });
@@ -414,6 +442,15 @@ export function planRoutes(deps: {
         repos,
         courseId,
         c.req.valid("json").baseRevisionId,
+      );
+      return c.json({ ...statusOf(courseId), restored }, 200);
+    })
+    .openapi(redoRoute, (c) => {
+      const { courseId } = c.req.valid("param");
+      const restored = redoPlan(
+        repos,
+        courseId,
+        c.req.valid("json").revisionId,
       );
       return c.json({ ...statusOf(courseId), restored }, 200);
     })

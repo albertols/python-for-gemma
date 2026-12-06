@@ -1165,6 +1165,20 @@ export function useAcceptPlan(courseId: string) {
 }
 
 /**
+ * An undo or a redo answers with the plan's new status: it is shown at once,
+ * so the buttons never lag behind the line that says what happened (a stale
+ * Redo pressed twice), and everything else that reads the plan is refreshed.
+ */
+function settlePlanStatus(
+  qc: QueryClient,
+  courseId: string,
+  { restored: _restored, ...status }: PlanStatusData & { restored: number },
+) {
+  qc.setQueryData(planStatusQuery(courseId).queryKey, status);
+  invalidatePlan(qc, courseId);
+}
+
+/**
  * The plan she sees (`baseRevisionId`, the head) goes back to its parent, and
  * the decisions its change stored go with it. Facts (cancelled lessons, the
  * log) stay. Refused if the head moved or she changed one of those decisions since.
@@ -1180,7 +1194,27 @@ export function useUndoPlan(courseId: string) {
           json: { baseRevisionId },
         }),
       ),
-    onSuccess: () => invalidatePlan(qc, courseId),
+    onSuccess: (data) => settlePlanStatus(qc, courseId, data),
+  });
+}
+
+/**
+ * M6b: the change she undid (`redo` in the plan status) becomes the head again,
+ * with the decisions it stored. Refused once a newer plan was accepted, or if
+ * she changed one of those decisions after the undo. The answer says how many
+ * decision rows were put back (`restored`).
+ */
+export function useRedoPlan(courseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (revisionId: string) =>
+      call<PlanStatusData & { restored: number }>(() =>
+        api.api.plans[":courseId"].redo.$post({
+          param: { courseId },
+          json: { revisionId },
+        }),
+      ),
+    onSuccess: (data) => settlePlanStatus(qc, courseId, data),
   });
 }
 

@@ -7,6 +7,7 @@ import {
   proposalDialog,
   resetTo,
   SEED_HEAD,
+  undoAndConfirm,
   YEAR_13,
 } from "../support/plan.ts";
 import { openSetup } from "../support/setup.ts";
@@ -271,7 +272,7 @@ Then("undo goes back to the first plan", async ({ page, request }) => {
   const now = await planStatus(request);
   expect(now.head?.id).not.toBe(SEED_HEAD);
   expect(now.canUndo).toBe(true);
-  await page.getByRole("button", { name: "Undo last change" }).click();
+  await undoAndConfirm(page);
   await expect(
     page.getByRole("status").filter({ hasText: "Undid" }),
   ).toBeFocused();

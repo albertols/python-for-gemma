@@ -476,3 +476,130 @@ test.each([
     expect(repos.plans.head(COURSE)?.id).toBe(first.id);
   },
 );
+
+// ---- M6b Task R.1: what undo goes back to, and redo ----
+
+const redo = (app: App, revisionId: string) =>
+  send(app, "POST", `/api/plans/${COURSE}/redo`, { revisionId });
+const brief = (r: Json) => ({ id: r.id, label: r.label });
+
+test("the status names the plan undo goes back to, and nothing to redo before an undo", async () => {
+  const app = await planner();
+  const first = await status(app);
+  expect(first.parent).toBeNull();
+  expect(first.redo).toBeNull();
+  await previewAndApply(app, slotPin());
+  const after = await status(app);
+  expect(after.parent).toEqual(brief(first.head));
+  expect(after.redo).toBeNull();
+});
+
+test("undo then redo returns exactly the head she had, with the choice it stored", async () => {
+  const app = await planner();
+  await previewAndApply(app, slotPin());
+  const had = await status(app);
+  const d1 = await decisions(app);
+
+  const undone = await undo(app, had.head.id);
+  expect(undone.status).toBe(200);
+  expect(undone.body.redo).toEqual(brief(had.head));
+
+  const res = await redo(app, had.head.id);
+  expect(res.status).toBe(200);
+  expect(res.body.restored).toBe(1);
+  expect(res.body.head).toEqual(had.head);
+  expect(res.body.redo).toBeNull();
+  expect(res.body.canUndo).toBe(true);
+  expect(await decisions(app)).toEqual(d1);
+  await expectSettled(app);
+});
+
+test("two undos, then two redos: each redo is offered in turn and puts its change back", async () => {
+  const app = await planner();
+  await previewAndApply(app, slotPin());
+  const second = await status(app);
+  const d1 = await decisions(app);
+  await previewAndApply(app, {
+    kind: "decisions",
+    courseId: COURSE,
+    homework: [{ groupId: "13 3", lessonId: "ch4#2" }],
+  });
+  const third = await status(app);
+  const d2 = await decisions(app);
+  expect((await undo(app, third.head.id)).status).toBe(200);
+  expect((await undo(app, second.head.id)).status).toBe(200);
+
+  expect((await status(app)).redo).toEqual(brief(second.head));
+  expect((await redo(app, second.head.id)).status).toBe(200);
+  expect(await decisions(app)).toEqual(d1);
+  expect((await status(app)).redo).toEqual(brief(third.head));
+  expect((await redo(app, third.head.id)).status).toBe(200);
+  expect((await status(app)).head).toEqual(third.head);
+  expect(await decisions(app)).toEqual(d2);
+  await expectSettled(app);
+});
+
+test("redo is refused with a plain sentence once a newer plan was accepted, and nothing is stored", async () => {
+  const app = await planner();
+  await previewAndApply(app, slotPin());
+  const undoneHead = (await status(app)).head;
+  expect((await undo(app, undoneHead.id)).status).toBe(200);
+  await shortAndReplanned(app);
+  const newer = await status(app);
+  expect(newer.redo).toBeNull();
+  const d = await decisions(app);
+
+  const res = await redo(app, undoneHead.id);
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe("stale-redo");
+  expect(res.body.error.message).toBe(
+    '"Plan decisions" cannot be redone, because the plan has changed since you undid it.',
+  );
+  expect((await status(app)).head).toEqual(newer.head);
+  expect(await decisions(app)).toEqual(d);
+});
+
+test("redo of a plan that was never undone, or of no such plan, is refused", async () => {
+  const app = await planner();
+  await previewAndApply(app, slotPin());
+  const head = (await status(app)).head;
+  const notUndone = await redo(app, head.id);
+  expect(notUndone.status).toBe(409);
+  expect(notUndone.body.error.code).toBe("stale-redo");
+  const unknown = await redo(app, "r:nothing");
+  expect(unknown.status).toBe(409);
+  expect(unknown.body.error.code).toBe("nothing-to-redo");
+  expect(unknown.body.error.message).toBe("There is no undone change to redo.");
+  expect((await status(app)).head).toEqual(head);
+});
+
+test("a decision changed after the undo is never wiped: redo is refused, naming it, and nothing is stored", async () => {
+  const app = await planner();
+  await previewAndApply(app, slotPin("p1"));
+  const undoneHead = (await status(app)).head;
+  expect((await undo(app, undoneHead.id)).status).toBe(200);
+  const later = slotPin("p2", "ch4#1", "13 3|2026-12-10|3");
+  expect((await apply(app, later, "record-only")).status).toBe(200);
+  const before = await status(app);
+  const d = await decisions(app);
+
+  const res = await redo(app, undoneHead.id);
+  expect(res.status).toBe(409);
+  expect(res.body.error.code).toBe("decisions-changed");
+  expect(res.body.error.message).toBe(
+    'You changed pin 13 3 ch4#1 after undoing "Plan decisions", so redo would lose it: change it back first, or keep this plan.',
+  );
+  expect((await status(app)).head).toEqual(before.head);
+  expect(await decisions(app)).toEqual(d);
+});
+
+test("redoing a plain re-plan puts back no decision", async () => {
+  const app = await planner();
+  await shortAndReplanned(app);
+  const replanned = await status(app);
+  expect((await undo(app, replanned.head.id)).status).toBe(200);
+  const res = await redo(app, replanned.head.id);
+  expect(res.status).toBe(200);
+  expect(res.body.restored).toBe(0);
+  expect(res.body.head).toEqual(replanned.head);
+});

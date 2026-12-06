@@ -70,6 +70,7 @@ test("every guarded write refuses a head of department who may only view", async
     ["POST", "/api/plans/ial-business-u4/proposals"],
     ["POST", "/api/plans/ial-business-u4/accept"],
     ["POST", "/api/plans/ial-business-u4/undo"],
+    ["POST", "/api/plans/ial-business-u4/redo"],
     ["POST", "/api/checkin"],
   ];
   const statuses: Record<string, number> = {};

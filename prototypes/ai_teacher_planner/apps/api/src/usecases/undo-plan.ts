@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { type CourseId, type PlanChain, undo } from "@planner/domain";
+import { type CourseId, type PlanChain, redo, undo } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { Decisions, Repos, RevisionDecisions } from "../repos/ports.ts";
 import { courseOrThrow } from "./plan-inputs.ts";
@@ -133,6 +133,79 @@ export function undoPlan(
       repos.decisions.replace(courseId, kind, before);
     }
     repos.plans.setHead(courseId, out.chain.headId);
+    return restored;
+  });
+}
+
+/**
+ * Redo (M6b, Task R.1): the head goes forward again to `revisionId`, a change
+ * she undid, and the course's decision rows that change stored are put back
+ * as it left them. Only while the head is still that revision's parent: once
+ * a newer plan was accepted it is refused (409 `stale-redo`) with nothing
+ * stored, and so is a redo that would wipe a decision changed after the undo
+ * (409 `decisions-changed`, naming each), the same rule as undo. A revision
+ * stored before migration 0016 by a change that may have stored decisions is
+ * refused too (`undo-unknown`). Returns how many decision rows it put back.
+ */
+export function redoPlan(
+  repos: Repos,
+  courseId: CourseId,
+  revisionId: string,
+): number {
+  courseOrThrow(repos, courseId);
+  return repos.transaction(() => {
+    const revision = repos.plans.get(revisionId);
+    if (revision === null || revision.planId !== courseId)
+      throw new ApiError(
+        409,
+        "nothing-to-redo",
+        "There is no undone change to redo.",
+      );
+    const head = repos.plans.head(courseId);
+    const chain: PlanChain = {
+      planId: courseId,
+      headId: head?.id ?? null,
+      revisions: {
+        [revision.id]: revision,
+        ...(head ? { [head.id]: head } : {}),
+      },
+    };
+    const out = redo(chain, revision.id);
+    if (!out.ok)
+      throw new ApiError(
+        409,
+        "stale-redo",
+        `"${revision.label}" cannot be redone, because the plan has changed since you undid it.`,
+      );
+    const replaced: RevisionDecisions | null =
+      repos.plans.decisionsOf(revision.id) ??
+      (mayHaveStoredDecisions(revision.label) ? null : {});
+    if (replaced === null)
+      throw new ApiError(
+        409,
+        "undo-unknown",
+        `"${revision.label}" was accepted before the planner kept what a change replaced, so redo cannot put its choices back. Change those choices where you made them instead.`,
+      );
+    const stored = repos.decisions.forCourse(courseId);
+    const kinds = Object.keys(replaced) as (keyof Decisions)[];
+    // undo left each kind as it was before the change: anything else was changed since
+    const changed = kinds.flatMap((kind) =>
+      differing(kind, stored[kind], replaced[kind]?.before ?? []),
+    );
+    if (changed.length > 0)
+      throw new ApiError(
+        409,
+        "decisions-changed",
+        `You changed ${changed.join(", ")} after undoing "${revision.label}", so redo would lose it: change it back first, or keep this plan.`,
+        changed,
+      );
+    let restored = 0;
+    for (const kind of kinds) {
+      const after = replaced[kind]?.after ?? [];
+      restored += differing(kind, after, replaced[kind]?.before ?? []).length;
+      repos.decisions.replace(courseId, kind, after);
+    }
+    repos.plans.setHead(courseId, revision.id);
     return restored;
   });
 }

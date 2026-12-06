@@ -688,6 +688,26 @@ export function undo(
 }
 
 /**
+ * Forward again to a revision she undid (M6b, Task R.1). Only while the head is
+ * still that revision's parent: once anything newer was accepted, or it was
+ * never undone, it is refused as `not-undone`. The chain given is never changed.
+ */
+export function redo(
+  chain: PlanChain,
+  revisionId: string,
+): { ok: true; chain: PlanChain } | { ok: false; reason: "not-undone" } {
+  const revision = chain.revisions[revisionId];
+  if (
+    !revision ||
+    revision.planId !== chain.planId ||
+    chain.headId === null ||
+    revision.parentId !== chain.headId
+  )
+    return { ok: false, reason: "not-undone" };
+  return { ok: true, chain: { ...chain, headId: revision.id } };
+}
+
+/**
  * JSON text with object keys sorted: the same text for deep-equal snapshots, a
  * different one otherwise. The report match (Task 4.2b) is left out: it is
  * bookkeeping that keys the inputs, and two equal plans from inputs that

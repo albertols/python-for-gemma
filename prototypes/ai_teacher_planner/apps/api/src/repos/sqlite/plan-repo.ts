@@ -1,6 +1,6 @@
 import type { PlanRevision, PlanSnapshot } from "@planner/domain";
 import type { Database } from "../../db/connection.ts";
-import type { PlanRepo, RevisionDecisions } from "../ports.ts";
+import type { PlanRepo, RevisionBrief, RevisionDecisions } from "../ports.ts";
 
 interface Record_ {
   id: string;
@@ -17,6 +17,15 @@ const toRevision = (r: Record_): PlanRevision => ({
   label: r.label,
   createdAt: r.created_at,
   snapshot: JSON.parse(r.snapshot) as PlanSnapshot,
+});
+
+const BRIEF = "id, plan_id, parent_id, label, created_at from plan_revisions";
+const toBrief = (r: Omit<Record_, "snapshot">): RevisionBrief => ({
+  id: r.id,
+  planId: r.plan_id,
+  parentId: r.parent_id,
+  label: r.label,
+  createdAt: r.created_at,
 });
 
 export function createPlanRepo(db: Database): PlanRepo {
@@ -83,6 +92,21 @@ export function createPlanRepo(db: Database): PlanRepo {
         revisionId,
         planId,
       );
+    },
+    brief(revisionId) {
+      const r = db.prepare(`select ${BRIEF} where id = ?`).get(revisionId) as
+        | Omit<Record_, "snapshot">
+        | undefined;
+      return r ? toBrief(r) : null;
+    },
+    lastChild(revisionId) {
+      // the latest made; rowid breaks a tie of two made in the same millisecond
+      const r = db
+        .prepare(
+          `select ${BRIEF} where parent_id = ? order by created_at desc, rowid desc limit 1`,
+        )
+        .get(revisionId) as Omit<Record_, "snapshot"> | undefined;
+      return r ? toBrief(r) : null;
     },
   };
 }

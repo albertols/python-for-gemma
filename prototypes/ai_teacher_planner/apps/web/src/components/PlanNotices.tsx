@@ -16,10 +16,10 @@ import {
   useCourses,
   usePlanStatuses,
   usePositions,
-  useUndoPlan,
 } from "../api/queries.ts";
 import { NEEDS_DECISION } from "../lib/plan-words.ts";
 import { CoverChoicesDialog } from "./CoverChoices.tsx";
+import { PlanUndo } from "./PlanUndo.tsx";
 import { ProposeButton } from "./ProposalDialog.tsx";
 import { Button } from "./ui/button.tsx";
 
@@ -28,11 +28,8 @@ export const ACCEPTED = "Plan accepted.";
 export const OUT_OF_DATE =
   "something changed after this plan was accepted (the calendar or the timetable, a cancellation or your absence, the scheme or where the groups are). Nothing moves until you accept a new plan.";
 export const STATUS_FAILED = "Could not load the plan status.";
-/** What an undo did: the choices it put back are named only when there were some (a re-plan stores none). */
-export const undone = (label: string, restored: number) =>
-  restored === 0
-    ? `Undid: ${label}. It stays in the plan's history; cancelled lessons and what you logged are kept.`
-    : `Undid: ${label}. It stays in the plan's history; ${restored === 1 ? "the choice it stored is" : `the ${restored} choices it stored are`} taken back, and cancelled lessons and what you logged are kept.`;
+/** What an undo did: it lives with the undo and redo buttons (PlanUndo.tsx). */
+export { undone } from "./PlanUndo.tsx";
 
 export const NO_PLAN_TITLE = "No plan yet";
 export const SAY_WHERE = "Say where each group is first";
@@ -304,49 +301,12 @@ function NoPlan({
   );
 }
 
-function UndoButton({
-  course,
-  headId,
-  label,
-  onUndone,
-}: {
-  course: CourseRow;
-  /** The head she sees: undo takes back that revision only. */
-  headId: string;
-  /** The head's label: what undo takes back. */
-  label: string;
-  onUndone: (label: string, restored: number) => void;
-}) {
-  const undo = useUndoPlan(course.id);
-  return (
-    <>
-      <Button
-        type="button"
-        disabled={undo.isPending}
-        onClick={() =>
-          undo.mutate(headId, {
-            onSuccess: (data) => onUndone(label, data.restored),
-          })
-        }
-      >
-        Undo last change
-        {/* a reader hears which plan it takes back */}
-        <span className="sr-only"> to {course.title}</span>
-      </Button>
-      {undo.error ? (
-        <p role="alert" className="text-danger">
-          {undo.error.message}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
 /**
- * Where a screen shows its plans' state: "Undo last change" (the board),
+ * Where a screen shows its plans' state: for each course, "Undo last change to
+ * {course}" (asks first) and, after an undo, "Redo …" (the board; PlanUndo.tsx),
  * "The plan is out of date" with "See what changes" for each course a new plan
  * would change, how many of its lessons need a decision and, for those that
- * had cover, "Choose what each class did", and one status line that says what an accept or an undo did
+ * had cover, "Choose what each class did", and one status line that says what an accept, an undo or a redo did
  * and takes the focus, since the button that did it is gone by then. If a
  * plan's status cannot be loaded, the line says so instead of showing nothing.
  */
@@ -367,22 +327,22 @@ export function PlanArea({
     only === undefined
       ? []
       : (courses.data ?? []).filter((c) => c.id === only && !c.hasPlan);
-  const undoable = plans.filter((p) => p.status?.canUndo && p.status.head);
+  // a course with something to undo, or a change it can redo
+  const undoable = plans.filter(
+    (p) => (p.status?.canUndo && p.status.head) || p.status?.redo,
+  );
   const accepted = () => announce.say(ACCEPTED);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         {withUndo
           ? undoable.map((p) =>
-              p.status?.head ? (
-                <UndoButton
+              p.status ? (
+                <PlanUndo
                   key={p.course.id}
                   course={p.course}
-                  headId={p.status.head.id}
-                  label={p.status.head.label}
-                  onUndone={(label, restored) =>
-                    announce.say(undone(label, restored))
-                  }
+                  status={p.status}
+                  onSay={(text) => announce.say(text)}
                 />
               ) : null,
             )

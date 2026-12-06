@@ -44,3 +44,16 @@ Milestone 3 lets Gemma tell the planner that lessons are lost: an absence, a clo
 **Alternatives considered.** A snapshot of every decision row per revision: simpler to restore, but her revisions from before the migration have no snapshot, and restoring a whole snapshot would silently wipe a choice she recorded after the change. Undo deleting facts as well: against spec 10.8, and a school-wide absence accepted on several plans would change the other courses' inputs.
 
 **Consequences.** After undoing a decision change or cover choices, the plan reads up to date and a new proposal moves nothing. After undoing an absence or a closure, the absence stays and its cover choices go, so the lessons are stranded again (as before). A choice recorded with "decide later" and accepted later through a plain accept is not taken back by undo: that accept stored no decision.
+
+## Amendment (6 Dec 2026, M6b Task R.1): undo asks first, and can be redone
+
+**Context.** Gemma pressed Undo by accident on the Board, and saw two identical "Undo last change" buttons (one per course, the course only in a screen-reader span). She asked for undo to say what it takes back and ask, with a Redo right after.
+
+**Decision.**
+- **The button names its course** in its own text ("Undo last change to {course}"), and opens an in-page dialog first: "Undo "{label}" for {course}? The plan goes back to "{parent label}"." with Undo and Keep it (Keep it has the focus). Never the browser's `confirm`.
+- **Redo** (`POST /api/plans/{courseId}/redo` with `{ revisionId }`) moves the head forward to a revision she undid and puts back the decision rows that change stored (its `after`), in one transaction. It is allowed only while the head is still that revision's parent; otherwise 409 `stale-redo` with a plain sentence, and nothing stored. It refuses with `decisions-changed` when a row it would put back was changed after the undo, the same rule as undo.
+- **What redo offers is derived, not stored**: the plan status's `redo` is the latest revision made on top of the head. While a revision is the head, every revision made on it was undone back to it, and the latest is the one undone last; once a newer plan is accepted, the head has no child and Redo goes away. No migration.
+
+**Alternatives considered.** Remembering the undone revision in the page only: lost on a reload or another screen. A stored "undone at" column: exact even for a redo made through the API out of order, but it needs a migration for a case the screen never offers.
+
+**Consequences.** Undo then Redo returns exactly the head she had. Several undos can be redone one after another, each step offering the next child. A redo sent through the API for an older child of the head (one the screen does not offer) is allowed while the head is its parent.

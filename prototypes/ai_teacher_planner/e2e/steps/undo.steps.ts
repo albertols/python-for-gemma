@@ -10,6 +10,8 @@ import {
   proposalDialog,
   resetTo,
   SEED_HEAD,
+  undoAndConfirm,
+  undoLastChange,
 } from "../support/plan.ts";
 
 /** The board as it was before the reflow was accepted. */
@@ -49,7 +51,7 @@ Given("I accepted a reflow", async ({ page, request }) => {
 });
 
 When("I undo it", async ({ page }) => {
-  await page.getByRole("button", { name: "Undo last change" }).click();
+  await undoAndConfirm(page);
 });
 
 Then("the plan is exactly as before", async ({ page, request }) => {
@@ -71,9 +73,7 @@ Then(
       `Undid: ${reflowLabel}. It stays in the plan's history; cancelled lessons and what you logged are kept.`,
     );
     await expect(line).toBeFocused();
-    await expect(
-      page.getByRole("button", { name: "Undo last change" }),
-    ).toHaveCount(0);
+    await expect(undoLastChange(page)).toHaveCount(0);
   },
 );
 
@@ -117,9 +117,7 @@ Given(
     reflowLabel = "Plan decisions";
     expect((await planStatus(request)).head?.label).toBe(reflowLabel);
     await page.goto("/board");
-    await expect(
-      page.getByRole("button", { name: "Undo last change" }),
-    ).toBeVisible();
+    await expect(undoLastChange(page)).toBeVisible();
   },
 );
 
@@ -165,8 +163,6 @@ Then(
       "change it back first, or keep this plan",
     );
     expect((await planStatus(request)).head?.label).toBe(reflowLabel);
-    await expect(
-      page.getByRole("button", { name: "Undo last change" }),
-    ).toBeVisible();
+    await expect(undoLastChange(page)).toBeVisible();
   },
 );
