@@ -114,3 +114,11 @@ Gemma, 6 Dec: "Some of the IAL chapter powerpoints have not correctly linked so 
 - [ ] On a fresh copy of her data, counts only: how many of the 16 IAL chapters now have PowerPoints offered.
 - [ ] docs/security.md and diagram 08 say exactly what is now offered; Shared contract.
 - [ ] Commit `fix(planner): IAL chapter PowerPoints in C-named folders and without a PP folder`.
+
+### The gate, 6 December 2026 (what actually happened)
+
+- Full run green (typecheck, lint, `pnpm test`, `pnpm e2e` 282–288 scenarios across the last tasks, diagrams up to date).
+- The controller's Claude in Chrome pass on synthetic data: arrows and Alt+←, double-click a day, the date lookup with "Selected day", expanding a lesson, adding homework and seeing "Check homework" on the next lesson's card; no console errors. It found two small things (text selected on a double-click; tiny expanded text), fixed in Task B.6a. Screenshots: `m5b-today.png`, `m5b-today-light.png`, `m5b-board-homework.png`.
+- Gemma tried it on her real data. She pressed Undo by accident (restored by the controller at her ask) and found IAL PowerPoints that did not link (Task B.6b). She then asked to move on to M6 and to collect further requests on functionality, usability and linking materials after M6.
+- Privacy: the PowerPoint index was reviewed four times (files only directly in a topic's PP folder or loose presentations in a numbered chapter folder; folder names checked word by word; the gateway itself refuses anything deeper). The controller's checks on her folder printed counts and word shapes only.
+- After M6: her next round of requests; queued so far: Undo should say what it takes back and ask first, with a Redo right after.
