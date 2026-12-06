@@ -499,3 +499,62 @@ Then(
     ).toBeChecked();
   },
 );
+
+// M6, Task 6.4: one of her assessments in the check-in, answered Sat or Not sat.
+Given(
+  "her assessment's day has passed and nobody has said whether it was sat",
+  async ({ page, request }) => {
+    await resetTo(request, "m6-assessment-past");
+    await page.goto("/");
+    await showAllWaitingWeeks(page, 3);
+  },
+);
+
+Then(
+  "the check-in asks {string} for {word} {int} with only {string} and {string}",
+  async (
+    { page },
+    question: string,
+    word: string,
+    n: number,
+    sat: string,
+    notSat: string,
+  ) => {
+    const groupId = `${word} ${n}`;
+    const region = checkIn(page);
+    await expect(region.getByText(question).first()).toBeVisible();
+    const answers = region.getByRole("button", {
+      name: new RegExp(`^(.*): ${groupId}, 20 mark, `),
+    });
+    // its two answers, and no way into the lesson form
+    await expect(answers).toHaveText([sat, notSat]);
+  },
+);
+
+When(
+  "I answer {string} for {word} {int}'s assessment",
+  async ({ page }, answer: string, word: string, n: number) => {
+    const groupId = `${word} ${n}`;
+    await checkIn(page)
+      .getByRole("button", {
+        name: new RegExp(`^${answer}: ${groupId}, 20 mark`),
+      })
+      .click();
+  },
+);
+
+Then(
+  "the planner has {word} {int}'s assessment as sat",
+  async ({ request }, word: string, n: number) => {
+    const res = await request.get("/api/assessments");
+    expect(res.ok()).toBe(true);
+    const body = (await res.json()) as {
+      entries: { groupId: string; itemId: string; state: string }[];
+    };
+    expect(
+      body.entries.find(
+        (e) => e.groupId === `${word} ${n}` && e.itemId === "a-ch2",
+      )?.state,
+    ).toBe("sat");
+  },
+);

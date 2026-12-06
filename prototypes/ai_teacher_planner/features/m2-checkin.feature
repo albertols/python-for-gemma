@@ -68,3 +68,17 @@ Feature: Weekly check-in
     When I switch to the light theme and reload
     And I open the form for a lesson that did not go as planned
     Then the page has no serious accessibility violations
+
+  # M6, Task 6.4: a-ch2 ("20 mark") is dated 13 November, so by Friday
+  # 20 November each Year 13 group's sitting has passed with no answer.
+  Scenario: A past assessment is answered Sat or Not sat, in both themes
+    Given her assessment's day has passed and nobody has said whether it was sat
+    Then the check-in asks "20 mark: did this assessment happen?" for 13 1 with only "Sat" and "Not sat"
+    And the page has no serious accessibility violations
+    When I answer "Sat" for 13 1's assessment
+    Then the check-in says "13 1, 20 mark, Friday 13 November, period 6: saved as sat." with the focus on it
+    And the planner has 13 1's assessment as sat
+    When I switch to the light theme and reload
+    And I show the other waiting weeks
+    Then the check-in asks "20 mark: did this assessment happen?" for 13 5 with only "Sat" and "Not sat"
+    And the page has no serious accessibility violations

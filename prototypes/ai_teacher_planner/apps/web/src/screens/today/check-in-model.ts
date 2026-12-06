@@ -25,6 +25,8 @@ export interface WaitingLesson {
   of: number | null;
   /** Set on an extra lesson (M2c): "Prices 3 of 3 · extra". */
   extra?: { n: number; of: number; reason: string } | undefined;
+  /** One of her assessments whose lesson did not go as planned (cancelled since, skipped or not finished): never confirmed with its week. */
+  missed?: true | undefined;
 }
 export interface WaitingWeek {
   /** The Monday. */
@@ -141,4 +143,18 @@ export function answerSentence(
   return outOfDate
     ? `${said} The plan is now out of date: the notice above offers See what changes.`
     : said;
+}
+
+/** What a group's one-click "Confirm" sends: every row but an assessment the planner does not assume was sat (M6). */
+export function confirmable(
+  lessons: readonly WaitingLesson[],
+): WaitingLesson[] {
+  return lessons.filter((l) => l.missed !== true);
+}
+
+/** Said under a missed assessment: why the week's confirm leaves it out. */
+export function missedNote(l: WaitingLesson): string | null {
+  return l.missed === true
+    ? "Its lesson did not go as planned, so answer this one yourself."
+    : null;
 }

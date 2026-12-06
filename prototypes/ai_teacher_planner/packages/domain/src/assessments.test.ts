@@ -135,6 +135,7 @@ const MOCK_EVENT: ExamEvent = {
   to: "2027-01-15",
   text: "Mock exams",
   category: "mock-exams",
+  countsFor: ["13 1", "13 3", "13 5"],
 };
 
 const ial = planOf(ialWorld());
@@ -335,6 +336,7 @@ describe("assessmentWarnings", () => {
       to: "2026-11-27",
       text: "IAL Business Unit 4 (WBS14 01)",
       category: "external-exam",
+      countsFor: [],
     };
     expect(
       warningsOf([ial], { examEvents: [exam] }).filter(
@@ -436,6 +438,31 @@ describe("assessmentWarnings", () => {
       itemId: "a4",
       date: "2027-06-30",
     });
+    // still there once its week is over: the plan never placed it, so she must act
+    const later = "2027-07-12";
+    expect(
+      warningsOf([plan], {
+        today: later,
+        entries: entriesOf([plan], { today: later }),
+      }),
+    ).toContainEqual({
+      kind: "no-slot",
+      groupId: "13 1",
+      itemId: "a4",
+      date: "2027-06-30",
+    });
+  });
+
+  test("a same-week warning for a week already over is not given", () => {
+    const a3 = (w: PlanInputs): SowItem => another(w, "a3", 7, "2026-12-03");
+    const plan = planOf(ialWorld({ extra: (w) => [a3(w)] }));
+    const today = "2026-12-14";
+    expect(
+      warningsOf([plan], {
+        today,
+        entries: entriesOf([plan], { today }),
+      }).filter((w) => w.kind === "same-week"),
+    ).toEqual([]);
   });
 
   test("a course with no plan gets no warnings", () => {
@@ -515,6 +542,7 @@ describe("examEventsOf", () => {
         to: "2027-01-15",
         text: "Mock exams",
         category: "mock-exams",
+        countsFor: ["13 1", "13 3", "13 5"],
       },
       {
         groupIds: ["IB S"],
@@ -522,6 +550,7 @@ describe("examEventsOf", () => {
         to: "2027-02-02",
         text: "IB mock",
         category: "mock-exams",
+        countsFor: ["IB S"],
       },
       {
         groupIds: ["13 1", "13 3"],
@@ -529,6 +558,7 @@ describe("examEventsOf", () => {
         to: "2027-06-01",
         text: "IAL Business Unit 4: Global Business (WBS14 01)",
         category: "external-exam",
+        countsFor: [],
       },
     ]);
   });
@@ -547,5 +577,52 @@ describe("examEventsOf", () => {
     expect(examEventsOf({ disruptions: [away], groups, exams: [] })).toEqual(
       [],
     );
+  });
+});
+
+describe("a cancellation of her own lessons worded as mocks (scope teacher)", () => {
+  const groups: Group[] = [
+    ...paceWorld().groups,
+    ...paceWorldOn("ib-business", ["IB S"]).groups,
+  ];
+  const mine = (reason: string): Disruption => ({
+    id: `t:${reason}`,
+    scope: { kind: "teacher" },
+    from: "2027-01-12",
+    to: "2027-01-12",
+    periods: null,
+    effect: "cancelled",
+    reason,
+    source: "teacher",
+  });
+  const event = (reason: string) =>
+    examEventsOf({ disruptions: [mine(reason)], groups, exams: [] })[0];
+
+  test("is an exam day for every group she teaches, and a mock for none when it names no year or board", () => {
+    expect(event("Invigilating mocks")).toMatchObject({
+      groupIds: ["13 1", "13 3", "13 5", "IB S"],
+      countsFor: [],
+    });
+  });
+
+  test("counts as a mock only for the groups whose year or board it names", () => {
+    expect(event("Year 13 mocks")?.countsFor).toEqual(["13 1", "13 3", "13 5"]);
+    expect(event("IB mock exams")?.countsFor).toEqual(["IB S"]);
+    expect(event("Y12 mocks")?.countsFor).toEqual(["IB S"]);
+  });
+
+  test("so it cannot hide a group's too-few-in-term warning", () => {
+    const plan = planOf(ialWorld({ mocks: true }));
+    const examEvents = examEventsOf({
+      disruptions: [mine("Invigilating mocks")],
+      groups,
+      exams: [],
+    });
+    // Year 13, term 2: a2 alone, and her invigilation is not their mock
+    expect(
+      warningsOf([plan], { examEvents })
+        .filter((w) => w.kind === "too-few-in-term" && w.termId === "T2")
+        .map((w) => w.groupId),
+    ).toEqual(["13 1", "13 3", "13 5"]);
   });
 });

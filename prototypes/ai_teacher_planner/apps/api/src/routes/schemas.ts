@@ -758,6 +758,8 @@ export const assessmentCalendarView = z.object({
       to: isoDate,
       text: z.string(),
       category: z.enum(["mock-exams", "external-exam"]),
+      /** The groups whose term it counts for as a mock. */
+      countsFor: z.array(z.string()),
     }),
   ),
   reportWindows: z.array(

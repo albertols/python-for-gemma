@@ -20,6 +20,7 @@ export const SEED_STATES = [
   "m4-hl-map",
   "m4-ib",
   "m6-igcse",
+  "m6-assessment-past",
 ] as const;
 export type SeedState = (typeof SEED_STATES)[number];
 
@@ -29,6 +30,8 @@ const PLANNED_ON = "2026-10-26";
 const GROUPS = ["13 1", "13 3", "13 5"];
 /** "m3-short" re-plans as on the browser tests' today. */
 const SHORT_ON = "2026-11-20";
+/** "m6-assessment-past" dates a-ch2 on this day, a week before the browser tests' today. */
+const PAST_TEST_ON = "2026-11-13";
 
 /**
  * Fills the synthetic M2 data for the IAL course, through the same use cases
@@ -56,6 +59,9 @@ const SHORT_ON = "2026-11-20";
  * - "m6-igcse": the same as "m2-planned". The caller then seeds the IGCSE course 11D is
  *   measured on against the department's dates (`seedIgcse`): pack, scheme, 11D at ch1#1
  *   and a first plan accepted on 20 Nov 2026.
+ * - "m6-assessment-past": "m2-planned", except that a-ch2 is dated 13 Nov 2026 before the
+ *   first plan is made, so on 20 Nov every Year 13 group's a-ch2 has passed (13 Nov for
+ *   13 1 and 13 5, 17 Nov for 13 3) and the check-in asks whether it was sat (M6, Task 6.4).
  * The database must hold the seed (firstRun) and the synthetic calendar already.
  */
 export async function seedM2(
@@ -100,7 +106,20 @@ export async function seedM2(
   }
   packs.saveDraft(pack);
   packs.saveLocked(await lockPack(pack, now()));
-  saveScheme(repos, packs, COURSE, syntheticScheme(COURSE), []);
+  const scheme = syntheticScheme(COURSE);
+  saveScheme(
+    repos,
+    packs,
+    COURSE,
+    state === "m6-assessment-past"
+      ? scheme.map((i) =>
+          i.id === "a-ch2" && i.assessment
+            ? { ...i, assessment: { ...i.assessment, date: PAST_TEST_ON } }
+            : i,
+        )
+      : scheme,
+    [],
+  );
   if (state === "m2-no-positions") return;
   savePositions(
     repos,

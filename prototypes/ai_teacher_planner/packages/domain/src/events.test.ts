@@ -534,3 +534,24 @@ test("a date a later import adds under a confirmed wording stays possible and is
     disruptionsFromEvents(grown, [confirmed], SEED_GROUPS).map((d) => d.from),
   ).toEqual(MOCK_WEEK);
 });
+
+test.each([
+  "Mock exams",
+  "Year 13 mock exam",
+  "Mocks",
+  "Y11 mocks",
+  "Mock week",
+  "Mock examinations",
+  "IB mock",
+  "Mock paper 1",
+])("'%s' is mock exams, sorted by the rule for 'mock'", (text) =>
+  expect(presortOf(text)).toMatchObject({
+    category: "mock-exams",
+    rule: "mock",
+  }),
+);
+
+test.each(["Mock interviews", "Mock UCAS interviews", "Mockingbird play"])(
+  "'%s' is not mock exams: 'mock' counts only as a whole word for exams",
+  (text) => expect(presortOf(text).category).not.toBe("mock-exams"),
+);

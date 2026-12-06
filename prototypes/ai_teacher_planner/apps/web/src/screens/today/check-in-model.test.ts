@@ -2,11 +2,13 @@ import { expect, test } from "vitest";
 import {
   answerSentence,
   answersFor,
+  confirmable,
   confirmSentence,
   draftQuestion,
   groupsOf,
   lessonLabel,
   MAX_WEEKS,
+  missedNote,
   moreWeeksSentence,
   OTHER_OUTCOMES,
   type WaitingLesson,
@@ -204,4 +206,17 @@ test("her assessment's saved sentence says sat or not sat", () => {
   expect(answerSentence(herAssessment, "skipped", false)).toBe(
     "13 1, Unit test, Friday 27 November, period 6: saved as not sat.",
   );
+});
+
+test("a week's one-click confirm leaves out an assessment the planner does not assume was sat", () => {
+  const missed: WaitingLesson = { ...herAssessment, missed: true };
+  const demand = lesson("13 1", "ch1#1", "2026-11-23");
+  expect(confirmable([demand, herAssessment, missed])).toEqual([
+    demand,
+    herAssessment,
+  ]);
+  expect(missedNote(missed)).toBe(
+    "Its lesson did not go as planned, so answer this one yourself.",
+  );
+  expect(missedNote(herAssessment)).toBeNull();
 });

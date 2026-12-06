@@ -170,3 +170,30 @@ test("one of her assessments whose slot has passed asks whether it happened, wit
   expect(out).not.toContain("Not as planned");
   expect(out).not.toContain("Sat as planned");
 });
+
+test("a missed assessment is answered on its own: a group with nothing else that week has no Confirm button", () => {
+  const out = html([
+    {
+      weekOf: "2026-12-07",
+      lessons: [
+        {
+          kind: "assessment",
+          courseId: "ial-business-u4",
+          groupId: "13 1",
+          lessonId: "a-ch3",
+          slotKey: "13 1|2026-12-11|6",
+          date: "2026-12-11",
+          title: "Unit test",
+          index: null,
+          of: null,
+          missed: true,
+        },
+      ],
+    },
+  ]);
+  expect(out).toContain("Unit test: did this assessment happen?");
+  expect(out).toContain(
+    "Its lesson did not go as planned, so answer this one yourself.",
+  );
+  expect(out).not.toContain("Confirm 13 1");
+});

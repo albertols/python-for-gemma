@@ -291,3 +291,35 @@ describe("her assessments in the check-in (M6, Task 6.4)", () => {
     expect(repos.sittings.list(COURSE)).toEqual([]);
   });
 });
+
+test("an assessment whose lesson was cancelled after its day is asked about as missed, not assumed (M6 fix)", async () => {
+  const { repos, packs } = await planned();
+  const today = "2026-12-14";
+  const a3 = () =>
+    checkInWeeks(repos, packs, today)
+      .flatMap((w) => w.lessons)
+      .find(
+        (l) =>
+          l.kind === "assessment" &&
+          l.groupId === "13 1" &&
+          l.lessonId === "a-ch3",
+      );
+  expect(a3()).toBeDefined();
+  expect(a3()?.missed).toBeUndefined();
+  // 13 1's lesson with a-ch3 in it (11 Dec) is cancelled after the day
+  repos.disruptions.add([
+    {
+      id: "d:fire",
+      batchId: "b:fire",
+      createdAt: "2026-12-14T08:00:00.000Z",
+      scope: { kind: "group", groupId: "13 1" },
+      from: "2026-12-11",
+      to: "2026-12-11",
+      periods: null,
+      effect: "cancelled",
+      reason: "Fire drill",
+      source: "teacher",
+    },
+  ]);
+  expect(a3()).toMatchObject({ slotKey: "13 1|2026-12-11|6", missed: true });
+});

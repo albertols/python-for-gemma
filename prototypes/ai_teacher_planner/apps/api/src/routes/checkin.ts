@@ -25,6 +25,8 @@ const lesson = z.object({
   of: z.number().int().nullable(),
   /** Set on an extra lesson. */
   extra: extraNote.optional(),
+  /** Set on one of her assessments the planner does not assume was sat (its slot cancelled since, or its lesson skipped or not finished): it is answered on its own, never with its week. */
+  missed: z.literal(true).optional(),
 });
 const list = createRoute({
   method: "get",

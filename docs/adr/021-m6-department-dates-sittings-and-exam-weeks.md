@@ -27,7 +27,8 @@ Milestone 6 adds the IGCSE course, coverage and the assessment calendar. The M6 
   - a cancellation (hers, or a calendar event she confirmed) whose wording sorts as mock exams or an external exam, for the groups it cancels;
   - or an official exam, on its day, for its own groups.
 
-  Her absence under cover cancels nothing, so it is not an exam event. A mock event in a term counts as one of the two assessments a term.
+  Her absence under cover cancels nothing, so it is not an exam event. A mock event in a term counts as one of the two assessments a term, for the groups it cancels. A cancellation of her own lessons (scope teacher) worded as mocks is an exam day for every group, but counts as a mock only for the groups whose year or board it names, and for none when it names neither, so it cannot hide a "too few this term" warning. "Mock" is read as a whole word for exams only ("Mock exams", "Mocks", "Mock week"), never "Mock interviews".
+- **A week's one-click confirm never says a missed assessment was sat.** The check-in marks it, and she answers it on its own.
 - **Drafts from her rule are assessments everywhere in M6:** in calendar entries, in the two-per-term count and in coverage.
 - **The rule can be switched on for IGCSE**, with the IAL defaults. It stays off until she switches it on.
 

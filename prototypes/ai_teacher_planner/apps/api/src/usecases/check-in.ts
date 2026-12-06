@@ -42,6 +42,12 @@ export interface CheckInLesson {
   of: number | null;
   /** Set on an extra lesson (M2c): "Prices 3 of 3 · extra". */
   extra?: ExtraNote;
+  /**
+   * Set on one of her assessments whose slot was cancelled since, or whose
+   * lesson she logged as skipped or not finished: the planner does not assume
+   * it was sat, so it is never confirmed with its week, only answered alone.
+   */
+  missed?: true;
 }
 export interface CheckInWeek {
   /** The Monday. */
@@ -148,6 +154,7 @@ function assumedLessons(
         title: item.title,
         index: null,
         of: null,
+        ...(state === "missed" ? { missed: true as const } : {}),
       });
     }
     for (const d of draftsOf(fresh)) {

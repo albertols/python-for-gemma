@@ -80,6 +80,14 @@ export interface ExamEvent {
   to: IsoDate;
   text: string;
   category: "mock-exams" | "external-exam";
+  /**
+   * The groups whose term it counts for as a mock (one of the two): every
+   * group of a mock event, except that a cancellation of her own lessons
+   * (scope teacher) counts only for the groups whose year or board its
+   * wording names, and for none when it names neither. Empty for an
+   * external exam.
+   */
+  countsFor: GroupId[];
 }
 
 /** Her rule: at least this many assessments per group per term. */
@@ -232,7 +240,9 @@ const COUNTS: ReadonlySet<SittingState> = new Set([
  * - `no-date`: one of hers with no date, not yet sat;
  * - `no-slot`: the plan could not place her dated assessment.
  * An assessment she said was not sat, or whose lesson did not happen, counts
- * for nothing. A warning about a week that has already ended is not given.
+ * for nothing. A same-week or exam-week warning about a week that has
+ * already ended is not given.
+ * A no-slot warning stays until she acts, however old.
  * Sorted by date (a term's first day; no-date last), then group.
  */
 export function assessmentWarnings(args: {
@@ -291,7 +301,8 @@ export function assessmentWarnings(args: {
           },
         });
     }
-    if (e.noSlot && e.scheduledDate !== null && !over(e.scheduledDate))
+    // kept once its week is over: the plan never placed it, so it still needs her
+    if (e.noSlot && e.scheduledDate !== null)
       dated.push({
         date: e.scheduledDate,
         w: {
@@ -321,7 +332,7 @@ export function assessmentWarnings(args: {
       const mock = args.examEvents.some(
         (x) =>
           x.category === "mock-exams" &&
-          x.groupIds.includes(g.id) &&
+          x.countsFor.includes(g.id) &&
           x.from <= t.lastPupilDay &&
           x.to >= t.firstPupilDay,
       );
@@ -373,7 +384,8 @@ export function assessmentWarnings(args: {
  * cancellation (hers, or a calendar event she confirmed) whose wording sorts
  * as mock exams or an external exam, for the groups its scope cancels, and
  * each official exam, one day for its own groups. Her absence covered by
- * someone else cancels nothing, so it is not one. Sorted by date, then text.
+ * someone else cancels nothing, so it is not one. A mock counts towards a
+ * term's two only for the groups in `countsFor`. Sorted by date, then text.
  */
 export function examEventsOf(args: {
   disruptions: readonly Disruption[];
@@ -398,12 +410,19 @@ export function examEventsOf(args: {
           ? [scope.groupId]
           : ids(() => true);
     if (groupIds.length === 0) continue;
+    const named = new Set(namedGroups(d.reason, args.groups));
     const event: ExamEvent = {
       groupIds,
       from: d.from,
       to: d.to,
       text: d.reason,
       category,
+      countsFor:
+        category !== "mock-exams"
+          ? []
+          : scope.kind === "teacher"
+            ? groupIds.filter((id) => named.has(id))
+            : groupIds,
     };
     // a calendar event confirmed once per date and year gives one row each: keep one
     if (
@@ -424,6 +443,28 @@ export function examEventsOf(args: {
       to: x.date,
       text: `${x.title} (${x.code})`,
       category: "external-exam",
+      countsFor: [],
     });
   return out.sort((a, b) => cmp(a.from, b.from) || cmp(a.text, b.text));
+}
+
+/**
+ * The groups a wording names by year ("Year 13", "Yr 13", "Y13") or by board
+ * ("IGCSE", "IB", "A level", "IAL"), sorted. None when it names neither.
+ */
+function namedGroups(text: string, groups: readonly Group[]): GroupId[] {
+  const key = text.toLowerCase();
+  const years = new Set(
+    [...key.matchAll(/\b(?:year|yr|y)\s*(7|8|9|10|11|12|13)\b/g)].map((m) =>
+      Number(m[1]),
+    ),
+  );
+  const programmes = new Set<Group["programme"]>();
+  if (/\bigcse\b/.test(key)) programmes.add("IGCSE");
+  if (/\bib\b/.test(key)) programmes.add("IB");
+  if (/\ba[\s-]?levels?\b|\bial\b/.test(key)) programmes.add("A level");
+  return groups
+    .filter((g) => years.has(g.yearGroup) || programmes.has(g.programme))
+    .map((g) => g.id)
+    .sort(cmp);
 }

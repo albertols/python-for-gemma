@@ -55,10 +55,21 @@ export function wordingKey(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/** A pattern needle and the name the event screen says it was sorted by. */
+type Pattern = { re: RegExp; name: string };
 type Rule = {
   category: EventCategory;
   suggestion: EventSuggestion;
-  needles: (string | RegExp)[];
+  needles: (string | Pattern)[];
+};
+/**
+ * "mock" as a whole word for exams only (M6, Task 6.4 fix): "mocks", or "mock"
+ * at the end or before an exam word or a number ("Mock exams", "Year 13 mock",
+ * "Mock week", "Mock paper 1"); never "Mock interviews" or "Mockingbird".
+ */
+const MOCK_EXAMS: Pattern = {
+  re: /\bmocks\b|\bmock(?=\s*$|\s*[(:,-]|\s+(?:\d|exams?\b|examinations?\b|weeks?\b|papers?\b|tests?\b|days?\b))/,
+  name: "mock",
 };
 /** First match wins, case-insensitive. */
 const PRESORT: Rule[] = [
@@ -68,12 +79,12 @@ const PRESORT: Rule[] = [
     needles: ["staff only", "staff training", "inset", "closed to pupils"],
   },
   { category: "study-leave", suggestion: "cancels", needles: ["study leave"] },
-  { category: "mock-exams", suggestion: "cancels", needles: ["mock"] },
+  { category: "mock-exams", suggestion: "cancels", needles: [MOCK_EXAMS] },
   { category: "half-day", suggestion: "unsure", needles: ["half day"] },
   {
     category: "coursework",
     suggestion: "cancels",
-    needles: ["extended essay", /\bee\b/],
+    needles: ["extended essay", { re: /\bee\b/, name: "ee" }],
   },
   {
     category: "external-exam",
@@ -101,13 +112,13 @@ export function presortOf(text: string): EventCandidate["presort"] {
   const key = wordingKey(text);
   for (const rule of PRESORT) {
     const hit = rule.needles.find((n) =>
-      typeof n === "string" ? key.includes(n) : n.test(key),
+      typeof n === "string" ? key.includes(n) : n.re.test(key),
     );
     if (hit !== undefined)
       return {
         category: rule.category,
         suggestion: rule.suggestion,
-        rule: typeof hit === "string" ? hit : "ee",
+        rule: typeof hit === "string" ? hit : hit.name,
       };
   }
   return { category: "other", suggestion: "unsure", rule: null };

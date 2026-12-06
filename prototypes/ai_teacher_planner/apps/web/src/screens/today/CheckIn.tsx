@@ -15,10 +15,12 @@ import { fullDay } from "../../lib/dates.ts";
 import {
   answerSentence,
   answersFor,
+  confirmable,
   confirmSentence,
   draftQuestion,
   groupsOf,
   lessonLabel,
+  missedNote,
   moreWeeksSentence,
   NOTHING_TO_CONFIRM,
   OTHER_OUTCOMES,
@@ -284,30 +286,34 @@ function WeekSection({
                   colour={colours.get(row.groupId)}
                 />
               </h4>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={busy}
-                onClick={() =>
-                  onSave(
-                    row.lessons.map((l) => ({
-                      groupId: l.groupId,
-                      lessonId: l.lessonId,
-                      outcome: "taught" as const,
-                      note: null,
-                    })),
-                    {
-                      sentence: () => confirmSentence(row.groupId, week.weekOf),
-                    },
-                  )
-                }
-              >
-                Confirm {row.groupId}
-                <span className="sr-only">
-                  {" "}
-                  for the week of {fullDay(week.weekOf)}
-                </span>
-              </Button>
+              {/* a missed assessment is answered alone, never with its week (M6) */}
+              {confirmable(row.lessons).length > 0 ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    onSave(
+                      confirmable(row.lessons).map((l) => ({
+                        groupId: l.groupId,
+                        lessonId: l.lessonId,
+                        outcome: "taught" as const,
+                        note: null,
+                      })),
+                      {
+                        sentence: () =>
+                          confirmSentence(row.groupId, week.weekOf),
+                      },
+                    )
+                  }
+                >
+                  Confirm {row.groupId}
+                  <span className="sr-only">
+                    {" "}
+                    for the week of {fullDay(week.weekOf)}
+                  </span>
+                </Button>
+              ) : null}
             </div>
             <ul className="mt-2 space-y-2">
               {row.lessons.map((l) => {
@@ -319,6 +325,11 @@ function WeekSection({
                     ) : (
                       <span>{lessonLabel(l)}</span>
                     )}
+                    {missedNote(l) ? (
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {missedNote(l)}
+                      </p>
+                    ) : null}
                     {answersFor(l) ? null : (
                       <Button
                         type="button"
