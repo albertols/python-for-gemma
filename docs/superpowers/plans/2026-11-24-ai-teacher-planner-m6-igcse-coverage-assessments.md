@@ -14,6 +14,44 @@
 
 The index's [Global Constraints](2026-11-24-ai-teacher-planner-v1.md#global-constraints), [Conventions](2026-11-24-ai-teacher-planner-v1.md#conventions) and [Shared contract](2026-11-24-ai-teacher-planner-v1.md#shared-contract) apply to every task here. Start with the check described under "Before starting a milestone" in the index.
 
+## Changed by the M6 pre-flight (6 Dec 2026)
+
+The scan ran on `b102f05` (M5b, with B.6b in progress) and replayed the plan's worlds on the real engine. Its numbers reproduce: 8 slots before a1 for 13 1 with 6 due; 2 short with c1 at 7; catch-up for one group is condense, homework, wait; a-ch2 on 27 Nov for 13 1 and 13 5 and 1 Dec for 13 3; on 8 Dec ch3 is taught for 13 1 and 3 of 4 for 13 3; ch4 ends for every group by 16 Dec. Much already exists: the third column and section totals of a planning sheet, catch-up for one group, `itemSpans`, the IGCSE spec on the allowlist. These rulings are plan text and win over the task text below. The index is corrected in the same first commit (Shared contract, Browser tests row, migrations to 0022, the M5 and M5b rows, file structure).
+
+**Everywhere.**
+- Routes use `{param}`. Coverage: `guard("parity-and-coverage","view")`. Assessments: `guard("assessment-calendar","view")`, a sitting `"edit"`.
+- `features/11-coverage.feature` is `@engine @e2e @e2e-later` until 6.5.
+- Migration `0022_assessment_sittings.sql` (6.4). One ADR-021.
+- Drafts from her rule are assessments everywhere in M6 (entries, two-per-term, coverage).
+- Diagrams: 6.2 → 13; 6.3 → 13, 16; 6.4 → 03, 13, 16; 6.5 → 03, 04, 13; 6.6 → 04; 6.7 → 10.
+- Reset states: `m6-igcse` (m2-planned, then the synthetic pack locked for `igcse-business`, the synthetic scheme, 11D at `ch1#1`, a plan accepted on 20 Nov 2026) and `m6-coverage` (m2-planned, then ch1 to ch4 declared done for 13 1 and a-ch2 sat on 13 Nov).
+
+**The test world.** Keep `syntheticPack()` as built. `coverageWorld()` uses it with `syntheticScheme()` and `paceWorld`'s groups. Read the tests as: s1 → sp1; the two-chapter point → sp3 (ch2, ch3), partial for 13 3 and taught for 13 1 on 8 Dec; scenario 11 → sp4 on 16 Dec; the removed chapter → drop ch4; out of scope → sp7, sp8; HL-only → sp6.
+
+**Task 6.1.** The third column, its note and the section totals exist (`to-items.ts:90-92`, tested); drop that test. New: a counted row with no chapter number whose title says revision, exam practice or review becomes `kind: "revision"`, `packRefs: []`, id `revision-${slug(title)}`, with no `unlinked-chapter` finding. The IAL golden test is unchanged.
+
+**Task 6.2.** `parity` args gain `againstDepartment?: boolean`; `ParityReport` gains `against`; `parityView` too. For one group with it: checkpoints are dated assessments only; slack = usable slots from today before the checkpoint, less whole-slot assessment and draft slots, minus the undelivered non-extra lessons due before it; when short, minus `lessonsShort`. The API passes it when `course.board === "IGCSE"`. Catch-up for one group exists; "wait" says "level with the department's dates". The browser scenario resets `m6-igcse`.
+
+**Task 6.3.** `coverage({ pack, items, head, log, slots, groupId, today, sittings })`, reading lessons through `itemSpans`/`shownState` (extend `ItemSpan` with `basis`), never head states alone. An item is delivered when all its lessons are. Linked items are the group's track's, without items its override sets to 0; for a core group an HL-only point is `out-of-scope` ("HL only (IB H)"); for the HL group, core points read the core group. `assessedBy` includes drafts; confirmed = a sitting row `sat: true`, `status: "sat"`, or a draft logged sat; a past slot with no row is `confirmed: false`; a `sat: false` row excludes it. For a course that continues after this year, `not-in-scheme` reads "Not in this year's scheme".
+
+**Task 6.4.**
+- No status route. `PUT /api/assessments/{courseId}/{itemId}/groups/{groupId}` `{ sat: boolean }` stores a sitting (`assessment_sittings`, a fact the sequencer never reads); 409 when that group's placement is today or later. `AssessmentSpec.status` is not changed by M6.
+- The check-in gains kind `"assessment"` (her past assessments per group with no sitting), "Sat" / "Not sat"; web `CheckIn.tsx` and `check-in-model.ts`.
+- Entries per course from `freshOnHead` with `upToDate`; drafts included (`origin: "rule"`). A course with no plan shows "No plan yet" and gets no warnings.
+- `examEvents: { groupIds; from; to; text; category }[]` from every disruption whose `presortOf(reason).category` is `mock-exams` or `external-exam` (calendar or hers), and each `ExternalExam`.
+- Two-per-term: plans only, terms not yet ended, drafts and her own count, a mock in the term counts one, term 3 not checked for Years 11 and 13.
+- `ruleSwitchable` adds IGCSE (defaults as IAL), stored off.
+- Test world adds an IB S plan and an `a2` dated 13 Jan 2027.
+
+**Task 6.5.** `GET /api/coverage/{courseId}?groupId=`; 409 `pack-not-locked` with a link to the pack review; a note when the pack has unlocked changes. Routes `coverage` and `coverage/:courseId` as parity's. Scenario 11's browser steps reset `m6-coverage`.
+
+**Task 6.6.** The "Sat" checkbox writes a sitting. Each assessment shows its length with extra time, or "Length not set".
+
+**Task 6.7.** `pnpm pack:draft --course igcse-business --spec "igcse/igcse Textbook and Specification/IGCSE spec.pdf" --units "<her Year 11 units>" --chapters <chapters.json>`, the chapter list made with her. Her position is the one she gives on the day (appendix D's is from 23 Nov).
+
+The full scan, with measurements and file:line evidence: `.superpowers/sdd/2026-11-24-ai-teacher-planner-m6-igcse-coverage-assessments/preflight.md`. Questions for Gemma asked on 6 Dec (built as recommended unless she says otherwise): department assessments sat on the scheduled date by all Year 11 classes; IB H coverage shows core points from IB S and HL points from IB H.
+
+
 ## Review Focus
 
 1. **A chapter she removed from her scheme.** Its specification points say "not in your scheme", which is different from "not started". Task 6.3.
