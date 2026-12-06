@@ -34,12 +34,15 @@ export const RULE_DEFAULTS: Pick<
   examPractice: true,
 };
 
-/** The boards the rule can be switched on for: IAL, and IB (its own defaults). IGCSE waits for M6. */
+/**
+ * The boards the rule can be switched on for: IAL, IB (its own defaults) and,
+ * from M6, IGCSE (the IAL defaults). A course with no stored rule has it off.
+ */
 export function ruleSwitchable(board: Course["board"]): boolean {
-  return board === "IAL" || board === "IB";
+  return board === "IAL" || board === "IB" || board === "IGCSE";
 }
 
-/** The numbers a course starts with: IB has no external exam this year, so no exam practice. */
+/** The numbers a course starts with: IB has no external exam this year, so no exam practice. IAL and IGCSE sit official exams. */
 export function ruleDefaultsFor(board: Course["board"]): typeof RULE_DEFAULTS {
   return board === "IB"
     ? { ...RULE_DEFAULTS, examPractice: false }

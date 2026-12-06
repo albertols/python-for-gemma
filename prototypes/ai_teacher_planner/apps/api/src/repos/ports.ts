@@ -14,9 +14,11 @@ import type {
   FindingResolution,
   FlexEdit,
   Group,
+  GroupId,
   GroupOverride,
   Homework,
   HomeworkMode,
+  IsoDate,
   LabelCorrection,
   LessonLogEntry,
   Merge,
@@ -194,6 +196,33 @@ export interface ContentFolderLinkRepo {
   ): void;
   /** Removes every link of the chapter; false when it had none. */
   remove(courseId: CourseId, chapterId: string): boolean;
+}
+
+/** One group's answer for one of her assessments (M6, Task 6.4): sat or not, and the day she said it. */
+export interface StoredSitting {
+  courseId: CourseId;
+  itemId: string;
+  groupId: GroupId;
+  sat: boolean;
+  recordedOn: IsoDate;
+}
+
+/**
+ * Whether each group sat each of her assessments (`assessment_sittings`): a
+ * fact, as the lesson log is. The sequencer never reads it. Never read by a
+ * model, never exported.
+ */
+export interface SittingRepo {
+  /** The course's sittings (every course's when none is named), sorted by course, item, then group. */
+  list(courseId?: CourseId): StoredSitting[];
+  /** Her answer for the group; replaces the one it had. */
+  set(
+    courseId: CourseId,
+    itemId: string,
+    groupId: GroupId,
+    sat: boolean,
+    recordedOn: IsoDate,
+  ): void;
 }
 
 /** Homework she set after a lesson, to check in a later one (M5b). Never read by a model, never exported. */
@@ -523,6 +552,7 @@ export interface Repos {
   exams: ExamRepo;
   todos: TodoRepo;
   homework: HomeworkRepo;
+  sittings: SittingRepo;
   contentFolderLinks: ContentFolderLinkRepo;
   lessonNotes: LessonNoteRepo;
   ai: AiRepo;

@@ -41,6 +41,7 @@ test("migrating an empty database creates the tables and records the version", (
     "0019_homework_reminders",
     "0020_content_folder_links",
     "0021_content_folder_links_many",
+    "0022_assessment_sittings",
   ]);
   expect(tables(db)).toEqual(
     expect.arrayContaining([
@@ -65,6 +66,7 @@ test("migrating an empty database creates the tables and records the version", (
       "hl_map_locks",
       "homework",
       "content_folder_links",
+      "assessment_sittings",
     ]),
   );
   expect(db.prepare("select version from schema_migrations").all()).toEqual([
@@ -89,6 +91,7 @@ test("migrating an empty database creates the tables and records the version", (
     { version: "0019_homework_reminders" },
     { version: "0020_content_folder_links" },
     { version: "0021_content_folder_links_many" },
+    { version: "0022_assessment_sittings" },
   ]);
 });
 
@@ -179,6 +182,7 @@ test("the migration drops a flex edit stored without a slot and keeps one with a
     "0019_homework_reminders",
     "0020_content_folder_links",
     "0021_content_folder_links_many",
+    "0022_assessment_sittings",
   ]);
   expect(
     db.prepare("select kind, key from plan_decisions order by kind, key").all(),
@@ -212,6 +216,7 @@ test("0016: a revision stored before it keeps its snapshot and has no record of 
     "0019_homework_reminders",
     "0020_content_folder_links",
     "0021_content_folder_links_many",
+    "0022_assessment_sittings",
   ]);
   expect(
     db.prepare("select id, snapshot, decisions from plan_revisions").all(),
@@ -238,6 +243,7 @@ test("0018: the lesson log keeps its rows and ids and now takes 'half'", () => {
     "0019_homework_reminders",
     "0020_content_folder_links",
     "0021_content_folder_links_many",
+    "0022_assessment_sittings",
   ]);
   put.run("13 1", "c1#2", null, "half", "2026-11-16", "ran out of time");
   expect(
@@ -264,7 +270,7 @@ test("0021: her links keep their rows, and a chapter can now have two folders", 
   expect(() => put.run("c", "ch27", "ial/1. Content/C27 B", "t3")).toThrow();
   expect(
     migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} }).applied,
-  ).toEqual(["0021_content_folder_links_many"]);
+  ).toEqual(["0021_content_folder_links_many", "0022_assessment_sittings"]);
   put.run("c", "ch27", "ial/1. Content/C27 B", "t3");
   expect(() => put.run("c", "ch27", "ial/1. Content/C27 B", "t4")).toThrow();
   expect(
@@ -281,5 +287,27 @@ test("0021: her links keep their rows, and a chapter can now have two folders", 
       linked_at: "t3",
     },
     { chapter_id: "ch28", folder_path: "ial/1. Content/28 A", linked_at: "t2" },
+  ]);
+});
+
+test("0022: a sitting is one answer per course, assessment and group: sat or not", () => {
+  const db = openDatabase(":memory:");
+  migrate(db, { migrationsDir: realDir, beforeMigrating: () => {} });
+  const put = db.prepare(
+    "insert into assessment_sittings (course_id, item_id, group_id, sat, recorded_on) values (?, ?, ?, ?, ?)",
+  );
+  put.run("c", "a-ch2", "13 1", 1, "2026-11-30");
+  put.run("c", "a-ch2", "13 3", 0, "2026-11-30");
+  expect(() => put.run("c", "a-ch2", "13 1", 0, "2026-12-01")).toThrow();
+  expect(() => put.run("c", "a-ch3", "13 1", 2, "2026-12-01")).toThrow();
+  expect(
+    db
+      .prepare(
+        "select item_id, group_id, sat from assessment_sittings order by group_id",
+      )
+      .all(),
+  ).toEqual([
+    { item_id: "a-ch2", group_id: "13 1", sat: 1 },
+    { item_id: "a-ch2", group_id: "13 3", sat: 0 },
   ]);
 });

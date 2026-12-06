@@ -672,3 +672,119 @@ export const coverageView = z.object({
   sentence: z.string(),
   titles: z.record(z.string(), z.string()),
 });
+
+/** Where one group is with one assessment (`SittingState`, Task 6.4). */
+export const sittingState = z.enum([
+  "planned",
+  "sat",
+  "assumed",
+  "not-sat",
+  "missed",
+]);
+/** One assessment of one group on the calendar (`AssessmentEntry`). */
+export const assessmentEntry = z.object({
+  courseId: z.string(),
+  groupId: z.string(),
+  itemId: z.string(),
+  origin: z.enum(["scheme", "rule"]),
+  title: z.string(),
+  type: z.string(),
+  marks: z.number().int().nullable(),
+  durationMinutes: z.number().int().nullable(),
+  extraTimeMinutes: z.number().int().nullable(),
+  extraTimeWarning: z.string().nullable(),
+  date: isoDate.nullable(),
+  scheduledDate: isoDate.nullable(),
+  slotKey: z.string().nullable(),
+  slotUse: z.enum(["whole", "in-lesson"]),
+  state: sittingState,
+  termId: z.enum(["T1", "T2", "T3"]).nullable(),
+  planned: z.boolean(),
+  noSlot: z.boolean(),
+});
+export const assessmentWarning = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("same-week"),
+    groupId: z.string(),
+    weekOf: isoDate,
+    itemIds: z.array(z.string()),
+  }),
+  z.object({
+    kind: z.literal("in-exam-week"),
+    groupId: z.string(),
+    itemId: z.string(),
+    date: isoDate,
+    eventText: z.string(),
+  }),
+  z.object({
+    kind: z.literal("too-few-in-term"),
+    groupId: z.string(),
+    termId: z.enum(["T1", "T2", "T3"]),
+    count: z.number().int(),
+    needed: z.literal(2),
+  }),
+  z.object({
+    kind: z.literal("no-date"),
+    groupId: z.string(),
+    itemId: z.string(),
+  }),
+  z.object({
+    kind: z.literal("no-slot"),
+    groupId: z.string(),
+    itemId: z.string(),
+    date: isoDate,
+  }),
+]);
+/** GET /api/assessments (Task 6.4; the screen is Task 6.6). */
+export const assessmentCalendarView = z.object({
+  courses: z.array(
+    z.object({
+      courseId: z.string(),
+      title: z.string(),
+      board: z.enum(["IAL", "IB", "IGCSE"]),
+      groupIds: z.array(z.string()),
+      hasPlan: z.boolean(),
+      revisionId: z.string().nullable(),
+      upToDate: z.boolean(),
+      note: z.string().nullable(),
+    }),
+  ),
+  entries: z.array(assessmentEntry),
+  warnings: z.array(assessmentWarning),
+  examEvents: z.array(
+    z.object({
+      groupIds: z.array(z.string()),
+      from: isoDate,
+      to: isoDate,
+      text: z.string(),
+      category: z.enum(["mock-exams", "external-exam"]),
+    }),
+  ),
+  reportWindows: z.array(
+    z.object({
+      id: z.string(),
+      yearGroup,
+      programme: z.enum(["A level", "IB"]).nullable(),
+      name: z.string(),
+      dataDeadline: isoDate.nullable(),
+      hodReview: isoDate.nullable(),
+      sentHome: isoDate.nullable(),
+    }),
+  ),
+  parentsEvenings: z.array(
+    z.object({
+      id: z.string(),
+      yearGroup: yearGroup.nullable(),
+      label: z.string(),
+      date: isoDate.nullable(),
+    }),
+  ),
+});
+/** One group's answer for one of her assessments (PUT …/groups/{groupId}). */
+export const sitting = z.object({
+  courseId: z.string(),
+  itemId: z.string(),
+  groupId: z.string(),
+  sat: z.boolean(),
+  recordedOn: isoDate,
+});

@@ -140,3 +140,33 @@ test("a draft row asks whether it was sat and offers only Sat as planned and Not
   expect(out).not.toContain("Set as homework");
   expect(out).not.toContain("Cover");
 });
+
+test("one of her assessments whose slot has passed asks whether it happened, with Sat and Not sat only (M6)", () => {
+  const out = html([
+    {
+      weekOf: "2026-11-23",
+      lessons: [
+        {
+          kind: "assessment",
+          courseId: "ial-business-u4",
+          groupId: "13 1",
+          lessonId: "a-ch2",
+          slotKey: "13 1|2026-11-27|6",
+          date: "2026-11-27",
+          title: "Unit test",
+          index: null,
+          of: null,
+        },
+      ],
+    },
+  ]);
+  expect(out).toContain("Unit test: did this assessment happen?");
+  expect(out).toContain(
+    'aria-label="Sat: 13 1, Unit test, Friday 27 November, period 6"',
+  );
+  expect(out).toContain(
+    'aria-label="Not sat: 13 1, Unit test, Friday 27 November, period 6"',
+  );
+  expect(out).not.toContain("Not as planned");
+  expect(out).not.toContain("Sat as planned");
+});

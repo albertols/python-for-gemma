@@ -11,7 +11,7 @@ import {
   type PlanSnapshot,
 } from "./plan.ts";
 import type { GroupOverride, SowItem } from "./scheme.ts";
-import type { Slot } from "./slots.ts";
+import type { Slot, SlotKey } from "./slots.ts";
 import type { Group, GroupId } from "./timetable.ts";
 import {
   type ItemSpan,
@@ -40,12 +40,84 @@ export const COVERAGE_STATES: readonly CoverageState[] = [
 
 /**
  * Whether one group sat one of her assessments, as she said (Task 6.4 stores
- * it in `assessment_sittings`). Empty until then.
+ * it in `assessment_sittings`, a fact the sequencer never reads).
  */
 export interface AssessmentSitting {
   itemId: string;
   groupId: GroupId;
   sat: boolean;
+}
+
+/**
+ * Where one group is with one assessment (hers or a draft), as coverage, the
+ * assessment calendar and the check-in all read it (Task 6.4):
+ * - `sat`: she said so (a sitting `sat: true`, a draft logged or stored as
+ *   taught), or her schedule says it was sat (`status: "sat"`);
+ * - `not-sat`: she said it was not (a sitting `sat: false`, a draft skipped);
+ * - `assumed`: its slot for the group is on a day before today, not cancelled
+ *   since, and its lesson was not logged as skipped or not finished;
+ * - `missed`: its slot is before today but cancelled since, or in a lesson
+ *   she logged as skipped or not finished: it is not assumed to have happened;
+ * - `planned`: its slot is today or later, or it has none.
+ */
+export type SittingState = "planned" | "sat" | "assumed" | "not-sat" | "missed";
+
+/**
+ * The one reading of whether a group sat an assessment, on one plan (`head`):
+ * her answers first (sittings, then the lesson log for drafts), then the
+ * schedule's status, then the slot. Coverage counts `sat` (confirmed) and
+ * `assumed`; the calendar shows every state; the check-in asks about
+ * `assumed` and `missed`.
+ */
+export function sittingReader(args: {
+  head: PlanSnapshot;
+  log: readonly LessonLogEntry[];
+  slots: readonly Slot[];
+  sittings: readonly AssessmentSitting[];
+  today: IsoDate;
+}): {
+  hers(item: SowItem, groupId: GroupId): SittingState;
+  draft(d: DraftPlacement): SittingState;
+} {
+  const { head, today } = args;
+  const logged = loggedOutcomes(args.log, head.placements);
+  const slotStatus = new Map(args.slots.map((s) => [s.key, s.status]));
+  /** Slots whose lesson she logged as skipped or not finished (half): an assessment in that lesson did not happen as planned. */
+  const notTaughtThere = new Set<string>();
+  for (const p of head.placements) {
+    if (p.slotKey === null) continue;
+    const shown =
+      logged.get(`${p.groupId}\u0000${p.lessonId}\u0000${p.slotKey}`) ??
+      p.state;
+    if (shown === "skipped" || shown === "half") notTaughtThere.add(p.slotKey);
+  }
+  const bySlot = (slotKey: SlotKey): SittingState =>
+    slotDate(slotKey) >= today
+      ? "planned"
+      : slotStatus.get(slotKey) !== "cancelled" && !notTaughtThere.has(slotKey)
+        ? "assumed"
+        : "missed";
+  return {
+    hers(item, groupId) {
+      const row = args.sittings.find(
+        (s) => s.itemId === item.id && s.groupId === groupId,
+      );
+      if (row) return row.sat ? "sat" : "not-sat";
+      if (item.assessment?.status === "sat") return "sat";
+      const placed = head.assessments.find(
+        (a) => a.groupId === groupId && a.itemId === item.id,
+      );
+      return placed ? bySlot(placed.slotKey) : "planned";
+    },
+    draft(d) {
+      const state =
+        logged.get(`${d.groupId}\u0000${d.draftId}\u0000${d.slotKey}`) ??
+        d.state;
+      if (state === "taught") return "sat";
+      if (state === "skipped") return "not-sat";
+      return bySlot(d.slotKey);
+    },
+  };
 }
 
 export interface SpecCoverage {
@@ -172,45 +244,16 @@ export function coverage(args: {
     return needed > 0 && span.delivered === needed;
   };
 
-  const logged = loggedOutcomes(log, head.placements);
-  const slotStatus = new Map(slots.map((s) => [s.key, s.status]));
-  /** Slots whose lesson she logged as skipped or not finished (half): an assessment in that lesson did not happen as planned. */
-  const notTaughtThere = new Set<string>();
-  for (const p of head.placements) {
-    if (p.slotKey === null) continue;
-    const shown =
-      logged.get(`${p.groupId}\u0000${p.lessonId}\u0000${p.slotKey}`) ??
-      p.state;
-    if (shown === "skipped" || shown === "half") notTaughtThere.add(p.slotKey);
-  }
-  /**
-   * A slot on a day before today that has not been cancelled since the plan
-   * was made, and whose lesson she did not log as skipped or not finished.
-   */
-  const passed = (slotKey: string) =>
-    slotDate(slotKey) < today &&
-    slotStatus.get(slotKey) !== "cancelled" &&
-    !notTaughtThere.has(slotKey);
-  const satHers = (item: SowItem, g: GroupId): boolean | null => {
-    const row = args.sittings.find(
-      (s) => s.itemId === item.id && s.groupId === g,
-    );
-    if (row) return row.sat ? true : null;
-    if (item.assessment?.status === "sat") return true;
-    const placed = head.assessments.find(
-      (a) => a.groupId === g && a.itemId === item.id,
-    );
-    return placed && passed(placed.slotKey) ? false : null;
-  };
-  const satDraft = (d: DraftPlacement): boolean | null => {
-    const outcome = logged.get(
-      `${d.groupId}\u0000${d.draftId}\u0000${d.slotKey}`,
-    );
-    const state = outcome ?? d.state;
-    if (state === "taught") return true;
-    if (state === "skipped") return null;
-    return passed(d.slotKey) ? false : null;
-  };
+  const sitting = sittingReader({
+    head,
+    log,
+    slots,
+    sittings: args.sittings,
+    today,
+  });
+  /** Sat for coverage: true when confirmed, false when assumed, null when left out. */
+  const asSat = (s: SittingState): boolean | null =>
+    s === "sat" ? true : s === "assumed" ? false : null;
   const assessedBy = (linked: readonly string[], g: GroupId) => {
     const covers = (ids: readonly string[]) =>
       ids.some((id) => linked.includes(id));
@@ -218,7 +261,7 @@ export function coverage(args: {
     for (const item of ordered) {
       if (item.kind !== "assessment" || !item.assessment) continue;
       if (!covers(item.assessment.covers)) continue;
-      const sat = satHers(item, g);
+      const sat = asSat(sitting.hers(item, g));
       if (sat !== null) out.push({ itemId: item.id, confirmed: sat });
     }
     const drafts = draftsOf(head)
@@ -227,7 +270,7 @@ export function coverage(args: {
         a.slotKey < b.slotKey ? -1 : a.slotKey > b.slotKey ? 1 : 0,
       );
     for (const d of drafts) {
-      const sat = satDraft(d);
+      const sat = asSat(sitting.draft(d));
       if (sat !== null && !out.some((a) => a.itemId === d.draftId))
         out.push({ itemId: d.draftId, confirmed: sat });
     }

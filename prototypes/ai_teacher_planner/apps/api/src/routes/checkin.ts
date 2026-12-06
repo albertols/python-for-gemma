@@ -13,7 +13,8 @@ const json = <T extends z.ZodType>(schema: T) => ({
 });
 
 const lesson = z.object({
-  kind: z.enum(["lesson", "draft"]),
+  /** "assessment": one of her assessments (lessonId is its item id), answered Sat ("taught") or Not sat ("skipped"), stored as a sitting. */
+  kind: z.enum(["lesson", "draft", "assessment"]),
   courseId: z.string(),
   groupId: z.string(),
   lessonId: z.string(),
@@ -31,7 +32,7 @@ const list = createRoute({
   responses: {
     200: {
       description:
-        "Past lessons assumed to have happened as planned and not confirmed yet, one section per week (the Monday), oldest first",
+        "Past lessons assumed to have happened as planned and not confirmed yet, the drafts from her rule assumed sat, and her assessments whose slot has passed with no answer, one section per week (the Monday), oldest first",
       content: json(
         z.object({
           weeks: z.array(
@@ -79,7 +80,7 @@ const record = createRoute({
   responses: {
     200: {
       description:
-        "Written to the lesson log; the courses of these lessons whose plan is no longer up to date",
+        "Written to the lesson log (an answer for one of her assessments to its sittings); the courses of these lessons whose plan is no longer up to date",
       content: json(
         z.object({
           written: z.number().int(),

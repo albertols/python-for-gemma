@@ -39,7 +39,7 @@ const lessonKey = (l: WaitingLesson) => `${l.groupId}\u0000${l.lessonId}`;
 
 type Outcome = CheckInBody["entries"][number]["outcome"];
 
-/** A drafted assessment: was it sat? Two answers, and nothing else, as the planner takes no other. */
+/** A drafted assessment, or one of hers (M6): was it sat? Two answers, and nothing else, as the planner takes no other. */
 function DraftAnswer({
   lesson,
   busy,

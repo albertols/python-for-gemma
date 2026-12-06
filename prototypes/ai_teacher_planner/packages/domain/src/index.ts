@@ -1,4 +1,5 @@
 export * from "./assessment-rule.ts";
+export * from "./assessments.ts";
 export * from "./audit.ts";
 export * from "./breaks.ts";
 export * from "./calendar.ts";

@@ -22,7 +22,7 @@ decisions: "Her decisions and recorded facts (stored rows)" {
   class: group
 
   pin: "Pin, Merge and FlexEdit\nlesson to a slot (her move, M5: one per\nslot and per lesson), not-after, two in one\n(M5: with the next lesson); her spare-lesson\nedit, keyed by slot, a previewed change;\nM3: cover choice, pace hold, a lesson\nreplaced with homework (M5: she can\ntake it back)" {class: win}
-  position: "Position and LessonLogEntry\nnext lesson, items done;\nwhat happened in a past lesson" {class: win}
+  position: "Position, LessonLogEntry and\nAssessmentSitting (M6)\nnext lesson, items done; what happened\nin a past lesson; a group sat it or not" {class: win}
   item: "SowItem and AssessmentSpec\nprereqs, available from;\ndated or for a report" {class: win}
   rule: "AssessmentRule (M2b)\nher choice per report" {class: win}
   exam: "ExternalExam and Course\nexam code; revision weeks" {class: win}
@@ -36,6 +36,7 @@ derived: "Derived by the engine" {
   draft: "DraftPlacement (M2b)\nreport, group, slot, window,\nfallback; ages like a lesson" {class: concept}
   hwdue: "HomeworkReminder (M5b)\nset in: the card she chose (moved: the\nlesson's last placement; a spare: its slot);\nchecked in: the group's next lesson she\nteaches (no cancelled, cover or holiday)" {class: concept}
   coverage: "SpecCoverage (M6)\nper spec point for one group: state,\nhow taught, sat assessments (drafts too);\ntaught, never assessed at unit end" {class: concept}
+  entry: "AssessmentEntry and Warning (M6)\nper assessment and group: its slot,\nher date, sat, assumed or missed;\nsame week, exam week, two per term" {class: concept}
   hl: "CoreFinish and HlStatus (M4)\nwhen IB S finishes each core topic, with\neach group's own counts; HL topic done,\nteachable, unlocks or blocked" {class: concept}
 }
 
@@ -62,6 +63,9 @@ inputs.slot -> derived.hwdue: {class: flow}
 derived.placement -> derived.hwdue: "read from the head" {class: flow}
 derived.placement -> derived.coverage: "read from the head\nwith her log" {class: flow}
 derived.draft -> derived.coverage: "an assessment\nonce sat" {class: flow}
+derived.anchors -> derived.entry: "on the fresh plan" {class: flow}
+derived.draft -> derived.entry: "drafts count too" {class: flow}
+decisions.position -> derived.entry: "her sittings first:\none rule with coverage" {class: flow}
 proposal -> revision: "saved on accept, only if the head\nand the candidate are unchanged" {class: flow}
 
 vars: {

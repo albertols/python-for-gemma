@@ -1,5 +1,4 @@
 import {
-  type AssessmentSitting,
   assessedSentence,
   type CourseId,
   type CoverageState,
@@ -15,6 +14,7 @@ import {
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { PackStore, Repos } from "../repos/ports.ts";
+import { sittingsOf } from "./assessment-calendar.ts";
 import { continuesAfter } from "./course-end.ts";
 import { hasUnlockedChanges } from "./packs.ts";
 import { courseOrThrow, loadPlanInputs } from "./plan-inputs.ts";
@@ -58,7 +58,7 @@ export const UNLOCKED_CHANGES =
 /**
  * Coverage of the course's locked pack for one of its groups (spec 10.11), read
  * from the head the board shows and the lesson log, as the unit view reads it.
- * Sittings are none until Task 6.4 stores them. 404: unknown course, a group
+ * Her sittings (Task 6.4) decide first whether a group sat an assessment. 404: unknown course, a group
  * that is not the course's, or no plan. 409 `pack-not-locked`, with a link to
  * the pack review, while the pack is not locked: numbers on unreviewed links
  * would mislead.
@@ -95,7 +95,7 @@ export async function coverageFor(
     null,
   );
   const continues = continuesAfter(course.endsOn, lastDay);
-  const sittings: AssessmentSitting[] = [];
+  const sittings = sittingsOf(repos, courseId);
   const rows = coverage({
     pack,
     items: inputs.items,

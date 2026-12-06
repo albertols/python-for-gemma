@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
 import { seededRepos } from "../test-support.ts";
 import { acceptPlan } from "./accept-plan.ts";
 import { checkInWeeks, recordCheckIn } from "./check-in.ts";
@@ -220,4 +220,74 @@ test("a past revision lesson she edited is asked about as Revision and exam prac
     [first.id, "Revision and exam practice"],
     [second.id, "Mock paper 1"],
   ]);
+});
+
+describe("her assessments in the check-in (M6, Task 6.4)", () => {
+  // On Monday 30 November a-ch2 has passed for 13 1 and 13 5 (27 Nov) and not
+  // for 13 3 (1 Dec).
+  const MONDAY = "2026-11-30";
+  const assessments = (
+    repos: Awaited<ReturnType<typeof planned>>["repos"],
+    packs: Awaited<ReturnType<typeof planned>>["packs"],
+    today = MONDAY,
+  ) =>
+    checkInWeeks(repos, packs, today)
+      .flatMap((w) => w.lessons)
+      .filter((l) => l.kind === "assessment")
+      .map((l) => [l.groupId, l.lessonId, l.date, l.title]);
+
+  test("the check-in asks about an assessment whose slot has passed", async () => {
+    const { repos, packs } = await planned();
+    // by date, then period: 13 5 sits it in period 4, 13 1 in period 6
+    expect(assessments(repos, packs)).toEqual([
+      ["13 5", "a-ch2", "2026-11-27", "20 mark"],
+      ["13 1", "a-ch2", "2026-11-27", "20 mark"],
+    ]);
+    // not before its day
+    expect(assessments(repos, packs, "2026-11-27")).toEqual([]);
+  });
+
+  test("Sat and Not sat are stored as sittings, and the assessment leaves the check-in", async () => {
+    const { repos, packs } = await planned();
+    const done = recordCheckIn(repos, packs, MONDAY, [
+      { groupId: "13 1", lessonId: "a-ch2", outcome: "taught", note: null },
+      { groupId: "13 5", lessonId: "a-ch2", outcome: "skipped", note: null },
+    ]);
+    expect(done).toEqual({ written: 2, outOfDate: [] });
+    expect(
+      repos.sittings
+        .list(COURSE)
+        .map((s) => [s.itemId, s.groupId, s.sat, s.recordedOn]),
+    ).toEqual([
+      ["a-ch2", "13 1", true, MONDAY],
+      ["a-ch2", "13 5", false, MONDAY],
+    ]);
+    // the lesson log holds lessons only
+    expect(
+      repos.facts.log(["13 1", "13 5"]).filter((e) => e.lessonId === "a-ch2"),
+    ).toEqual([]);
+    expect(assessments(repos, packs)).toEqual([]);
+  });
+
+  test("an assessment is sat or not sat, with no note", async () => {
+    const { repos, packs } = await planned();
+    for (const entry of [
+      {
+        groupId: "13 1",
+        lessonId: "a-ch2",
+        outcome: "half" as const,
+        note: null,
+      },
+      {
+        groupId: "13 1",
+        lessonId: "a-ch2",
+        outcome: "taught" as const,
+        note: "Fire drill",
+      },
+    ])
+      expect(() => recordCheckIn(repos, packs, MONDAY, [entry])).toThrow(
+        "Nothing was saved from this check-in.",
+      );
+    expect(repos.sittings.list(COURSE)).toEqual([]);
+  });
 });

@@ -17,6 +17,7 @@ import { createLessonNoteRepo } from "./lesson-note-repo.ts";
 import { createPlanRepo } from "./plan-repo.ts";
 import { createSchemeRepo } from "./scheme-repo.ts";
 import { createSettingsRepo } from "./settings-repo.ts";
+import { createSittingRepo } from "./sitting-repo.ts";
 import { createTimetableRepo } from "./timetable-repo.ts";
 import { createTodoRepo } from "./todo-repo.ts";
 
@@ -31,6 +32,7 @@ export function createRepos(db: Database): Repos {
     exams: createExamRepo(db),
     todos: createTodoRepo(db),
     homework: createHomeworkRepo(db),
+    sittings: createSittingRepo(db),
     contentFolderLinks: createContentFolderLinkRepo(db),
     lessonNotes: createLessonNoteRepo(db),
     ai: createAiRepo(db),

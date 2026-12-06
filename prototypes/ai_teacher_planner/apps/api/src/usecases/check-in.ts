@@ -15,16 +15,22 @@ import {
   parseLessonId,
   type SlotKey,
   sequence,
+  sittingReader,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { NewLogEntry, PackStore, Repos } from "../repos/ports.ts";
+import { sittingsOf } from "./assessment-calendar.ts";
 import { CONTINUED, defaultFlexTitle } from "./placements.ts";
 import { loadPlanInputs } from "./plan-inputs.ts";
 import { planStatus } from "./propose-plan.ts";
 
 export interface CheckInLesson {
-  /** A drafted assessment is answered "sat" or "not sat" only. */
-  kind: "lesson" | "draft";
+  /**
+   * A drafted assessment is answered "sat" or "not sat" only, and so is one of
+   * her assessments (`assessment`, Task 6.4: `lessonId` is its item id); her
+   * answer for that one is stored as a sitting, not in the lesson log.
+   */
+  kind: "lesson" | "draft" | "assessment";
   courseId: CourseId;
   groupId: GroupId;
   lessonId: string;
@@ -117,6 +123,33 @@ function assumedLessons(
         ...(extra ? { extra } : {}),
       });
     }
+    // her assessments whose slot has passed with no answer: asked as coverage
+    // and the calendar read them (assumed, or missed: cancelled since, or in a
+    // lesson she logged as skipped or not finished)
+    const sitting = sittingReader({
+      head: fresh,
+      log: inputs.log,
+      slots: inputs.slots,
+      sittings: sittingsOf(repos, courseId),
+      today,
+    });
+    for (const a of fresh.assessments) {
+      const item = itemsById.get(a.itemId);
+      if (!item) continue;
+      const state = sitting.hers(item, a.groupId);
+      if (state !== "assumed" && state !== "missed") continue;
+      out.push({
+        kind: "assessment",
+        courseId,
+        groupId: a.groupId,
+        lessonId: a.itemId,
+        slotKey: a.slotKey,
+        date: a.slotKey.split("|")[1] ?? "",
+        title: item.title,
+        index: null,
+        of: null,
+      });
+    }
     for (const d of draftsOf(fresh)) {
       if (d.state !== "assumed") continue;
       out.push({
@@ -159,8 +192,10 @@ export function checkInWeeks(
 
 /**
  * Writes her answers to the lesson log, recorded today, each on the slot the
- * lesson was assumed on. Refused as a whole (422) when an entry is not waiting
- * for her answer or its note is too long. Returns the courses of the entries
+ * lesson was assumed on; an answer for one of her assessments ("taught" is
+ * Sat, "skipped" Not sat) is stored as a sitting instead. Refused as a whole
+ * (422) when an entry is not waiting for her answer, its note is too long, or
+ * an assessment's answer is not sat or not sat, or has a note. Returns the courses of the entries
  * whose plan is not up to date any more, such as after a skip.
  */
 export function recordCheckIn(
@@ -179,6 +214,12 @@ export function recordCheckIn(
     const issues: string[] = [];
     let notWaiting = false;
     const log: NewLogEntry[] = [];
+    const sat: {
+      courseId: CourseId;
+      itemId: string;
+      groupId: GroupId;
+      sat: boolean;
+    }[] = [];
     const courses = new Set<CourseId>();
     const seen = new Set<string>();
     for (const e of entries) {
@@ -194,11 +235,26 @@ export function recordCheckIn(
       }
       seen.add(key);
       if (
-        lesson.kind === "draft" &&
+        lesson.kind !== "lesson" &&
         e.outcome !== "taught" &&
         e.outcome !== "skipped"
       ) {
         issues.push("An assessment is sat or not sat.");
+        continue;
+      }
+      if (lesson.kind === "assessment") {
+        if (note !== null) {
+          issues.push(
+            `${e.groupId} ${e.lessonId} is an assessment: it is sat or not sat, with no note.`,
+          );
+          continue;
+        }
+        sat.push({
+          courseId: lesson.courseId,
+          itemId: lesson.lessonId,
+          groupId: e.groupId,
+          sat: e.outcome === "taught",
+        });
         continue;
       }
       if (note === CHANGE_LOG_NOTE) {
@@ -231,9 +287,11 @@ export function recordCheckIn(
         issues,
       );
     repos.facts.append(log);
+    for (const a of sat)
+      repos.sittings.set(a.courseId, a.itemId, a.groupId, a.sat, today);
     const outOfDate = [...courses]
       .sort()
       .filter((c) => !planStatus(repos, packs, c, today).upToDate);
-    return { written: log.length, outOfDate };
+    return { written: log.length + sat.length, outOfDate };
   });
 }

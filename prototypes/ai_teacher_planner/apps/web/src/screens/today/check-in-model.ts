@@ -9,8 +9,11 @@ import {
 
 /** One lesson waiting for her answer (a row of GET /api/checkin). */
 export interface WaitingLesson {
-  /** A drafted assessment is answered "sat as planned" or "not sat" only. */
-  kind: "lesson" | "draft";
+  /**
+   * A drafted assessment is answered "sat as planned" or "not sat" only; one
+   * of her own assessments (M6: `lessonId` is its item id) "sat" or "not sat".
+   */
+  kind: "lesson" | "draft" | "assessment";
   courseId: string;
   groupId: string;
   lessonId: string;
@@ -46,24 +49,30 @@ export const OTHER_OUTCOMES: readonly {
   { value: "homework", label: STATE_LABEL.homework },
 ];
 
+/** Her answer that one of her own assessments was sat (M6): stored as a sitting. */
+export const SAT = "Sat";
+
 /**
- * The answers a drafted assessment takes: it was sat, or it was not. The planner
- * refuses any other ("An assessment is sat or not sat."). A lesson has none of these
- * as a row of its own: it is confirmed with its week or answered "Not as planned".
+ * The answers an assessment takes: it was sat, or it was not. The planner
+ * refuses any other ("An assessment is sat or not sat."). A draft says "Sat as
+ * planned", one of her own assessments "Sat". A lesson has none of these as a
+ * row of its own: it is confirmed with its week or answered "Not as planned".
  */
 export function answersFor(
   l: WaitingLesson,
 ): { value: "taught" | "skipped"; label: string }[] | null {
-  if (l.kind !== "draft") return null;
+  if (l.kind === "lesson") return null;
   return [
-    { value: "taught", label: SAT_AS_PLANNED },
+    { value: "taught", label: l.kind === "draft" ? SAT_AS_PLANNED : SAT },
     { value: "skipped", label: NOT_SAT },
   ];
 }
 
-/** "Assessment for Report 4: sat as planned?" */
+/** "Assessment for Report 4: sat as planned?", or for one of hers "Unit test: did this assessment happen?" */
 export const draftQuestion = (l: WaitingLesson): string =>
-  `${l.title}: ${SAT_AS_PLANNED.toLowerCase()}?`;
+  l.kind === "assessment"
+    ? `${l.title}: did this assessment happen?`
+    : `${l.title}: ${SAT_AS_PLANNED.toLowerCase()}?`;
 
 /** The oldest weeks, and how many are left out (the weeks arrive oldest first). */
 export function weeksToShow(weeks: readonly WaitingWeek[]): {
@@ -121,11 +130,13 @@ export function answerSentence(
   outOfDate: boolean,
 ): string {
   const words =
-    lesson.kind === "draft"
-      ? outcome === "taught"
-        ? SAT_AS_PLANNED.toLowerCase()
-        : NOT_SAT.toLowerCase()
-      : STATE_LABEL[outcome].toLowerCase();
+    lesson.kind === "lesson"
+      ? STATE_LABEL[outcome].toLowerCase()
+      : outcome !== "taught"
+        ? NOT_SAT.toLowerCase()
+        : lesson.kind === "draft"
+          ? SAT_AS_PLANNED.toLowerCase()
+          : SAT.toLowerCase();
   const said = `${lesson.groupId}, ${lessonLabel(lesson)}: saved as ${words}.`;
   return outOfDate
     ? `${said} The plan is now out of date: the notice above offers See what changes.`

@@ -174,3 +174,34 @@ test('the answers beside "as planned" use her words, and the stored values are u
     { value: "homework", label: "Set as homework" },
   ]);
 });
+
+const herAssessment: WaitingLesson = {
+  kind: "assessment",
+  courseId: "ial-business-u4",
+  groupId: "13 1",
+  lessonId: "a-ch2",
+  slotKey: "13 1|2026-11-27|6",
+  date: "2026-11-27",
+  title: "Unit test",
+  index: null,
+  of: null,
+};
+
+test("one of her assessments asks whether it happened and offers only Sat or Not sat (M6)", () => {
+  expect(draftQuestion(herAssessment)).toBe(
+    "Unit test: did this assessment happen?",
+  );
+  expect(answersFor(herAssessment)).toEqual([
+    { value: "taught", label: "Sat" },
+    { value: "skipped", label: "Not sat" },
+  ]);
+});
+
+test("her assessment's saved sentence says sat or not sat", () => {
+  expect(answerSentence(herAssessment, "taught", false)).toBe(
+    "13 1, Unit test, Friday 27 November, period 6: saved as sat.",
+  );
+  expect(answerSentence(herAssessment, "skipped", false)).toBe(
+    "13 1, Unit test, Friday 27 November, period 6: saved as not sat.",
+  );
+});

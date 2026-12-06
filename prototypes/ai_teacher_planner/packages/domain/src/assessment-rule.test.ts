@@ -308,10 +308,13 @@ describe("a report linked twice", () => {
 });
 
 describe("the rule by board (Task F.6)", () => {
-  test("can be switched on for IAL and IB, not IGCSE", () => {
+  test("can be switched on for IAL, IB and, from M6, IGCSE", () => {
     expect(ruleSwitchable("IAL")).toBe(true);
     expect(ruleSwitchable("IB")).toBe(true);
-    expect(ruleSwitchable("IGCSE")).toBe(false);
+    expect(ruleSwitchable("IGCSE")).toBe(true);
+  });
+  test("starts IGCSE as IAL: 11D sits official exams, so exam practice is on", () => {
+    expect(ruleDefaultsFor("IGCSE")).toEqual(ruleDefaultsFor("IAL"));
   });
   test("starts IB without exam practice and keeps the usual 7 and 14 days", () => {
     expect(ruleDefaultsFor("IB")).toEqual({

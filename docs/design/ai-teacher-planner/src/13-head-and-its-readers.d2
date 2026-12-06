@@ -13,7 +13,7 @@ vars: {
 
 title: |md
   # The head and its readers: after Gemma accepts a plan
-  Every screen reads the head revision, parity, the catch-up options and the HL helper read the fresh plan on top of it; the check-in alone writes, and only to the lesson log, never to the head.
+  Every screen reads the head revision, parity, the catch-up options, the HL helper and the assessment calendar read the fresh plan on top of it; the check-in writes only facts (the lesson log, sittings), never the head.
 | {near: top-center}
 
 direction: right
@@ -27,6 +27,8 @@ parity: "Parity (M3)\nslack before each checkpoint, jitter,\ngap today, each gro
 log: "Lesson log\nappend-only; the latest\nanswer for a lesson wins" {class: win}
 catchup: "Catch-up options (M3)\ncondense, homework, hold the others\n(not for 11D), use a buffer, wait;\neach decision proposed on the head" {class: concept}
 hlhelper: "HL helper (M4)\nstatuses, teachable now, runway,\nnext fortnight with alternatives,\nPaper 3 mock, hl-prerequisite flags" {class: concept}
+sittings: "Assessment sittings (M6)\nsat or not, per group;\nthe sequencer never reads them" {class: win}
+calendar: "Assessment calendar (M6)\neach group's own slot, sat, assumed\nor missed (one rule with coverage);\nsame week, exam week, two per term,\nno date, no slot" {class: concept}
 fresh: "Fresh plan made today\nthe pipeline of diagram 06,\non top of the head" {class: concept}
 
 reads: "Read from the head revision" {
@@ -35,7 +37,7 @@ reads: "Read from the head revision" {
   grid-gap: 12
 
   board: "Board and Today\nplacements, drafts, extra lessons;\nthe unit view: when each group\ncovers each chapter (spans);\nthe lesson drawer: why a lesson\nis there, read from the head (explain)" {class: concept}
-  checkin: "Check-in: assumed lessons,\nextras and drafts" {class: concept}
+  checkin: "Check-in: assumed lessons,\nextras, drafts; her past\nassessments (Sat, Not sat)" {class: concept}
   uptodate: "Up to date? a fresh plan\nagainst the head; stranded lessons\nneed a decision (M3)" {class: warn}
   coverage: "Coverage (M6): each spec point\nfor one group, its lessons counted\nas the unit view counts them; sat\nassessments; taught, never assessed" {class: concept}
   reminders: "Reminders; homework to check\n(M5b: the group's next lesson\nshe teaches, from the head)" {class: concept}
@@ -45,6 +47,10 @@ accept -> head: "new revision" {class: flow}
 head -> reads: {class: flow}
 reads.checkin -> log: "appends her answer" {class: flow}
 log -> reads.coverage: "her answers first" {class: flow}
+reads.checkin -> sittings: "Sat or Not sat" {class: flow}
+sittings -> reads.coverage: "decides first" {class: flow}
+sittings -> calendar: {class: flow}
+fresh -> calendar: "read on it" {class: flow}
 log -> fresh: {class: flow}
 head -> fresh: "previous plan" {class: flow}
 fresh -> reads.uptodate: "compared: history states\nand the spread's budget aside" {class: flow}
