@@ -116,3 +116,42 @@ export function expandLessons(
   }
   return lessons;
 }
+
+/**
+ * Whether one of her undated assessments is behind a group's position (M6
+ * gate fix): she has already taught a lesson that comes after it in the
+ * scheme (her next lesson is a later item's second lesson or more, or a
+ * teaching item lies between the assessment and her next lesson), or every
+ * lesson is behind her (next lesson none), or she marked it done. Like the
+ * lessons before her position, it belongs to the past: the plan never places
+ * it, and it is assumed sat until she answers. One right before her next
+ * lesson, with nothing taught since, is still the next thing to do (M2).
+ * Dated assessments keep their date.
+ */
+export function undatedBehind(
+  items: readonly SowItem[],
+  positions: readonly {
+    groupId: GroupId;
+    nextLessonId: LessonId | null;
+    doneItemIds: string[];
+  }[],
+): (item: SowItem, groupId: GroupId) => boolean {
+  const orderOf = new Map(items.map((i) => [i.id, i.order]));
+  const teaching = items.filter((i) => i.kind !== "assessment");
+  return (item, groupId) => {
+    if (item.kind !== "assessment" || item.assessment?.date !== null)
+      return false;
+    const p = positions.find((x) => x.groupId === groupId);
+    if (!p) return false;
+    if (p.doneItemIds.includes(item.id) || p.nextLessonId === null) return true;
+    const id = parseLessonId(p.nextLessonId);
+    if (id.kind !== "lesson" && id.kind !== "extra") return false;
+    const at = orderOf.get(id.itemId);
+    if (at === undefined || item.order >= at) return false;
+    return (
+      id.kind === "extra" ||
+      id.n > 1 ||
+      teaching.some((i) => i.order > item.order && i.order < at)
+    );
+  };
+}

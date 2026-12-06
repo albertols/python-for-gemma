@@ -324,3 +324,19 @@ describe("the weeks shown by default (M6 gate)", () => {
     expect(all).toHaveLength(weeksOf(terms, entries).length);
   });
 });
+
+test("an undated assessment of hers behind her position, assumed sat, has a Sat box (M6 gate fix)", () => {
+  expect(
+    sittingBox(
+      entry({ date: null, slotKey: null, state: "assumed" }),
+      "2026-12-07",
+    ),
+  ).toEqual({ kind: "sitting", checked: false });
+  // an undated one still to come has none
+  expect(
+    sittingBox(
+      entry({ date: null, slotKey: null, state: "planned" }),
+      "2026-12-07",
+    ),
+  ).toBeNull();
+});

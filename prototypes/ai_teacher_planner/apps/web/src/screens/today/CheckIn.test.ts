@@ -197,3 +197,26 @@ test("a missed assessment is answered on its own: a group with nothing else that
   );
   expect(out).not.toContain("Confirm 13 1");
 });
+
+test("an assessment with no slot names no period (M6 gate fix)", () => {
+  const out = html([
+    {
+      weekOf: "2026-11-30",
+      lessons: [
+        {
+          kind: "assessment",
+          courseId: "igcse-business",
+          groupId: "11D",
+          lessonId: "a-x",
+          slotKey: "",
+          date: "2026-12-06",
+          title: "Exam practice",
+          index: null,
+          of: null,
+        },
+      ],
+    },
+  ]);
+  expect(out).toContain("Exam practice: did this assessment happen?");
+  expect(out).not.toContain("period");
+});

@@ -220,3 +220,16 @@ test("a week's one-click confirm leaves out an assessment the planner does not a
   );
   expect(missedNote(herAssessment)).toBeNull();
 });
+
+test("an assessment behind her position has no slot: its label says the day of her position, with no period (M6 gate fix)", () => {
+  const behind: WaitingLesson = {
+    ...herAssessment,
+    slotKey: "",
+    date: "2026-12-06",
+    title: "Exam practice",
+  };
+  expect(lessonLabel(behind)).toBe("Exam practice, Sunday 6 December");
+  expect(answerSentence(behind, "taught", false)).toBe(
+    "13 1, Exam practice, Sunday 6 December: saved as sat.",
+  );
+});

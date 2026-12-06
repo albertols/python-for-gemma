@@ -117,6 +117,7 @@ export async function coverageFor(
     today,
     sittings,
     continuesAfter: continues,
+    positions: inputs.positions,
   });
   const titles: Record<string, string> = {};
   for (const i of inputs.items) titles[i.id] = i.title;

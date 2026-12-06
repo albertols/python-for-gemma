@@ -13,6 +13,7 @@ import {
   type LessonLogEntry,
   type ParentsEvening,
   type PlanSnapshot,
+  type Position,
   type ReportWindow,
   type SowItem,
 } from "@planner/domain";
@@ -71,6 +72,7 @@ interface CoursePlan {
   items: SowItem[];
   groups: Group[];
   log: LessonLogEntry[];
+  positions: Position[];
 }
 
 /**
@@ -92,6 +94,7 @@ function coursePlans(repos: Repos, packs: PackStore, today: IsoDate) {
         items: repos.scheme.items(course.id),
         groups: groupsOf(repos, course.id),
         log: [],
+        positions: [],
       };
     const inputs = loadPlanInputs(repos, packs, course.id, today);
     const fresh = freshOnHead(inputs, head.snapshot);
@@ -103,6 +106,7 @@ function coursePlans(repos: Repos, packs: PackStore, today: IsoDate) {
       items: inputs.items,
       groups: inputs.groups,
       log: inputs.log,
+      positions: inputs.positions,
     };
   });
 }
@@ -120,6 +124,7 @@ function entriesOf(
       items: p.items,
       groups: p.groups,
       log: p.log,
+      positions: p.positions,
     })),
     slots: planning.slots,
     terms: planning.terms,
@@ -221,7 +226,9 @@ export function recordSitting(
       "not-found",
       `There is no assessment ${itemId} for ${groupId} in this course.`,
     );
-  if (entry.date === null || entry.date >= today)
+  // one behind her position has no date but is assumed sat: she may answer it
+  const waiting = entry.state === "assumed" || entry.state === "missed";
+  if (entry.date === null ? !waiting : entry.date >= today)
     throw new ApiError(
       409,
       "not-sat-yet",

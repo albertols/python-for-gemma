@@ -16,6 +16,7 @@ import {
   type SlotKey,
   sequence,
   sittingReader,
+  undatedBehind,
 } from "@planner/domain";
 import { ApiError } from "../errors.ts";
 import type { NewLogEntry, PackStore, Repos } from "../repos/ports.ts";
@@ -34,6 +35,7 @@ export interface CheckInLesson {
   courseId: CourseId;
   groupId: GroupId;
   lessonId: string;
+  /** "" for one of her undated assessments behind the group's position: it has no slot, and `date` is the day of her position. */
   slotKey: SlotKey;
   date: IsoDate;
   title: string;
@@ -138,6 +140,7 @@ function assumedLessons(
       slots: inputs.slots,
       sittings: sittingsOf(repos, courseId),
       today,
+      behind: undatedBehind(inputs.items, inputs.positions),
     });
     for (const a of fresh.assessments) {
       const item = itemsById.get(a.itemId);
@@ -156,6 +159,34 @@ function assumedLessons(
         of: null,
         ...(state === "missed" ? { missed: true as const } : {}),
       });
+    }
+    // her undated assessments behind a group's position (M6 gate fix): never
+    // placed, assumed sat, asked about on the day she gave the position, with
+    // no slot
+    for (const g of inputs.groups) {
+      const position = inputs.positions.find((p) => p.groupId === g.id);
+      if (!position) continue;
+      for (const item of inputs.items) {
+        if (item.track !== g.track || item.kind !== "assessment") continue;
+        if (
+          fresh.assessments.some(
+            (a) => a.groupId === g.id && a.itemId === item.id,
+          )
+        )
+          continue;
+        if (sitting.hers(item, g.id) !== "assumed") continue;
+        out.push({
+          kind: "assessment",
+          courseId,
+          groupId: g.id,
+          lessonId: item.id,
+          slotKey: "",
+          date: position.asOf,
+          title: item.title,
+          index: null,
+          of: null,
+        });
+      }
     }
     for (const d of draftsOf(fresh)) {
       if (d.state !== "assumed") continue;

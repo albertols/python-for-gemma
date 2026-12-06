@@ -4,12 +4,14 @@
 import type { IsoDate } from "./dates.ts";
 import { slotDate } from "./history.ts";
 import { dayMonth } from "./hl.ts";
+import { undatedBehind } from "./lessons.ts";
 import type { CurriculumPack, SpecPoint } from "./pack.ts";
 import {
   type DraftPlacement,
   draftsOf,
   type LessonLogEntry,
   type PlanSnapshot,
+  type Position,
 } from "./plan.ts";
 import type { GroupOverride, SowItem } from "./scheme.ts";
 import type { Slot, SlotKey } from "./slots.ts";
@@ -56,7 +58,8 @@ export interface AssessmentSitting {
  *   taught), or her schedule says it was sat (`status: "sat"`);
  * - `not-sat`: she said it was not (a sitting `sat: false`, a draft skipped);
  * - `assumed`: its slot for the group is on a day before today, not cancelled
- *   since, and its lesson was not logged as skipped or not finished;
+ *   since, and its lesson was not logged as skipped or not finished; or one
+ *   of hers with no date is behind the group's position (M6 gate fix);
  * - `missed`: its slot is before today but cancelled since, or in a lesson
  *   she logged as skipped or not finished: it is not assumed to have happened;
  * - `planned`: its slot is today or later, or it has none.
@@ -76,6 +79,8 @@ export function sittingReader(args: {
   slots: readonly Slot[];
   sittings: readonly AssessmentSitting[];
   today: IsoDate;
+  /** Her undated assessments behind the group's position (`undatedBehind`): assumed sat, as the lessons there are taught. */
+  behind?: (item: SowItem, groupId: GroupId) => boolean;
 }): {
   hers(item: SowItem, groupId: GroupId): SittingState;
   draft(d: DraftPlacement): SittingState;
@@ -108,7 +113,8 @@ export function sittingReader(args: {
       const placed = head.assessments.find(
         (a) => a.groupId === groupId && a.itemId === item.id,
       );
-      return placed ? bySlot(placed.slotKey) : "planned";
+      if (placed) return bySlot(placed.slotKey);
+      return args.behind?.(item, groupId) ? "assumed" : "planned";
     },
     draft(d) {
       const state =
@@ -205,6 +211,8 @@ export function coverage(args: {
   today: IsoDate;
   sittings: readonly AssessmentSitting[];
   continuesAfter?: boolean;
+  /** The groups' positions: an undated assessment behind one is assumed sat. */
+  positions?: readonly Position[];
 }): SpecCoverage[] {
   const { pack, items, head, log, slots, groups, groupId, today } = args;
   const overrides = args.overrides ?? [];
@@ -262,6 +270,7 @@ export function coverage(args: {
     slots,
     sittings: args.sittings,
     today,
+    behind: undatedBehind(items, args.positions ?? []),
   });
   /** One assessment (hers or a draft) for one group: where it stands and the date of its slot, if placed. */
   interface Candidate {

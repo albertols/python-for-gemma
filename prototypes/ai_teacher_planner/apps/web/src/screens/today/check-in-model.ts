@@ -122,7 +122,10 @@ export function lessonLabel(l: WaitingLesson): string {
     l.index === null
       ? l.title
       : `${l.title} ${extraSub(l.index, l.of, l.extra !== undefined)}`;
-  return `${name}, ${fullDay(l.date)}, period ${period}`;
+  // one of her assessments behind her position has no slot: no period (M6)
+  return period === ""
+    ? `${name}, ${fullDay(l.date)}`
+    : `${name}, ${fullDay(l.date)}, period ${period}`;
 }
 
 /** What was saved for one lesson, and a pointer to the notice when the plan is now out of date. */

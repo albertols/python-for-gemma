@@ -51,13 +51,14 @@ function DraftAnswer({
   busy: boolean;
   onSave: SaveFn;
 }) {
-  const [, date = "", period = ""] = lesson.slotKey.split("|");
+  const [, , period = ""] = lesson.slotKey.split("|");
   return (
     <span className="inline-flex flex-wrap items-center gap-3">
       <span>
         {draftQuestion(lesson)}{" "}
         <span className="text-muted-foreground">
-          {fullDay(date)}, period {period}
+          {fullDay(lesson.date)}
+          {period === "" ? "" : `, period ${period}`}
         </span>
       </span>
       {(answersFor(lesson) ?? []).map((a) => (

@@ -237,6 +237,67 @@ describe("a dated assessment behind her (M6 gate fix)", () => {
   });
 });
 
+describe("an assessment before her position (M6 gate fix: her 11D plan)", () => {
+  /** w with a copy of a1 under another id, order and date. */
+  const withAssessment = (
+    w: PlanInputs,
+    id: string,
+    order: number,
+    date: string | null,
+  ) => {
+    const a1 = w.items.find((i) => i.id === "a1");
+    if (!a1?.assessment) throw new Error("no a1");
+    w.items.push({
+      ...a1,
+      id,
+      order,
+      title: id,
+      assessment: { ...a1.assessment, date, covers: [] },
+    });
+    return w;
+  };
+  /** 13 1 stands at c3#2: c1, c2 and c3#1 are behind her. */
+  const atC3 = (w: PlanInputs) => {
+    w.positions = w.positions.map((p) => ({ ...p, nextLessonId: "c3#2" }));
+    return w;
+  };
+
+  test("an undated whole-lesson assessment ordered before her position is behind her: never placed", () => {
+    const plan = sequence(atC3(withAssessment(world(), "a0", 2.5, null)));
+    expect(plan.assessments.map((a) => a.itemId)).not.toContain("a0");
+    // her next lesson is the lesson she named, not the assessment
+    expect(placed(plan, "13 1")[0]?.[0]).toBe("c3#2");
+    expect(
+      plan.conflicts.filter((c) => "itemId" in c && c.itemId === "a0"),
+    ).toEqual([]);
+  });
+
+  test("one before a teaching item she has started is behind her too; one right before her next lesson is still the next thing (M2)", () => {
+    const between = sequence(atC3(withAssessment(world(), "a0", 1.5, null)));
+    expect(between.assessments.map((a) => a.itemId)).not.toContain("a0");
+    const w = withAssessment(world(), "a0", 3.5, null);
+    w.positions = w.positions.map((p) => ({ ...p, nextLessonId: "c3#1" }));
+    expect(sequence(w).assessments.map((a) => a.itemId)).toContain("a0");
+  });
+
+  test("a dated assessment after her position is placed on its date, as before", () => {
+    const plan = sequence(atC3(withAssessment(world(), "a2", 6, "2027-01-13")));
+    expect(plan.assessments.find((a) => a.itemId === "a2")?.slotKey).toBe(
+      "13 1|2027-01-13|2",
+    );
+  });
+
+  test("an undated assessment after her position is still placed where the scheme puts it", () => {
+    // between c3 (4 lessons) and c4: after c3#4
+    const plan = sequence(atC3(withAssessment(world(), "a3", 4.5, null)));
+    const a3 = plan.assessments.find((a) => a.itemId === "a3")?.slotKey ?? "";
+    const c34 = placementOf(plan, "13 1", "c3#4")?.slotKey ?? "";
+    const c41 = placementOf(plan, "13 1", "c4#1")?.slotKey ?? "";
+    expect(a3 > c34).toBe(true);
+    expect(a3 < c41).toBe(true);
+  });
+});
+
 describe("pins and merges", () => {
   const slotPin = (lessonId: string, slotKey: string): Pin => ({
     id: `p-${lessonId}`,

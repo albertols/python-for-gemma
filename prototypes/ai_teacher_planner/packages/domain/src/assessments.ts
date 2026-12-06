@@ -13,7 +13,13 @@ import { addDays, type IsoDate, mondayOf } from "./dates.ts";
 import { presortOf } from "./events.ts";
 import type { ExternalExam } from "./exams.ts";
 import { slotDate } from "./history.ts";
-import { draftsOf, type LessonLogEntry, type PlanSnapshot } from "./plan.ts";
+import { undatedBehind } from "./lessons.ts";
+import {
+  draftsOf,
+  type LessonLogEntry,
+  type PlanSnapshot,
+  type Position,
+} from "./plan.ts";
 import { extraTimeWarning, type SowItem, withExtraTime } from "./scheme.ts";
 import type { Disruption, Slot, SlotKey } from "./slots.ts";
 import type { CourseId, Group, GroupId } from "./timetable.ts";
@@ -121,6 +127,8 @@ export function assessmentEntries(args: {
     items: readonly SowItem[];
     groups: readonly Group[];
     log: readonly LessonLogEntry[];
+    /** The groups' positions: her undated assessment behind one is assumed sat, never placed. */
+    positions?: readonly Position[];
   }[];
   slots: readonly Slot[];
   terms: readonly Term[];
@@ -138,6 +146,7 @@ export function assessmentEntries(args: {
             slots: args.slots,
             sittings: args.sittings,
             today: args.today,
+            behind: undatedBehind(plan.items, plan.positions ?? []),
           });
     const noSlot = new Set(
       (plan.snapshot?.conflicts ?? []).flatMap((c) =>

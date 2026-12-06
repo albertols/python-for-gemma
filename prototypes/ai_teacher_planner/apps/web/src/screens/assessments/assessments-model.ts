@@ -199,13 +199,16 @@ export type SittingBox =
  * The "Sat" box of a past assessment. One of hers is stored as a sitting;
  * a drafted one is answered through the lesson log, which only waits for an
  * answer while it is assumed, so it is ticked from there and otherwise only
- * shown. Null for one that is today or later, or has no date.
+ * shown. Null for one that is today or later, or has no date and is still
+ * to come.
  */
 export function sittingBox(
   e: AssessmentEntryData,
   today: string,
 ): SittingBox | null {
-  if (e.date === null || e.date >= today || !e.planned) return null;
+  if (!e.planned) return null;
+  // one of hers behind her position has no date but is assumed sat (M6 gate fix)
+  if (e.date === null ? e.state === "planned" : e.date >= today) return null;
   if (e.origin === "scheme")
     return { kind: "sitting", checked: e.state === "sat" };
   return e.state === "assumed"

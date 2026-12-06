@@ -21,6 +21,7 @@ import {
   type Lesson,
   type LessonId,
   parseLessonId,
+  undatedBehind,
 } from "./lessons.ts";
 import {
   byCheckpointOrder,
@@ -441,12 +442,15 @@ function prepareGroup(
     .sort(byOrder);
   const markers = new Map<string, "whole" | "in-lesson">();
   const dated = assessmentItems.filter((i) => i.assessment?.date != null);
+  const beforePosition = undatedBehind(inputs.items, inputs.positions);
   for (const i of assessmentItems)
     if (
       i.assessment &&
       i.assessment.date === null &&
       // behind her, like a lesson only planned there: it leaves the stream
-      !behindIds.has(i.id)
+      !behindIds.has(i.id) &&
+      // ordered before her position: it is in the past, like the lessons there
+      !beforePosition(i, g.id)
     )
       markers.set(i.id, i.assessment.slotUse);
   const anchorOf = new Map<string, Slot>();

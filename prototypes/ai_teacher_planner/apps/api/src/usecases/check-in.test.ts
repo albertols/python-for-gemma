@@ -2,9 +2,12 @@ import fs from "node:fs";
 import { afterAll, describe, expect, test } from "vitest";
 import { seededRepos } from "../test-support.ts";
 import { acceptPlan } from "./accept-plan.ts";
+import { assessmentCalendar, recordSitting } from "./assessment-calendar.ts";
 import { checkInWeeks, recordCheckIn } from "./check-in.ts";
 import { placementsIn } from "./placements.ts";
+import { savePositions } from "./positions.ts";
 import { planStatus, proposePlan } from "./propose-plan.ts";
+import { saveScheme } from "./scheme.ts";
 
 const COURSE = "ial-business-u4";
 const TODAY = "2026-11-20";
@@ -322,4 +325,85 @@ test("an assessment whose lesson was cancelled after its day is asked about as m
     },
   ]);
   expect(a3()).toMatchObject({ slotKey: "13 1|2026-12-11|6", missed: true });
+});
+
+describe("an undated assessment behind her position (M6 gate fix: her 11D plan)", () => {
+  /** m2-planned with an undated whole-lesson "Exam practice" between ch2 and a-ch2, and every group standing at ch3#2 on 20 Nov. */
+  const behind = async () => {
+    const s = await planned();
+    const items = s.repos.scheme.items(COURSE);
+    const ach2 = items.find((i) => i.id === "a-ch2");
+    if (!ach2?.assessment) throw new Error("no a-ch2");
+    saveScheme(
+      s.repos,
+      s.packs,
+      COURSE,
+      [
+        ...items,
+        {
+          ...ach2,
+          id: "a-practice",
+          order: 2.5,
+          title: "Exam practice",
+          assessment: { ...ach2.assessment, date: null, covers: [] },
+        },
+      ],
+      s.repos.scheme.overrides(COURSE),
+    );
+    savePositions(
+      s.repos,
+      COURSE,
+      ["13 1", "13 3", "13 5"].map((groupId) => ({
+        groupId,
+        nextLessonId: "ch3#2",
+        doneItemIds: [],
+        asOf: TODAY,
+      })),
+    );
+    return s;
+  };
+
+  test("a plan never places it, and the check-in asks whether it was sat, on the day she gave her position", async () => {
+    const { repos, packs } = await behind();
+    const proposal = proposePlan(repos, packs, COURSE, TODAY);
+    expect(
+      proposal.candidate.assessments.some((a) => a.itemId === "a-practice"),
+    ).toBe(false);
+    const asked = checkInWeeks(repos, packs, TODAY)
+      .flatMap((w) => w.lessons)
+      .filter((l) => l.lessonId === "a-practice");
+    expect(asked.map((l) => [l.kind, l.groupId, l.date, l.slotKey])).toEqual([
+      ["assessment", "13 1", TODAY, ""],
+      ["assessment", "13 3", TODAY, ""],
+      ["assessment", "13 5", TODAY, ""],
+    ]);
+    recordCheckIn(repos, packs, TODAY, [
+      {
+        groupId: "13 1",
+        lessonId: "a-practice",
+        outcome: "taught",
+        note: null,
+      },
+    ]);
+    expect(repos.sittings.list(COURSE)).toMatchObject([
+      { itemId: "a-practice", groupId: "13 1", sat: true },
+    ]);
+  });
+  test("the calendar shows it as assumed sat with no date, and she can say it was not sat", async () => {
+    const { repos, packs } = await behind();
+    const entry = (g: string) =>
+      assessmentCalendar(repos, packs, TODAY).entries.find(
+        (e) => e.groupId === g && e.itemId === "a-practice",
+      );
+    expect(entry("13 3")).toMatchObject({
+      date: null,
+      slotKey: null,
+      state: "assumed",
+      termId: null,
+    });
+    expect(
+      recordSitting(repos, packs, COURSE, "a-practice", "13 3", false, TODAY),
+    ).toMatchObject({ sat: false });
+    expect(entry("13 3")?.state).toBe("not-sat");
+  });
 });

@@ -270,6 +270,47 @@ describe("assessmentEntries", () => {
     });
   });
 
+  test("an undated assessment before her position is in the past: never placed, assumed sat (M6 gate fix)", () => {
+    const w = ialWorld({ extra: (x) => [another(x, "a0", 2.5, null)] });
+    w.positions = w.positions.map((p) => ({ ...p, nextLessonId: "c3#2" }));
+    const plan = planOf(w);
+    const entries = assessmentEntries({
+      plans: [
+        {
+          snapshot: plan.snapshot,
+          items: w.items,
+          groups: w.groups,
+          log: [],
+          positions: w.positions,
+        },
+      ],
+      slots: w.slots,
+      terms: SEED_TERMS,
+      sittings: [{ itemId: "a0", groupId: "13 5", sat: false }],
+      today: "2026-11-09",
+    });
+    const a0 = (g: string) =>
+      entries.find((e) => e.groupId === g && e.itemId === "a0");
+    expect(a0("13 1")).toMatchObject({
+      slotKey: null,
+      date: null,
+      state: "assumed",
+      termId: null,
+    });
+    // her answer still decides first
+    expect(a0("13 5")?.state).toBe("not-sat");
+    // and it is no "no date" warning: it is behind her
+    expect(
+      assessmentWarnings({
+        entries,
+        groups: w.groups,
+        terms: SEED_TERMS,
+        examEvents: [],
+        today: "2026-11-09",
+      }).filter((x) => x.kind === "no-date"),
+    ).toEqual([]);
+  });
+
   test("a course with no plan lists its dated assessments by their own date, not planned yet", () => {
     const w = paceWorldOn("igcse-business", ["11D"]);
     const entries = assessmentEntries({
