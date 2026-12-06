@@ -34,7 +34,7 @@ When("I open the assessments screen", async ({ page }) => {
 });
 
 Then(
-  "I see a column for each of my six groups and a row for each week",
+  "I see a column for each of my six groups and the weeks from this term, empty runs in one line",
   async ({ page }) => {
     const heads = (
       await page
@@ -49,11 +49,30 @@ Then(
       ).toBe(true);
     // the plan-less groups say so
     await expect(page.getByText("No plan yet", { exact: true })).toHaveCount(3);
-    // every Monday from the first term to the last: September to July is 40 weeks or more
-    expect(await page.locator("tr[data-week]").count()).toBeGreaterThan(38);
-    await expect(week(page, "2026-11-16")).toBeVisible();
+    // by default: this term on, with runs of empty weeks said in one line
+    await expect(week(page, "2026-11-16")).toContainText("This week");
+    await expect(page.locator("tr[data-week-gap]").first()).toContainText(
+      "No assessments",
+    );
+    expect(await page.locator("tr[data-week]").count()).toBeLessThan(38);
   },
 );
+
+When("I show the whole year", async ({ page }) => {
+  const toggle = page.getByRole("button", { name: "Show the whole year" });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Show from this term" }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+Then("I see a row for every week of the year", async ({ page }) => {
+  // every Monday from the first term to the last: September to July is 40 weeks or more
+  expect(await page.locator("tr[data-week]").count()).toBeGreaterThan(38);
+  await expect(page.locator("tr[data-week-gap]")).toHaveCount(0);
+  await expect(week(page, "2026-11-16")).toContainText("This week");
+});
 
 Then(
   "each Year 13 group shows its 12 mark question in its own week",
@@ -108,14 +127,20 @@ Then("the warning links to the scheme", async ({ page }) => {
     .getByRole("region", { name: "Warnings" })
     .getByRole("link", { name: /13 1 has no assessments in term 2/ });
   await expect(link).toHaveAttribute("href", "/scheme/ial-business-u4");
-  // the no-lesson warning names the item itself
-  await expect(
-    page
-      .getByRole("region", { name: "Warnings" })
-      .getByRole("link", { name: /'20 mark' is dated 13 November/ })
-      .first(),
-  ).toHaveAttribute("href", "/scheme/ial-business-u4#item-a-ch2");
 });
+
+Then(
+  "no warning says an assessment that has its lesson has none",
+  async ({ page }) => {
+    // a-ch2 is on each group's lesson behind her (M6 gate fix)
+    await expect(
+      page
+        .getByRole("region", { name: "Warnings" })
+        .getByText(/the plan has no lesson for it/),
+    ).toHaveCount(0);
+    await expect(page.getByText(/with no lesson in the plan/)).toHaveCount(0);
+  },
+);
 
 Then(
   "the screen says the groups of a course with no plan have no warnings",

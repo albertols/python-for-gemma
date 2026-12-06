@@ -46,7 +46,7 @@ export interface AssessmentEntry {
   termId: Term["id"] | null;
   /** False when the course has no plan yet: the entry is her date, not a placement. */
   planned: boolean;
-  /** The plan could not place her dated assessment (the engine's `assessment-no-slot`). */
+  /** The plan could not place her dated assessment (the engine's `assessment-no-slot`); never true for a placed one. */
   noSlot: boolean;
 }
 
@@ -181,7 +181,8 @@ export function assessmentEntries(args: {
               ? null
               : termOf(date, args.terms),
           planned: plan.snapshot !== null,
-          noSlot: noSlot.has(`${g.id}\u0000${item.id}`),
+          // a placed assessment is never no-slot, whatever the conflicts say
+          noSlot: !placed && noSlot.has(`${g.id}\u0000${item.id}`),
         });
       }
     }
@@ -302,7 +303,8 @@ export function assessmentWarnings(args: {
         });
     }
     // kept once its week is over: the plan never placed it, so it still needs her
-    if (e.noSlot && e.scheduledDate !== null)
+    // and only while she has not answered for it
+    if (e.noSlot && e.scheduledDate !== null && e.state === "planned")
       dated.push({
         date: e.scheduledDate,
         w: {

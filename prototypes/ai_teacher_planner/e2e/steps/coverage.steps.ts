@@ -74,9 +74,9 @@ Then(
     await expect(all).toHaveCount(8);
     // measured on m6-coverage for 13 3: nine lessons delivered, the plan's own past
     const expected: [string, string, string | null][] = [
-      ["1.1", "Taught", "assumed taught"],
-      ["1.2", "Taught", "assumed taught"],
-      ["1.3", "Partly taught", "assumed taught"],
+      ["1.1", "Taught", "assumed from the plan"],
+      ["1.2", "Taught", "assumed from the plan"],
+      ["1.3", "Partly taught", "assumed from the plan"],
       ["1.4", "Not started", "none yet"],
       ["1.5", "Not in your scheme", null],
       ["1.6", "HL only", null],

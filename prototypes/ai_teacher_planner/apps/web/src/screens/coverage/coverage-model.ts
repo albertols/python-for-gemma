@@ -21,12 +21,13 @@ export function stateWords(row: CoverageRowData): string {
   }
 }
 
+/** Each basis in her words: where the planner's "taught" comes from (M6 gate wording). */
 const EVIDENCE = {
-  declared: "declared",
-  assumed: "assumed taught",
-  logged: "logged",
-  cover: "cover work",
-  homework: "homework",
+  declared: "the position you entered",
+  assumed: "assumed from the plan",
+  logged: "your check-in answers",
+  cover: "taught under cover",
+  homework: "set as homework",
 } as const;
 
 /** How the delivered lessons were delivered; "none yet" before anything is; null where no lesson is read. */

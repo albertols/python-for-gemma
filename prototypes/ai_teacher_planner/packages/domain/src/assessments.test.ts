@@ -453,6 +453,48 @@ describe("assessmentWarnings", () => {
     });
   });
 
+  test("an assessment placed on its slot is never no-slot, even after its day (M6 gate fix)", () => {
+    const head = sequence(ialWorld());
+    const later = planOf({
+      ...ialWorld(),
+      today: "2026-12-07",
+      previous: head,
+    });
+    const entries = entriesOf([later], { today: "2026-12-07" });
+    expect(
+      entries
+        .filter((e) => e.itemId === "a1")
+        .map((e) => [e.groupId, e.slotKey !== null, e.noSlot]),
+    ).toEqual([
+      ["13 1", true, false],
+      ["13 5", true, false],
+      ["13 3", true, false],
+    ]);
+    expect(
+      warningsOf([later], { today: "2026-12-07", entries }).filter(
+        (w) => w.kind === "no-slot",
+      ),
+    ).toEqual([]);
+  });
+
+  test("an assessment she has answered never carries a no-slot warning", () => {
+    const late = (w: PlanInputs): SowItem => another(w, "a4", 8, "2027-06-30");
+    const plan = planOf(ialWorld({ extra: (w) => [late(w)] }));
+    const today = "2027-07-12";
+    const entries = entriesOf([plan], {
+      today,
+      sittings: [
+        { itemId: "a4", groupId: "13 1", sat: true },
+        { itemId: "a4", groupId: "13 5", sat: false },
+      ],
+    });
+    expect(
+      warningsOf([plan], { today, entries })
+        .filter((w) => w.kind === "no-slot")
+        .map((w) => w.groupId),
+    ).toEqual(["13 3"]);
+  });
+
   test("a same-week warning for a week already over is not given", () => {
     const a3 = (w: PlanInputs): SowItem => another(w, "a3", 7, "2026-12-03");
     const plan = planOf(ialWorld({ extra: (w) => [a3(w)] }));

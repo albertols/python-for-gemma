@@ -604,6 +604,8 @@ function prepareGroup(
       const spec = item.assessment;
       if (!spec || spec.date === null || spec.slotUse !== use) continue;
       if (anchorOf.has(item.id)) continue;
+      // behind her: carried from the previous plan as history, so it has a slot
+      if (behindIds.has(item.id)) continue;
       const date = spec.date;
       const noSlot = () =>
         out.conflicts.push({

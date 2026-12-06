@@ -108,3 +108,38 @@ test("a waiting draft has an enabled Sat box; one answered as sat shows ticked a
 test("a column names its course beside the group", () => {
   expect(render([])).toContain("IAL Business Unit 4");
 });
+
+test("a run of empty weeks is one line, this week stays a row, and the whole year is one click away (M6 gate)", () => {
+  const html = renderToStaticMarkup(
+    <AssessmentTable
+      data={
+        {
+          courses: [],
+          entries: [draft({ date: "2026-11-13" })],
+          warnings: [],
+          examEvents: [],
+          reportWindows: [],
+          parentsEvenings: [],
+        } as AssessmentsData
+      }
+      groups={[
+        {
+          id: "13 1",
+          colour: "g4",
+          courseTitle: "IAL Business Unit 4",
+          hasPlan: true,
+        },
+      ]}
+      terms={[{ firstPupilDay: "2026-11-09", lastPupilDay: "2027-01-29" }]}
+      today="2026-11-20"
+      busy={false}
+      onAnswer={() => {}}
+    />,
+  );
+  expect(html).toContain('data-week="2026-11-16"');
+  expect(html).toContain("This week");
+  expect(html).toContain("23 November to 25 January");
+  expect(html).toContain("No assessments");
+  expect(html).not.toContain('data-week="2026-12-07"');
+  expect(html).toContain("Show the whole year");
+});

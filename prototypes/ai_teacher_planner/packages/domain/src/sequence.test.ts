@@ -220,6 +220,23 @@ describe("assessments", () => {
   });
 });
 
+describe("a dated assessment behind her (M6 gate fix)", () => {
+  test("once its slot has passed it is carried as history, never also a no-slot conflict", () => {
+    const w = paceWorld();
+    const head = sequence(w);
+    const later = sequence({ ...w, today: "2026-12-07", previous: head });
+    expect(
+      later.assessments
+        .filter((a) => a.itemId === "a1")
+        .map((a) => a.slotKey)
+        .sort(),
+    ).toEqual(["13 1|2026-11-27|6", "13 3|2026-12-01|5", "13 5|2026-11-27|4"]);
+    expect(
+      later.conflicts.filter((c) => c.kind === "assessment-no-slot"),
+    ).toEqual([]);
+  });
+});
+
 describe("pins and merges", () => {
   const slotPin = (lessonId: string, slotKey: string): Pin => ({
     id: `p-${lessonId}`,

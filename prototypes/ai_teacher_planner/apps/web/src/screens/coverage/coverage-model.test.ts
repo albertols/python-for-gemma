@@ -55,7 +55,9 @@ test("the evidence is named in words, in the order the engine gives it", () => {
     evidenceWords(
       row({ basis: ["declared", "assumed", "logged", "cover", "homework"] }),
     ),
-  ).toBe("declared, assumed taught, logged, cover work, homework");
+  ).toBe(
+    "the position you entered, assumed from the plan, your check-in answers, taught under cover, set as homework",
+  );
   expect(evidenceWords(row({ state: "not-started" }))).toBe("none yet");
   expect(evidenceWords(row({ state: "not-in-scheme" }))).toBeNull();
   expect(evidenceWords(row({ state: "out-of-scope" }))).toBeNull();

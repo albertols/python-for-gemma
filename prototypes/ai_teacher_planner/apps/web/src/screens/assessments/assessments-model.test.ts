@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { AssessmentsData } from "../../api/queries.ts";
 import {
   dateWords,
+  emptyWords,
   eventsIn,
   kindWords,
   lengthWords,
@@ -9,6 +10,7 @@ import {
   sittingBox,
   stateWords,
   warningSentence,
+  weekRows,
   weeksOf,
 } from "./assessments-model.ts";
 
@@ -60,11 +62,31 @@ test("an assessment says its kind, marks and whether it takes the lesson", () =>
     "Test, 20 marks, a whole lesson",
   );
   // the type already says the marks: not said twice
-  expect(kindWords(entry({ type: "20 mark", marks: 20 }))).toBe(
-    "20 mark, a whole lesson",
-  );
+  expect(
+    kindWords(entry({ title: "Unit test", type: "20 mark", marks: 20 })),
+  ).toBe("20 mark, a whole lesson");
   expect(kindWords(entry({ marks: null, slotUse: "in-lesson" }))).toBe(
     "Test, part of a lesson",
+  );
+});
+
+test("a type that is the title is not said again (M6 gate)", () => {
+  expect(
+    kindWords(entry({ title: "20 mark", type: "20 mark", marks: 20 })),
+  ).toBe("a whole lesson");
+  expect(
+    kindWords(
+      entry({
+        title: "12 mark",
+        type: "12 Mark",
+        marks: 12,
+        slotUse: "in-lesson",
+      }),
+    ),
+  ).toBe("part of a lesson");
+  // the title does not say the marks: they are still said
+  expect(kindWords(entry({ title: "Test", type: "Test", marks: 20 }))).toBe(
+    "20 marks, a whole lesson",
   );
 });
 
@@ -235,4 +257,70 @@ test("report dates: the next 14 days first, then the rest by date", () => {
   expect(rows.map((r) => r.id)).toEqual(["2", "3", "1"]);
   expect(rows[0]?.soon).toBe(true);
   expect(rows[1]?.soon).toBe(false);
+});
+
+describe("the weeks shown by default (M6 gate)", () => {
+  const entries = [
+    // answered: an earlier term's week with nothing to answer is not shown
+    entry({ date: "2026-10-09", state: "sat" }),
+    // waits for her answer
+    entry({ itemId: "a-x", date: "2026-11-13", state: "assumed" }),
+    entry({ itemId: "a-y", date: "2027-05-07", state: "planned" }),
+  ];
+  const rows = (today: string, wholeYear = false) =>
+    weekRows({
+      weeks: weeksOf(terms, entries),
+      terms,
+      entries,
+      events: [],
+      groupIds: ["13 1"],
+      today,
+      wholeYear,
+    });
+
+  test("from the current term on, with an earlier week that still needs an answer", () => {
+    const shown = rows("2027-04-28");
+    expect(shown[0]).toEqual({
+      kind: "week",
+      monday: "2026-11-09",
+      thisWeek: false,
+    });
+    expect(
+      shown.some((r) => r.kind === "week" && r.monday === "2026-10-05"),
+    ).toBe(false);
+    // the current term starts on Monday 19 April; this week is shown as a week
+    expect(shown[1]).toEqual({
+      kind: "week",
+      monday: "2027-04-19",
+      thisWeek: false,
+    });
+    expect(shown).toContainEqual({
+      kind: "week",
+      monday: "2027-04-26",
+      thisWeek: true,
+    });
+  });
+
+  test("runs of empty weeks are one line; a lone empty week and this week stay rows", () => {
+    const shown = rows("2027-04-28");
+    expect(shown).toContainEqual({
+      kind: "week",
+      monday: "2027-05-03",
+      thisWeek: false,
+    });
+    expect(shown.at(-1)).toEqual({
+      kind: "empty",
+      from: "2027-05-10",
+      to: "2027-06-28",
+    });
+    expect(emptyWords({ from: "2026-12-21", to: "2027-05-03" })).toBe(
+      "21 December to 3 May: no assessments",
+    );
+  });
+
+  test("the whole year is every week, none collapsed", () => {
+    const all = rows("2027-04-28", true);
+    expect(all.every((r) => r.kind === "week")).toBe(true);
+    expect(all).toHaveLength(weeksOf(terms, entries).length);
+  });
 });

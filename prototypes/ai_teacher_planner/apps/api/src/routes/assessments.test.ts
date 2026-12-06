@@ -257,3 +257,18 @@ test("the check-in asks whether a past assessment was sat, and the answer shows 
   expect(entry(body, "13 1", "a-ch2").state).toBe("sat");
   expect(entry(body, "13 5", "a-ch2").state).toBe("assumed");
 });
+
+test("on m6-coverage, a-ch2 is placed on each group's slot behind her and is never no-slot (M6 gate fix)", async () => {
+  const app = await planner("m6-coverage");
+  const { body } = await get(app, "/api/assessments");
+  expect(
+    body.entries
+      .filter((e: Json) => e.itemId === "a-ch2")
+      .map((e: Json) => [e.groupId, e.slotKey, e.noSlot, e.state]),
+  ).toEqual([
+    ["13 1", "13 1|2026-11-13|6", false, "sat"],
+    ["13 5", "13 5|2026-11-13|4", false, "assumed"],
+    ["13 3", "13 3|2026-11-17|5", false, "assumed"],
+  ]);
+  expect(body.warnings.filter((w: Json) => w.kind === "no-slot")).toEqual([]);
+});

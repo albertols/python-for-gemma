@@ -26,6 +26,86 @@ export function weeksOf(
   return out;
 }
 
+/** A row of the table: a week, or a run of empty weeks said in one line. */
+export type WeekRow =
+  | { kind: "week"; monday: string; thisWeek: boolean }
+  | { kind: "empty"; from: string; to: string };
+
+/** "21 December to 3 May: no assessments". */
+export const emptyWords = (r: { from: string; to: string }): string =>
+  `${dayMonth(r.from)} to ${dayMonth(r.to)}: no assessments`;
+
+/** States of a past entry that still wait for her answer. */
+const WAITING = new Set<AssessmentEntryData["state"]>(["assumed", "missed"]);
+
+/**
+ * The rows the table shows (M6 gate). By default: the weeks from the start of
+ * the current term (the next one between terms, the last one after them), any
+ * earlier week holding an assessment of a shown group that still waits for her
+ * answer, and each run of two or more empty weeks said in one line. This week
+ * is always a row of its own. With `wholeYear`, every week, none collapsed.
+ */
+export function weekRows(args: {
+  weeks: readonly string[];
+  terms: readonly Pick<Term, "firstPupilDay" | "lastPupilDay">[];
+  entries: readonly AssessmentEntryData[];
+  events: readonly ExamEventData[];
+  groupIds: readonly string[];
+  today: string;
+  wholeYear: boolean;
+}): WeekRow[] {
+  const { weeks, today, groupIds } = args;
+  const thisWeek = weeks.filter((m) => m <= today).at(-1);
+  const row = (monday: string): WeekRow => ({
+    kind: "week",
+    monday,
+    thisWeek: monday === thisWeek,
+  });
+  if (args.wholeYear) return weeks.map(row);
+  const terms = [...args.terms].sort((a, b) =>
+    a.firstPupilDay.localeCompare(b.firstPupilDay),
+  );
+  const term =
+    terms.find((t) => today <= t.lastPupilDay) ?? terms.at(-1) ?? null;
+  const start = term === null ? (weeks[0] ?? "") : mondayOf(term.firstPupilDay);
+  const mine = args.entries.filter((e) => groupIds.includes(e.groupId));
+  const inWeek = (e: AssessmentEntryData, m: string) =>
+    e.date !== null && e.date >= m && e.date <= addDays(m, 6);
+  const busy = (m: string) =>
+    mine.some((e) => inWeek(e, m)) ||
+    groupIds.some((g) => eventsIn(args.events, g, m).length > 0);
+  const kept = weeks.filter(
+    (m) =>
+      m >= start ||
+      m === thisWeek ||
+      mine.some((e) => WAITING.has(e.state) && inWeek(e, m)),
+  );
+  const out: WeekRow[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    const [first] = run;
+    const last = run.at(-1);
+    if (first !== undefined && last !== undefined)
+      out.push(
+        run.length >= 2 ? { kind: "empty", from: first, to: last } : row(first),
+      );
+    run = [];
+  };
+  for (const m of kept) {
+    const empty = !busy(m) && m !== thisWeek;
+    const prev = run.at(-1);
+    if (empty && (prev === undefined || addDays(prev, 7) === m)) {
+      run.push(m);
+      continue;
+    }
+    flush();
+    if (empty) run.push(m);
+    else out.push(row(m));
+  }
+  flush();
+  return out;
+}
+
 export const entriesIn = (
   entries: readonly AssessmentEntryData[],
   groupId: string,
@@ -58,14 +138,22 @@ export const eventsIn = (
       x.to >= monday,
   );
 
-/** "Test, 20 marks, a whole lesson". The marks are left out when the type already says them ("20 mark"). */
+const same = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * "Test, 20 marks, a whole lesson". The marks are left out when the type
+ * already says them ("20 mark"), and a type that is the title is not said
+ * again: "a whole lesson".
+ */
 export function kindWords(e: AssessmentEntryData): string {
+  const type = same(e.type, e.title) ? [] : [e.type];
   const marks =
     e.marks === null || e.type.includes(String(e.marks))
       ? []
       : [`${e.marks} marks`];
   return [
-    e.type,
+    ...type,
     ...marks,
     e.slotUse === "whole" ? "a whole lesson" : "part of a lesson",
   ].join(", ");

@@ -505,7 +505,7 @@ describe("is the plan up to date", () => {
     expect(check(at("2026-11-16"))).toBe(true);
   });
 
-  test("after the assessment date, with it marked sat, past spare lessons and checkpoints are not changes", () => {
+  test("after the assessment date, marked sat or not, past spare lessons and checkpoints are not changes", () => {
     const items = world.items.map((i) =>
       i.assessment
         ? { ...i, assessment: { ...i.assessment, status: "sat" as const } }
@@ -521,8 +521,10 @@ describe("is the plan up to date", () => {
       ),
     ).toBe(true);
     expect(check(at("2026-12-02", { items }))).toBe(true);
-    // still planned, the past assessment is a conflict: she has not said it was sat
-    expect(check(at("2026-12-02"))).toBe(false);
+    // still planned, the past assessment is carried as history (M6 gate fix):
+    // it has its slot, so it is no conflict; whether each group sat it is asked
+    // in the check-in and stored as a sitting, which the plan never reads
+    expect(check(at("2026-12-02"))).toBe(true);
   });
 
   test("a lesson logged as taught or cover keeps it up to date", () => {

@@ -1,11 +1,13 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { AssessmentsData } from "../../api/queries.ts";
 import { GroupBadge } from "../../components/GroupBadge.tsx";
+import { Button } from "../../components/ui/button.tsx";
 import { dayMonth, longDate } from "../../lib/dates.ts";
 import {
   type AssessmentEntryData,
   dateWords,
   type ExamEventData,
+  emptyWords,
   entriesIn,
   eventsIn,
   kindWords,
@@ -14,6 +16,7 @@ import {
   sittingBox,
   stateWords,
   undatedFor,
+  weekRows,
   weeksOf,
 } from "./assessments-model.ts";
 
@@ -119,6 +122,70 @@ function EntryCard({
   );
 }
 
+/** One week: its date, "This week", and each group's assessments and exam days. */
+function WeekRowView({
+  monday,
+  thisWeek,
+  data,
+  groups,
+  today,
+  busy,
+  onAnswer,
+}: {
+  monday: string;
+  thisWeek: boolean;
+  data: AssessmentsData;
+  groups: readonly TableGroup[];
+  today: string;
+  busy: boolean;
+  onAnswer: Answer;
+}) {
+  return (
+    <tr data-week={monday}>
+      <th
+        scope="row"
+        className="whitespace-nowrap border-t border-border px-2 py-2 align-top text-sm font-medium"
+      >
+        {dayMonth(monday)}
+        {thisWeek ? (
+          <span className="block font-normal text-muted-foreground">
+            This week
+          </span>
+        ) : null}
+      </th>
+      {groups.map((g) => (
+        <Cell key={g.id}>
+          {eventsIn(data.examEvents, g.id, monday).map((x) => (
+            <p
+              key={`${x.from}-${x.text}`}
+              data-exam-week
+              className="mb-1 rounded-md border-l-4 border-border bg-muted p-2 font-medium"
+            >
+              {EVENT_WORDS[x.category]}: {x.text}
+              <span className="block font-normal text-muted-foreground">
+                {x.from === x.to
+                  ? longDate(x.from)
+                  : `${longDate(x.from)} to ${longDate(x.to)}`}
+              </span>
+            </p>
+          ))}
+          <ul className="space-y-2">
+            {entriesIn(data.entries, g.id, monday).map((e) => (
+              <EntryCard
+                key={`${e.itemId}-${e.slotKey ?? ""}`}
+                entry={e}
+                today={today}
+                busy={busy}
+                onAnswer={onAnswer}
+              />
+            ))}
+          </ul>
+        </Cell>
+      ))}
+    </tr>
+  );
+}
+
 function Cell({ children }: { children: ReactNode }) {
   return (
     <td className="min-w-48 border-t border-border px-2 py-2 align-top text-sm">
@@ -128,7 +195,10 @@ function Cell({ children }: { children: ReactNode }) {
 }
 
 /**
- * One row for each week of the year and one column for each group. A cell
+ * One row for each week and one column for each group. By default the weeks
+ * run from the current term (and any earlier week that still waits for her
+ * answer), with each run of empty weeks said in one line; "Show the whole
+ * year" lists every week. A cell
  * lists that group's assessments in that week at the day it sits them; a
  * week with a mock or an official exam for the group says so.
  */
@@ -147,113 +217,116 @@ export function AssessmentTable({
   busy: boolean;
   onAnswer: Answer;
 }) {
-  const weeks = weeksOf(terms, data.entries, data.examEvents);
+  const [wholeYear, setWholeYear] = useState(false);
+  const rows = weekRows({
+    weeks: weeksOf(terms, data.entries, data.examEvents),
+    terms,
+    entries: data.entries,
+    events: data.examEvents,
+    groupIds: groups.map((g) => g.id),
+    today,
+    wholeYear,
+  });
   const noDate = groups.some((g) => undatedFor(data.entries, g.id).length > 0);
-  const thisWeek = weeks.filter((m) => m <= today).at(-1);
   return (
-    <section
-      aria-label="Assessments by week, scrollable"
-      // a table wider than the screen scrolls; the keyboard must be able to scroll it
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region has to take focus (axe: scrollable-region-focusable)
-      tabIndex={0}
-      className="overflow-x-auto rounded-lg border border-border"
-    >
-      <table className="w-full border-collapse text-left">
-        <caption className="p-3 text-left text-lg font-semibold">
-          Assessments by week
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className="px-2 py-2">
-              Week
-            </th>
-            {groups.map((g) => (
-              <th key={g.id} scope="col" className="px-2 py-2">
-                <GroupBadge id={g.id} colour={g.colour} />
-                <span className="block text-sm font-normal text-muted-foreground">
-                  {g.courseTitle}
-                </span>
-                {g.hasPlan ? null : (
+    <div className="space-y-2">
+      <Button
+        type="button"
+        aria-pressed={wholeYear}
+        onClick={() => setWholeYear((v) => !v)}
+      >
+        {wholeYear ? "Show from this term" : "Show the whole year"}
+      </Button>
+      <section
+        aria-label="Assessments by week, scrollable"
+        // a table wider than the screen scrolls; the keyboard must be able to scroll it
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region has to take focus (axe: scrollable-region-focusable)
+        tabIndex={0}
+        className="overflow-x-auto rounded-lg border border-border"
+      >
+        <table className="w-full border-collapse text-left">
+          <caption className="p-3 text-left text-lg font-semibold">
+            Assessments by week
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" className="px-2 py-2">
+                Week
+              </th>
+              {groups.map((g) => (
+                <th key={g.id} scope="col" className="px-2 py-2">
+                  <GroupBadge id={g.id} colour={g.colour} />
                   <span className="block text-sm font-normal text-muted-foreground">
-                    No plan yet
+                    {g.courseTitle}
                   </span>
-                )}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {weeks.map((monday) => (
-            <tr key={monday} data-week={monday}>
-              <th
-                scope="row"
-                className="whitespace-nowrap border-t border-border px-2 py-2 align-top text-sm font-medium"
-              >
-                {dayMonth(monday)}
-                {monday === thisWeek ? (
-                  <span className="block font-normal text-muted-foreground">
-                    This week
-                  </span>
-                ) : null}
-              </th>
-              {groups.map((g) => (
-                <Cell key={g.id}>
-                  {eventsIn(data.examEvents, g.id, monday).map((x) => (
-                    <p
-                      key={`${x.from}-${x.text}`}
-                      data-exam-week
-                      className="mb-1 rounded-md border-l-4 border-border bg-muted p-2 font-medium"
-                    >
-                      {EVENT_WORDS[x.category]}: {x.text}
-                      <span className="block font-normal text-muted-foreground">
-                        {x.from === x.to
-                          ? longDate(x.from)
-                          : `${longDate(x.from)} to ${longDate(x.to)}`}
-                      </span>
-                    </p>
-                  ))}
-                  <ul className="space-y-2">
-                    {entriesIn(data.entries, g.id, monday).map((e) => (
-                      <EntryCard
-                        key={`${e.itemId}-${e.slotKey ?? ""}`}
-                        entry={e}
-                        today={today}
-                        busy={busy}
-                        onAnswer={onAnswer}
-                      />
-                    ))}
-                  </ul>
-                </Cell>
+                  {g.hasPlan ? null : (
+                    <span className="block text-sm font-normal text-muted-foreground">
+                      No plan yet
+                    </span>
+                  )}
+                </th>
               ))}
             </tr>
-          ))}
-          {noDate ? (
-            <tr data-week="none">
-              <th
-                scope="row"
-                className="whitespace-nowrap border-t border-border px-2 py-2 align-top text-sm font-medium"
-              >
-                No date yet
-              </th>
-              {groups.map((g) => (
-                <Cell key={g.id}>
-                  <ul className="space-y-2">
-                    {undatedFor(data.entries, g.id).map((e) => (
-                      <EntryCard
-                        key={e.itemId}
-                        entry={e}
-                        today={today}
-                        busy={busy}
-                        onAnswer={onAnswer}
-                      />
-                    ))}
-                  </ul>
-                </Cell>
-              ))}
-            </tr>
-          ) : null}
-        </tbody>
-      </table>
-    </section>
+          </thead>
+          <tbody>
+            {rows.map((r) =>
+              r.kind === "empty" ? (
+                <tr key={r.from} data-week-gap={`${r.from}/${r.to}`}>
+                  <th
+                    scope="row"
+                    className="whitespace-nowrap border-t border-border px-2 py-2 align-top text-sm font-normal text-muted-foreground"
+                  >
+                    {emptyWords(r).replace(": no assessments", "")}
+                  </th>
+                  <td
+                    colSpan={groups.length}
+                    className="border-t border-border px-2 py-2 text-sm text-muted-foreground"
+                  >
+                    No assessments
+                  </td>
+                </tr>
+              ) : (
+                <WeekRowView
+                  key={r.monday}
+                  monday={r.monday}
+                  thisWeek={r.thisWeek}
+                  data={data}
+                  groups={groups}
+                  today={today}
+                  busy={busy}
+                  onAnswer={onAnswer}
+                />
+              ),
+            )}
+
+            {noDate ? (
+              <tr data-week="none">
+                <th
+                  scope="row"
+                  className="whitespace-nowrap border-t border-border px-2 py-2 align-top text-sm font-medium"
+                >
+                  No date yet
+                </th>
+                {groups.map((g) => (
+                  <Cell key={g.id}>
+                    <ul className="space-y-2">
+                      {undatedFor(data.entries, g.id).map((e) => (
+                        <EntryCard
+                          key={e.itemId}
+                          entry={e}
+                          today={today}
+                          busy={busy}
+                          onAnswer={onAnswer}
+                        />
+                      ))}
+                    </ul>
+                  </Cell>
+                ))}
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </section>
+    </div>
   );
 }

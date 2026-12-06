@@ -11,7 +11,9 @@ Feature: Assessments and reports
   Scenario: Every group's assessments on one screen
     Given 13 1 has finished the unit and sat the 20 mark test
     When I open the assessments screen
-    Then I see a column for each of my six groups and a row for each week
+    Then I see a column for each of my six groups and the weeks from this term, empty runs in one line
+    When I show the whole year
+    Then I see a row for every week of the year
     And each Year 13 group shows its 12 mark question in its own week
     And 13 3 shows the 20 mark test on its own day with the department's date beside it
     And each assessment says its length with extra time
@@ -21,6 +23,7 @@ Feature: Assessments and reports
     When I open the assessments screen
     Then I see the warning "13 1 has no assessments in term 2; you need 2"
     And the warning links to the scheme
+    And no warning says an assessment that has its lesson has none
     And the screen says the groups of a course with no plan have no warnings
 
   Scenario: Report deadlines and parents' evenings
