@@ -116,12 +116,15 @@ export function topicNumber(name: string): string | null {
  * `topicNumber`, and a second when two are joined by a range ("35-36"), "&" or
  * "and" ("23 & 24 …", "23 and 24 …"). The second is one or two digits, never a
  * year, a date or a number run into a word: then the name has no number at all
- * ("23 & 2025 …"). A dotted sub-topic code keeps only its own number ("4.1-2"
- * is 4.1). Empty when the name does not start with a chapter number.
+ * ("23 & 2025 …"). A month name after the number or numbers, full or short, in
+ * any case, makes it a date, so no number either ("12 and 13 March", "31
+ * December 2025"; "12 Marketing" is still 12). A dotted sub-topic code keeps
+ * only its own number ("4.1-2" is 4.1), and is refused before "&" or "and".
+ * Empty when the name does not start with a chapter number.
  */
 export function topicNumbers(name: string): string[] {
   const m =
-    /^(?:c|ch ?|chapter ?)?([0-9]{1,2}(?:\.[0-9]{1,2})?)(?:(?:-|\s*&\s*|\s+and\s+)([0-9]{1,2}))?(?![\p{L}\p{N}])(?![.\-/][0-9])(?!(?:\s*&\s*|\s+and\s*)[0-9])/iu.exec(
+    /^(?:c|ch ?|chapter ?)?([0-9]{1,2}(?:\.[0-9]{1,2})?)(?:(?:-|\s*&\s*|\s+and\s+)([0-9]{1,2}))?(?![\p{L}\p{N}])(?![.\-/][0-9])(?!\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?!\p{L}))(?!(?:\s*&\s*|\s+and\s*)[0-9])/iu.exec(
       name.normalize("NFC").trim(),
     );
   if (m?.[1] === undefined) return [];
@@ -352,20 +355,47 @@ const throughPp = (segments: readonly string[], upTo: number) =>
   segments.slice(0, upTo).some(isPresentationFolder);
 
 /**
- * May this chapter folder's name carry "assessment" (M6 gate)? Only a textbook
- * chapter title: the name starts with a chapter number (`topicNumber`, with its
- * optional C/Ch/Chapter mark), every "assessment" in it is a whole word right
- * before " of " ("C28 Assessment of a Country as a Market"), and once those
- * are taken out no denied word is left ("28 Assessment of mock exams" stays
- * denied). Compared after NFC and lower-casing.
+ * The words, besides FOLDER_WORDS, that a textbook chapter title after
+ * "Assessment of" may use (M6 gate, her IAL chapters 28 and 29: "Assessment of
+ * a Country as a Market", "… as a Production Location"). A future "Assessment
+ * of …" textbook title needs its words added here, or its folder stays denied.
+ * Kept apart from FOLDER_WORDS so the rule for folders above a topic is not
+ * loosened.
+ */
+export const ASSESSMENT_OF_TITLE_WORDS: ReadonlySet<string> = new Set([
+  "a",
+  "an",
+  "the",
+  "as",
+  "country",
+  "market",
+  "production",
+  "location",
+]);
+
+/**
+ * May this chapter folder's name carry "assessment" (M6 gate, tightened after
+ * its review)? Only a textbook chapter title, in exactly this form: the chapter
+ * number of one or two digits (with its optional C, Ch or Chapter mark), one
+ * space, "Assessment of", one space, then words separated by single spaces,
+ * each of them in FOLDER_WORDS or ASSESSMENT_OF_TITLE_WORDS ("C28 Assessment of
+ * a Country as a Market"). Nothing may come between the number and
+ * "Assessment" ("12 Peer Assessment of …" stays denied), at least one word
+ * must follow "of", and no other word is allowed ("12 Assessment of Maria",
+ * "28 Assessment of IA work" stay denied). Compared after NFC and lower-casing.
  */
 export function isAssessmentOfChapterTitle(name: string): boolean {
-  const n = fold(name);
-  const titled = /(?<![\p{L}\p{N}])assessment of /gu;
+  const m =
+    /^(?:c|ch ?|chapter ?)?[0-9]{1,2} assessment of ([\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*)$/u.exec(
+      fold(name),
+    );
+  const words = m?.[1]?.split(" ") ?? [];
   return (
-    topicNumber(name) !== null &&
-    titled.test(n) &&
-    !isDeniedFolderName(n.replace(titled, " "))
+    words.length > 0 &&
+    words.every(
+      (w) => FOLDER_WORDS.has(w) || ASSESSMENT_OF_TITLE_WORDS.has(w),
+    ) &&
+    !isDeniedFolderName(m?.[1] ?? "")
   );
 }
 
@@ -375,8 +405,11 @@ export function isAssessmentOfChapterTitle(name: string): boolean {
  * the folder is the chapter folder of `<board>/1. Content`: for a file, the
  * folder holding a presentation's PP folder, or holding a PowerPoint directly
  * (`isChapterFolderPresentation`); for a directory, the directory itself or the
- * one holding it when it is PP. Never above a chapter folder, below PP, in
- * another subfolder of it, or anywhere else in the resources folder.
+ * one holding it when it is PP; and every folder between `1. Content` and it
+ * passes `isShownPathSegment`, as for any topic folder the index takes. Never
+ * above a chapter folder, below PP, in another subfolder of it (such as
+ * `…/12 Topic/Exam Practice/12 Assessment of …`), under a folder named
+ * otherwise, or anywhere else in the resources folder.
  */
 function deniedAt(
   segments: readonly string[],
@@ -400,6 +433,7 @@ function deniedAt(
     BOARD_FOLDER.test(board) &&
     fold(content) === CONTENT_FOLDER &&
     chapterPlace &&
+    segments.slice(2, i).every(isShownPathSegment) &&
     isAssessmentOfChapterTitle(name);
   return !exempt;
 }

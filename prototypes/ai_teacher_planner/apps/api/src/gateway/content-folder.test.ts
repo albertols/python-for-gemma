@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   contentPresentation,
+  isAllowedSegments,
+  isAssessmentOfChapterTitle,
   isDeniedFolderName,
   isShownPathSegment,
   subTopicCode,
@@ -795,5 +797,120 @@ describe("gateway presentations, M6 gate: Assessment of …, PPs, and two chapte
       `${U4}/3/Assessment of students`,
     ])
       await expect(gw.list(dir), dir).rejects.toBeInstanceOf(ResourceDenied);
+  });
+});
+
+// Review of 4624571 (gateway exceptions): the exemption is anchored to the title, its words are
+// title words, it holds only at the chapter folder's place, and a day and month is never a number.
+describe("review fixes: the 'Assessment of' exemption, exactly", () => {
+  test("only the chapter number, then 'Assessment of', then title words", () => {
+    for (const name of [
+      "C28 Assessment of a Country as a Market",
+      "C29 Assessment of a Country as a Production Location",
+      "28 Assessment of a Country",
+      "Chapter 28 ASSESSMENT OF a country",
+      "Ch 28 Assessment of the Market",
+    ])
+      expect(isAssessmentOfChapterTitle(name), name).toBe(true);
+    for (const name of [
+      "12 Peer Assessment of a Country",
+      "12 Self Assessment of a Market",
+      "12 Year 11 Assessment of a Country",
+      "28 Assessment of ",
+      "28 Assessment of",
+      "28 Assessment of  a Country",
+      "28  Assessment of a Country",
+      "28 Assessment of IA work",
+      "28 Assessment of EE",
+      "28 Assessment of Student Work",
+      "12 Assessment of Maria",
+      "12 Assessment of X",
+      "28 Assessment of a Country Assessment of a Market",
+      "28 Assessment of a Country, Maria",
+      "28 Assessment of 2025",
+      "28 Assessment of mock exams",
+      "Assessment of a Country",
+      "2025 Assessment of a Country",
+    ])
+      expect(isAssessmentOfChapterTitle(name), name).toBe(false);
+  });
+
+  test("only at the chapter folder's place: never under Exam Practice, Old, a named folder or Planning's subfolders, for read or list", async () => {
+    const base = fs.mkdtempSync(
+      path.join(os.tmpdir(), "content-folder-review-"),
+    );
+    const root = path.join(base, "resources");
+    const refused = [
+      `${U4}/12 Topic/Exam Practice/12 Assessment of X/PP/answers.pdf`,
+      `${U4}/12 Topic/Exam Practice/28 Assessment of a Country/PP/a.pdf`,
+      `${U4}/Old/28 Assessment of a Country/PP/a.pptx`,
+      `${U4}/student1/28 Assessment of a Country/PP/a.pptx`,
+      `${U4}/student1/28 Assessment of a Country/a.pptx`,
+    ];
+    const offered = `${U4}/3/28 Assessment of a Country/PP/a.pptx`;
+    try {
+      for (const rel of [...refused, offered]) {
+        const full = path.join(root, rel);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, "x");
+      }
+      const gw = createResourceGateway(root);
+      for (const p of refused) {
+        expect(isAllowedSegments(seg(p)), p).toBe(false);
+        expect(gw.isAllowed(p), p).toBe(false);
+        await expect(gw.read(p), p).rejects.toBeInstanceOf(ResourceDenied);
+        const folder = p.split("/").slice(0, -1).join("/");
+        await expect(gw.list(folder), folder).rejects.toBeInstanceOf(
+          ResourceDenied,
+        );
+        const chapter = p.includes("/PP/")
+          ? p.split("/").slice(0, -2).join("/")
+          : folder;
+        await expect(gw.list(chapter), chapter).rejects.toBeInstanceOf(
+          ResourceDenied,
+        );
+      }
+      // nothing allowed is left under it, so the folder itself is refused
+      await expect(
+        gw.list(`${U4}/12 Topic/Exam Practice`),
+      ).rejects.toBeInstanceOf(ResourceDenied);
+      expect((await gw.presentations()).map((f) => f.path)).toEqual([offered]);
+      expect((await gw.read(offered)).length).toBe(1);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("review fixes: a day and month is never a chapter number", () => {
+  test("no month name, full or short, any case, after the number or numbers", () => {
+    for (const name of [
+      "12 and 13 March",
+      "12 & 13 March 2025",
+      "12-13 March",
+      "31 December 2025",
+      "1 jan trip",
+      "3 SEPT",
+      "3 Sep",
+      "12 May",
+      "7 June visit",
+      "C12 Oct",
+    ]) {
+      expect(topicNumbers(name), name).toEqual([]);
+      expect(topicNumber(name), name).toBeNull();
+    }
+    for (const [name, n] of [
+      ["12 Marketing", ["12"]],
+      ["12 Markets", ["12"]],
+      ["4 Decision making", ["4"]],
+      ["6 Mayhem", ["6"]],
+      ["23 & 24 Organisation", ["23", "24"]],
+    ] as const)
+      expect(topicNumbers(name), name).toEqual(n);
+  });
+
+  test("a dotted code before & or and is refused (the safe direction)", () => {
+    for (const name of ["4.1 & 4.2 Two", "4.1 and 4.2 Two"])
+      expect(topicNumbers(name), name).toEqual([]);
   });
 });
