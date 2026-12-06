@@ -54,3 +54,16 @@ Feature: Assessments and reports
     When I open the assessments screen
     And I follow the link to coverage
     Then I am on the coverage courses page
+
+  # "m6-igcse": the Year 13 course and 11D (International GCSE Business) both
+  # have an accepted plan; only the IB course has none. The IGCSE scheme is the
+  # synthetic one (the department's dates): the 20 mark test on Friday 27
+  # November and the 12 mark question on Friday 11 December; 11D's own lessons
+  # for them are Monday 30 November and Monday 14 December.
+  Scenario: A second planned course shows its own entries and warnings
+    Given 11D has an accepted plan beside the Year 13 course
+    When I open the assessments screen
+    Then the 11D column names its course, has its colour and is not marked "No plan yet"
+    And 11D shows each department assessment on its own lesson day, with the department's date beside it
+    And I see the warning "11D has no assessments in term 2; you need 2"
+    And that warning links to the scheme of the IGCSE course

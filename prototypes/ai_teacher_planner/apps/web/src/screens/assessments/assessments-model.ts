@@ -211,3 +211,50 @@ export function eveningRows<T extends { date: string | null }>(
         (a.date ?? "9999").localeCompare(b.date ?? "9999"),
     );
 }
+
+/** What ticking or unticking a Sat box sends: a sitting for one of hers, the lesson-log answer "taught" for a draft that waits; nothing otherwise. */
+export type AnswerRequest =
+  | {
+      kind: "sitting";
+      courseId: string;
+      itemId: string;
+      groupId: string;
+      sat: boolean;
+    }
+  | {
+      kind: "check-in";
+      entries: {
+        groupId: string;
+        lessonId: string;
+        outcome: "taught";
+        note: null;
+      }[];
+    };
+
+export function answerRequest(
+  e: AssessmentEntryData,
+  box: SittingBox,
+  sat: boolean,
+): AnswerRequest | null {
+  if (box.kind === "sitting")
+    return {
+      kind: "sitting",
+      courseId: e.courseId,
+      itemId: e.itemId,
+      groupId: e.groupId,
+      sat,
+    };
+  if (box.kind === "check-in" && sat)
+    return {
+      kind: "check-in",
+      entries: [
+        {
+          groupId: e.groupId,
+          lessonId: e.itemId,
+          outcome: "taught",
+          note: null,
+        },
+      ],
+    };
+  return null;
+}

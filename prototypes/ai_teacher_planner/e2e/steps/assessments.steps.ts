@@ -3,7 +3,8 @@
 // "m6-coverage" (its "Given" is in coverage.steps.ts).
 import { expect, type Locator, type Page } from "@playwright/test";
 import { expectNoSeriousViolations } from "../support/axe.ts";
-import { Then, When } from "../support/fixtures.ts";
+import { Given, Then, When } from "../support/fixtures.ts";
+import { resetTo } from "../support/plan.ts";
 
 const SIX = ["13 1", "13 3", "13 5", "IB H", "IB S", "11D"];
 
@@ -252,3 +253,57 @@ Then("I am on the coverage courses page", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Coverage" }),
   ).toBeVisible();
 });
+
+// ---- the second planned course (m6-igcse) ----
+
+Given(
+  "11D has an accepted plan beside the Year 13 course",
+  async ({ request }) => {
+    await resetTo(request, "m6-igcse");
+  },
+);
+
+Then(
+  "the 11D column names its course, has its colour and is not marked {string}",
+  async ({ page }, words: string) => {
+    const head = page
+      .getByRole("table", { name: "Assessments by week" })
+      .getByRole("columnheader")
+      .filter({ hasText: /^11D/ });
+    await expect(head).toContainText("International GCSE Business");
+    await expect(head).not.toContainText(words);
+    // the group's colour is on its name
+    await expect(head.locator("span[style*='background']").first()).toHaveText(
+      "11D",
+    );
+    // only the IB course is without a plan
+    await expect(page.getByText(words, { exact: true })).toHaveCount(2);
+  },
+);
+
+Then(
+  "11D shows each department assessment on its own lesson day, with the department's date beside it",
+  async ({ page }) => {
+    const first = entry(await cellOf(page, "2026-11-30", "11D"), "20 mark");
+    await expect(first).toHaveCount(1);
+    await expect(first).toContainText(
+      "Monday 30 November (department date: Friday 27 November)",
+    );
+    const second = entry(await cellOf(page, "2026-12-14", "11D"), "12 mark");
+    await expect(second).toHaveCount(1);
+    await expect(second).toContainText(
+      "Monday 14 December (department date: Friday 11 December)",
+    );
+  },
+);
+
+Then(
+  "that warning links to the scheme of the IGCSE course",
+  async ({ page }) => {
+    await expect(
+      page
+        .getByRole("region", { name: "Warnings" })
+        .getByRole("link", { name: /11D has no assessments in term 2/ }),
+    ).toHaveAttribute("href", "/scheme/igcse-business");
+  },
+);

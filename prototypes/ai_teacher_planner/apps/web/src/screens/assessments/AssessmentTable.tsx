@@ -170,6 +170,9 @@ export function AssessmentTable({
             {groups.map((g) => (
               <th key={g.id} scope="col" className="px-2 py-2">
                 <GroupBadge id={g.id} colour={g.colour} />
+                <span className="block text-sm font-normal text-muted-foreground">
+                  {g.courseTitle}
+                </span>
                 {g.hasPlan ? null : (
                   <span className="block text-sm font-normal text-muted-foreground">
                     No plan yet

@@ -12,7 +12,11 @@ import {
 } from "../../api/queries.ts";
 import { ErrorState, Loading } from "../../components/ui/states.tsx";
 import { AssessmentTable, type TableGroup } from "./AssessmentTable.tsx";
-import type { AssessmentEntryData, SittingBox } from "./assessments-model.ts";
+import {
+  type AssessmentEntryData,
+  answerRequest,
+  type SittingBox,
+} from "./assessments-model.ts";
 import { ReportsPanel } from "./ReportsPanel.tsx";
 import { WarningsPanel } from "./WarningsPanel.tsx";
 
@@ -47,25 +51,11 @@ export function AssessmentsScreen() {
           ? err.message
           : "That could not be saved. Try again.",
       );
-    if (box.kind === "sitting")
-      sitting.mutate(
-        { courseId: e.courseId, itemId: e.itemId, groupId: e.groupId, sat },
-        { onSuccess: done, onError: failed },
-      );
-    else if (box.kind === "check-in" && sat)
-      checkIn.mutate(
-        {
-          entries: [
-            {
-              groupId: e.groupId,
-              lessonId: e.itemId,
-              outcome: "taught",
-              note: null,
-            },
-          ],
-        },
-        { onSuccess: done, onError: failed },
-      );
+    const req = answerRequest(e, box, sat);
+    if (req === null) return;
+    const handlers = { onSuccess: done, onError: failed };
+    if (req.kind === "sitting") sitting.mutate(req, handlers);
+    else checkIn.mutate({ entries: req.entries }, handlers);
   };
 
   const err = assessments.error ?? courses.error ?? terms.error ?? today.error;
