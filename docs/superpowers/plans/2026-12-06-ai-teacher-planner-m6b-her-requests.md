@@ -58,3 +58,12 @@ Her words: "Tues 22 Dec should be a revision class before the mocks for 11D" (th
 - The declared band leads with the most recent topic: "Ratio Analysis (and 7 earlier topics)"; the full list stays in the description. Update `declaredBand` and its tests.
 - Redo is offered only straight after an undo made with the new button: store the undone revision on the plan (migration 0023, `plans.redo_id`, cleared by any new head). Old undone revisions from before R.1 are never offered. (Seen on her data: IB offered Redo of the 4 Dec change she had asked to undo.)
 - Tests for each; e2e text where it shows.
+
+### Done, 6 December 2026
+
+- **R.1 Undo and Redo** (0f8f4e0, 6072970): the button names its course, an in-page dialog asks first, and Redo comes right after an undo.
+- **R.2 Assessment card menu and drawer** (c697f0e): no "Move to…", because the engine refuses it.
+- **R.3 Add a row** (303b472, 51d2e49): rows she creates carry `addedByHer` and a re-import keeps only those. Her three existing created rows were marked at her planner.
+- **R.4** (0dc1fdc): Redo is stored (`plans.redo_id`, migration 0023) and offered only right after an undo; the lock blocker names units; the declared band leads with the latest topic; drawer fixes.
+- Each task was reviewed, with fix rounds where needed. Full run: typecheck, lint, 3010 unit tests, 308 browser scenarios, diagrams up to date. Her planner was restarted after each task, with a backup each time.
+- Data entered at her ask: the IB formatives (7 Oct, 19 Nov) as sat; 11D's Mock revision (22 Dec); 11D's 1 Dec 12-mark marked sat.
