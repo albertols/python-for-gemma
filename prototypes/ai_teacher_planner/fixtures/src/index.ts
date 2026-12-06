@@ -1,3 +1,4 @@
+export { type CoverageWorld, coverageWorld } from "./coverage-world.ts";
 export {
   FAKE_AI_OUTPUTS,
   FAKE_MARKETS_SUGGESTION,

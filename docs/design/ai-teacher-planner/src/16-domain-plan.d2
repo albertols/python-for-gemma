@@ -35,6 +35,7 @@ derived: "Derived by the engine" {
   anchors: "AssessmentPlacement, Conflict,\nCheckpoint: assessment, block end,\nrevision, exam; Overflow, absorbed" {class: concept}
   draft: "DraftPlacement (M2b)\nreport, group, slot, window,\nfallback; ages like a lesson" {class: concept}
   hwdue: "HomeworkReminder (M5b)\nset in: the card she chose (moved: the\nlesson's last placement; a spare: its slot);\nchecked in: the group's next lesson she\nteaches (no cancelled, cover or holiday)" {class: concept}
+  coverage: "SpecCoverage (M6)\nper spec point for one group: state,\nhow taught, sat assessments (drafts too);\ntaught, never assessed at unit end" {class: concept}
   hl: "CoreFinish and HlStatus (M4)\nwhen IB S finishes each core topic, with\neach group's own counts; HL topic done,\nteachable, unlocks or blocked" {class: concept}
 }
 
@@ -59,6 +60,8 @@ decisions.item -> derived.hl: "prereqs, available from" {class: flow}
 derived.placement -> proposal: "diffed against the head" {class: flow}
 inputs.slot -> derived.hwdue: {class: flow}
 derived.placement -> derived.hwdue: "read from the head" {class: flow}
+derived.placement -> derived.coverage: "read from the head\nwith her log" {class: flow}
+derived.draft -> derived.coverage: "an assessment\nonce sat" {class: flow}
 proposal -> revision: "saved on accept, only if the head\nand the candidate are unchanged" {class: flow}
 
 vars: {

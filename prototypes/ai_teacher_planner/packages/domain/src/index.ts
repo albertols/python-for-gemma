@@ -5,6 +5,7 @@ export * from "./calendar.ts";
 export * from "./card-actions.ts";
 export * from "./catchup.ts";
 export * from "./corrections.ts";
+export * from "./coverage.ts";
 export * from "./dates.ts";
 export * from "./disruptions.ts";
 export * from "./drafts.ts";

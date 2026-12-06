@@ -68,6 +68,7 @@ describe("itemSpans", () => {
       lessons: 3,
       delivered: 3,
       declared: true,
+      basis: ["declared"],
     });
   });
 
@@ -153,6 +154,52 @@ describe("itemSpans", () => {
         (x) => x.itemId === "c1" && x.groupId === "13 1",
       ),
     ).toMatchObject({ lessons: 3, delivered: 1 });
+  });
+
+  test("the basis says how the delivered lessons were delivered, sorted, each once", () => {
+    const s = withPlacements([
+      placement({ lessonId: "c1#1", state: "declared" }),
+      placement({ lessonId: "c1#2", slotKey: "13 1|2026-11-11|2" }),
+      placement({ lessonId: "c1#3", slotKey: "13 1|2026-11-13|2" }),
+      placement({ lessonId: "c2#1", slotKey: "13 1|2026-11-16|5" }),
+      placement({
+        lessonId: "c2#2",
+        slotKey: "13 1|2026-11-18|2",
+        viaCover: true,
+      }),
+      placement({ lessonId: "c2#3", state: "homework" }),
+      placement({ lessonId: "c3#1", slotKey: "13 1|2026-11-25|2" }),
+    ]);
+    log = [
+      {
+        seq: 1,
+        groupId: "13 1",
+        lessonId: "c1#3",
+        slotKey: "13 1|2026-11-13|2",
+        outcome: "taught",
+        recordedOn: "2026-11-13",
+        note: null,
+      },
+      {
+        seq: 2,
+        groupId: "13 1",
+        lessonId: "c2#1",
+        slotKey: "13 1|2026-11-16|5",
+        outcome: "cover",
+        recordedOn: "2026-11-16",
+        note: null,
+      },
+    ];
+    const at = (itemId: string) =>
+      itemSpans(s, world.items, world.groups, "2026-11-20", log).find(
+        (x) => x.itemId === itemId && x.groupId === "13 1",
+      )?.basis;
+    // c1: declared, assumed (a past planned lesson), logged (her log says taught)
+    expect(at("c1")).toEqual(["assumed", "declared", "logged"]);
+    // c2: cover (logged as cover), cover (on a cover slot), homework
+    expect(at("c2")).toEqual(["cover", "homework"]);
+    // c3: nothing delivered yet
+    expect(at("c3")).toEqual([]);
   });
 
   test("extra lessons count in the item and spare lessons do not", () => {

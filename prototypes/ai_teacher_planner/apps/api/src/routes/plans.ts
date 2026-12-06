@@ -276,7 +276,7 @@ const spansRoute = createRoute({
   responses: {
     200: {
       description:
-        "The unit view (M5 Task 5.5): each item of the course's scheme, in scheme order, with its title and, for each group of its track, when the group covers it: the dates of its first and last lesson (null for an item declared before she began), its lessons in the plan, how many are delivered, and whether it was declared. Assessments have no row. Reads only",
+        "The unit view (M5 Task 5.5): each item of the course's scheme, in scheme order, with its title and, for each group of its track, when the group covers it: the dates of its first and last lesson (null for an item declared before she began), its lessons in the plan, how many are delivered, whether it was declared, and how its delivered lessons were delivered (basis, M6). Assessments have no row. Reads only",
       content: json(
         z.object({
           items: z.array(
@@ -293,6 +293,15 @@ const spansRoute = createRoute({
                   lessons: z.number().int(),
                   delivered: z.number().int(),
                   declared: z.boolean(),
+                  basis: z.array(
+                    z.enum([
+                      "declared",
+                      "assumed",
+                      "logged",
+                      "cover",
+                      "homework",
+                    ]),
+                  ),
                 }),
               ),
             }),

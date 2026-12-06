@@ -52,6 +52,8 @@ export const errorBody = z.object({
     code: z.string(),
     message: z.string(),
     issues: z.array(z.string()).optional(),
+    /** A page of the app where she can put it right. */
+    link: z.string().optional(),
   }),
 });
 export const errorResponse = (description: string) => ({
@@ -603,4 +605,70 @@ export const aiRun = z.object({
   failure: z.string().nullable(),
   note: z.string().nullable(),
   itemIds: z.array(z.string()),
+});
+
+const coverageState = z.enum([
+  "out-of-scope",
+  "unmapped",
+  "not-in-scheme",
+  "not-started",
+  "partial",
+  "taught",
+]);
+/** GET /api/coverage/{courseId}?groupId=: coverage of the locked pack for one group (Task 6.3; the screen is Task 6.5). */
+export const coverageView = z.object({
+  courseId: z.string(),
+  groupId: z.string(),
+  revisionId: z.string(),
+  pack: z.object({
+    version: z.string(),
+    lockedAt: z.string().nullable(),
+    unlockedChanges: z.boolean(),
+  }),
+  note: z.string().nullable(),
+  units: z.array(
+    z.object({
+      id: z.string(),
+      code: z.string(),
+      title: z.string(),
+      inScope: z.boolean(),
+    }),
+  ),
+  rows: z.array(
+    z.object({
+      specPointId: z.string(),
+      code: z.string(),
+      title: z.string(),
+      unitId: z.string(),
+      level: z.enum(["core", "hl-only"]),
+      state: coverageState,
+      linkedItems: z.array(z.string()),
+      deliveredItems: z.array(z.string()),
+      basis: z.array(
+        z.enum(["declared", "assumed", "logged", "cover", "homework"]),
+      ),
+      assessedBy: z.array(
+        z.object({
+          itemId: z.string(),
+          confirmed: z.boolean(),
+          title: z.string(),
+          text: z.string(),
+        }),
+      ),
+      flag: z.literal("taught-never-assessed").nullable(),
+      readFrom: z.string().nullable(),
+      note: z.string().nullable(),
+    }),
+  ),
+  summary: z.object({
+    "out-of-scope": z.number().int(),
+    unmapped: z.number().int(),
+    "not-in-scheme": z.number().int(),
+    "not-started": z.number().int(),
+    partial: z.number().int(),
+    taught: z.number().int(),
+    flagged: z.number().int(),
+  }),
+  sentence: z.string(),
+  titles: z.record(z.string(), z.string()),
 });

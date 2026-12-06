@@ -2,7 +2,7 @@
 // is already planned: neither plans anything.
 import type { CalendarDay, DayKind, WeekLabel } from "./calendar.ts";
 import { addDays, type IsoDate } from "./dates.ts";
-import { slotDate } from "./history.ts";
+import { DELIVERED, slotDate } from "./history.ts";
 import { parseLessonId } from "./lessons.ts";
 import type {
   LessonLogEntry,
@@ -66,13 +66,25 @@ export function shownState(
   return p.state;
 }
 
-const DONE: ReadonlySet<PlacementState> = new Set([
-  "declared",
-  "assumed",
-  "taught",
-  "cover",
-  "homework",
-]);
+/** How a delivered lesson was delivered, as coverage shows it (M6). */
+export type TaughtBasis =
+  | "declared"
+  | "assumed"
+  | "logged"
+  | "cover"
+  | "homework";
+
+/**
+ * The basis of a lesson delivered in `state` (as `shownState` gives it):
+ * logged when her log says taught, cover when it was taught as cover work
+ * (logged as cover, or on a slot the plan kept or swapped under cover).
+ */
+function basisOf(p: Placement, state: PlacementState): TaughtBasis {
+  if (state === "homework") return "homework";
+  if (state === "cover" || p.viaCover) return "cover";
+  if (state === "taught") return "logged";
+  return state === "declared" ? "declared" : "assumed";
+}
 
 /** When one group covers one item of the scheme. */
 export interface ItemSpan {
@@ -87,6 +99,8 @@ export interface ItemSpan {
   delivered: number;
   /** Some lesson of the item was declared as taught before she began. */
   declared: boolean;
+  /** How its delivered lessons were delivered, sorted, each once; empty when none is (M6). */
+  basis: TaughtBasis[];
 }
 
 /**
@@ -124,6 +138,7 @@ export function itemSpans(
       lessons: 0,
       delivered: 0,
       declared: false,
+      basis: [],
     };
     groupsOf.set(p.groupId, span);
     const once = `${p.groupId}\u0000${p.lessonId}`;
@@ -134,15 +149,21 @@ export function itemSpans(
     if (p.state === "declared") span.declared = true;
     const date = p.slotKey === null ? null : slotDate(p.slotKey);
     const state = date === null ? p.state : shownState(p, date, logged, today);
-    if (DONE.has(state) && !countedDone.has(once)) {
-      countedDone.add(once);
-      span.delivered += 1;
+    if (DELIVERED.has(state)) {
+      if (!countedDone.has(once)) {
+        countedDone.add(once);
+        span.delivered += 1;
+      }
+      const basis = basisOf(p, state);
+      if (!span.basis.includes(basis)) span.basis.push(basis);
     }
     if (date !== null) {
       if (span.from === null || date < span.from) span.from = date;
       if (span.to === null || date > span.to) span.to = date;
     }
   }
+  for (const groupsOf of byItem.values())
+    for (const span of groupsOf.values()) span.basis.sort();
   const rows: ItemSpan[] = [];
   for (const item of [...items].sort((a, b) => a.order - b.order)) {
     if (item.kind === "assessment") continue;
@@ -159,6 +180,7 @@ export function itemSpans(
             lessons: 0,
             delivered: 0,
             declared: false,
+            basis: [],
           },
         );
   }

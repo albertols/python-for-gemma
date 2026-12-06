@@ -19,6 +19,7 @@ import { changeRoutes } from "./routes/changes.ts";
 import { checkInRoutes } from "./routes/checkin.ts";
 import { contentFolderRoutes } from "./routes/content-folder.ts";
 import { courseRoutes } from "./routes/courses.ts";
+import { coverageRoutes } from "./routes/coverage.ts";
 import { disruptionRoutes } from "./routes/disruptions.ts";
 import { eventRoutes } from "./routes/events.ts";
 import { examRoutes } from "./routes/exams.ts";
@@ -196,6 +197,7 @@ export function createApp(deps: AppDeps) {
     .route("/", planRoutes({ config, repos, packs, now }))
     .route("/", changeRoutes({ config, repos, packs, now }))
     .route("/", parityRoutes({ config, repos, packs, now }))
+    .route("/", coverageRoutes({ config, repos, packs, now }))
     .route("/", hlRoutes({ config, repos, packs, now }))
     .route("/", checkInRoutes({ config, repos, packs, now }))
     .route("/", exportRoutes({ config, repos, now }));
@@ -245,6 +247,7 @@ export function createApp(deps: AppDeps) {
             code: err.code,
             message: err.message,
             ...(err.issues ? { issues: err.issues } : {}),
+            ...(err.link ? { link: err.link } : {}),
           },
         },
         err.status,

@@ -8,7 +8,6 @@ vars: {
     l1: "Engine step" {class: concept}
     l2: "Stored data" {class: win}
     l3: "Check or teacher gate" {class: warn}
-    l5: "Later" {class: later}
   }
 }
 
@@ -38,13 +37,14 @@ reads: "Read from the head revision" {
   board: "Board and Today\nplacements, drafts, extra lessons;\nthe unit view: when each group\ncovers each chapter (spans);\nthe lesson drawer: why a lesson\nis there, read from the head (explain)" {class: concept}
   checkin: "Check-in: assumed lessons,\nextras and drafts" {class: concept}
   uptodate: "Up to date? a fresh plan\nagainst the head; stranded lessons\nneed a decision (M3)" {class: warn}
-  coverage: "Coverage (M6)" {class: later}
+  coverage: "Coverage (M6): each spec point\nfor one group, its lessons counted\nas the unit view counts them; sat\nassessments; taught, never assessed" {class: concept}
   reminders: "Reminders; homework to check\n(M5b: the group's next lesson\nshe teaches, from the head)" {class: concept}
 }
 
 accept -> head: "new revision" {class: flow}
 head -> reads: {class: flow}
 reads.checkin -> log: "appends her answer" {class: flow}
+log -> reads.coverage: "her answers first" {class: flow}
 log -> fresh: {class: flow}
 head -> fresh: "previous plan" {class: flow}
 fresh -> reads.uptodate: "compared: history states\nand the spread's budget aside" {class: flow}

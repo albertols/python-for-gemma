@@ -1,0 +1,354 @@
+// Specification coverage for one group (M6, Task 6.3; spec section 10.11).
+// It reads the head as the board does (`itemSpans`, `shownState`): her log
+// first, a lesson still planned on a past day assumed. It plans nothing.
+import type { IsoDate } from "./dates.ts";
+import { slotDate } from "./history.ts";
+import type { CurriculumPack, SpecPoint } from "./pack.ts";
+import {
+  type DraftPlacement,
+  draftsOf,
+  type LessonLogEntry,
+  type PlanSnapshot,
+} from "./plan.ts";
+import type { GroupOverride, SowItem } from "./scheme.ts";
+import type { Slot } from "./slots.ts";
+import type { Group, GroupId } from "./timetable.ts";
+import {
+  type ItemSpan,
+  itemSpans,
+  loggedOutcomes,
+  type TaughtBasis,
+} from "./views.ts";
+
+export type CoverageState =
+  | "out-of-scope"
+  | "unmapped"
+  | "not-in-scheme"
+  | "not-started"
+  | "partial"
+  | "taught";
+
+/** Every coverage state, in the order the summary counts them. */
+export const COVERAGE_STATES: readonly CoverageState[] = [
+  "out-of-scope",
+  "unmapped",
+  "not-in-scheme",
+  "not-started",
+  "partial",
+  "taught",
+];
+
+/**
+ * Whether one group sat one of her assessments, as she said (Task 6.4 stores
+ * it in `assessment_sittings`). Empty until then.
+ */
+export interface AssessmentSitting {
+  itemId: string;
+  groupId: GroupId;
+  sat: boolean;
+}
+
+export interface SpecCoverage {
+  specPointId: string;
+  code: string;
+  title: string;
+  unitId: string;
+  level: "core" | "hl-only";
+  state: CoverageState;
+  /** The scheme items, in scheme order, whose chapters link to the point: the reading track's, less those set to 0 lessons for the group read. */
+  linkedItems: string[];
+  /** Those of `linkedItems` whose every lesson is delivered for the group read. */
+  deliveredItems: string[];
+  /** How the delivered lessons of the linked items were delivered: sorted, each once. */
+  basis: TaughtBasis[];
+  /** Her assessments (scheme order) then the drafts from her rule (slot order) that cover a linked item and that the group read has sat. */
+  assessedBy: { itemId: string; confirmed: boolean }[];
+  /** Raised only when the point is taught, nothing assessed it, and the unit has ended for the group read. */
+  flag: "taught-never-assessed" | null;
+  /**
+   * The group whose lessons are read: the group itself, or, for an HL group's
+   * core point, the course's core group (HL students sit its lessons). Null
+   * when no lessons are read (out of scope, unmapped).
+   */
+  readFrom: GroupId | null;
+  /** The words for a state that depends on where it comes from: out of scope, not in the scheme; else null. */
+  note: string | null;
+}
+
+const NOT_IN_SCHEME = "Not in your scheme";
+const NOT_IN_THIS_YEAR = "Not in this year's scheme";
+const ANOTHER_YEAR = "Taught in another year";
+
+/**
+ * Coverage of every spec point of the pack for one group, in pack order.
+ *
+ * - A point in a unit out of scope is `out-of-scope`, and so is an HL-only
+ *   point for a core group ("HL only (IB H)").
+ * - An in-scope point no chapter links to is `unmapped` (a draft pack only:
+ *   the lock refuses one).
+ * - Its linked items are the non-assessment items of the reading track whose
+ *   `packRefs` hold a chapter linking it, without those `overrides` set to 0
+ *   for the group read. None: `not-in-scheme` ("Not in this year's scheme"
+ *   when `continuesAfter`, a course that runs past this school year).
+ * - An item is delivered when every one of its lessons is, as `itemSpans`
+ *   counts them; a lesson the plan could not place counts as not delivered.
+ *   `taught` when every linked item is delivered, `not-started` when no lesson
+ *   of any is, else `partial`.
+ * - For an HL group, a core point reads the course's core group (its track
+ *   and its lessons) and an HL-only point the HL group's own.
+ *
+ * Sat assessments: one of hers with a sitting row `sat: true` or status `sat`
+ * is confirmed; a `sat: false` row leaves it out; else its slot for the group,
+ * on a day before `today` and not cancelled since, makes it assumed sat
+ * (`confirmed: false`). A draft: logged or stored as sat is confirmed, logged
+ * or stored as not sat is left out, else its slot before `today` (not
+ * cancelled) makes it assumed sat.
+ */
+export function coverage(args: {
+  pack: CurriculumPack;
+  items: readonly SowItem[];
+  head: PlanSnapshot;
+  log: readonly LessonLogEntry[];
+  slots: readonly Slot[];
+  groups: readonly Group[];
+  overrides?: readonly GroupOverride[];
+  groupId: GroupId;
+  today: IsoDate;
+  sittings: readonly AssessmentSitting[];
+  continuesAfter?: boolean;
+}): SpecCoverage[] {
+  const { pack, items, head, log, slots, groups, groupId, today } = args;
+  const overrides = args.overrides ?? [];
+  const group = groups.find((g) => g.id === groupId);
+  if (!group) throw new Error(`There is no group ${groupId} in this course.`);
+  const courseGroups = groups.filter((g) => g.courseId === group.courseId);
+  const coreGroup = courseGroups.find((g) => g.track === "core") ?? group;
+  const hlGroupIds = courseGroups
+    .filter((g) => g.track === "hl")
+    .map((g) => g.id);
+  const hlOnly =
+    hlGroupIds.length > 0 ? `HL only (${hlGroupIds.join(", ")})` : "HL only";
+
+  const inScope = new Set(pack.units.filter((u) => u.inScope).map((u) => u.id));
+  const pointUnit = new Map(pack.specPoints.map((p) => [p.id, p.unitId]));
+  /** The chapters linking each point, and the units each chapter reaches. */
+  const chaptersOf = new Map<string, Set<string>>();
+  const unitsOfChapter = new Map<string, Set<string>>();
+  for (const c of pack.chapters)
+    for (const id of c.specPointIds) {
+      const set = chaptersOf.get(id) ?? new Set<string>();
+      set.add(c.id);
+      chaptersOf.set(id, set);
+      const unit = pointUnit.get(id);
+      if (unit !== undefined) {
+        const units = unitsOfChapter.get(c.id) ?? new Set<string>();
+        units.add(unit);
+        unitsOfChapter.set(c.id, units);
+      }
+    }
+
+  const ordered = [...items].sort((a, b) => a.order - b.order);
+  const spans = itemSpans(head, items, groups, today, log);
+  const spanOf = (itemId: string, g: GroupId): ItemSpan | undefined =>
+    spans.find((s) => s.itemId === itemId && s.groupId === g);
+  const lessonsFor = (item: SowItem, g: GroupId) =>
+    overrides.find((o) => o.groupId === g && o.itemId === item.id)?.lessons ??
+    item.lessons;
+  /** The items a group of `track` teaches: not assessments, not set to 0 for it. */
+  const taughtBy = (track: "core" | "hl", g: GroupId) =>
+    ordered.filter(
+      (i) =>
+        i.kind !== "assessment" && i.track === track && lessonsFor(i, g) > 0,
+    );
+  const isDelivered = (item: SowItem, g: GroupId) => {
+    const span = spanOf(item.id, g);
+    if (!span) return false;
+    const needed = Math.max(span.lessons, lessonsFor(item, g));
+    return needed > 0 && span.delivered === needed;
+  };
+
+  const logged = loggedOutcomes(log, head.placements);
+  const slotStatus = new Map(slots.map((s) => [s.key, s.status]));
+  /** A slot on a day before today that has not been cancelled since the plan was made. */
+  const passed = (slotKey: string) =>
+    slotDate(slotKey) < today && slotStatus.get(slotKey) !== "cancelled";
+  const satHers = (item: SowItem, g: GroupId): boolean | null => {
+    const row = args.sittings.find(
+      (s) => s.itemId === item.id && s.groupId === g,
+    );
+    if (row) return row.sat ? true : null;
+    if (item.assessment?.status === "sat") return true;
+    const placed = head.assessments.find(
+      (a) => a.groupId === g && a.itemId === item.id,
+    );
+    return placed && passed(placed.slotKey) ? false : null;
+  };
+  const satDraft = (d: DraftPlacement): boolean | null => {
+    const outcome = logged.get(
+      `${d.groupId}\u0000${d.draftId}\u0000${d.slotKey}`,
+    );
+    const state = outcome ?? d.state;
+    if (state === "taught") return true;
+    if (state === "skipped") return null;
+    return passed(d.slotKey) ? false : null;
+  };
+  const assessedBy = (linked: readonly string[], g: GroupId) => {
+    const covers = (ids: readonly string[]) =>
+      ids.some((id) => linked.includes(id));
+    const out: { itemId: string; confirmed: boolean }[] = [];
+    for (const item of ordered) {
+      if (item.kind !== "assessment" || !item.assessment) continue;
+      if (!covers(item.assessment.covers)) continue;
+      const sat = satHers(item, g);
+      if (sat !== null) out.push({ itemId: item.id, confirmed: sat });
+    }
+    const drafts = draftsOf(head)
+      .filter((d) => d.groupId === g && covers(d.covers))
+      .sort((a, b) =>
+        a.slotKey < b.slotKey ? -1 : a.slotKey > b.slotKey ? 1 : 0,
+      );
+    for (const d of drafts) {
+      const sat = satDraft(d);
+      if (sat !== null && !out.some((a) => a.itemId === d.draftId))
+        out.push({ itemId: d.draftId, confirmed: sat });
+    }
+    return out;
+  };
+  /** Every item of the track that reaches the unit is delivered for the group: the unit has ended. */
+  const unitEnded = (unitId: string, track: "core" | "hl", g: GroupId) =>
+    taughtBy(track, g)
+      .filter((i) => i.packRefs.some((c) => unitsOfChapter.get(c)?.has(unitId)))
+      .every((i) => isDelivered(i, g));
+
+  const base = (p: SpecPoint) => ({
+    specPointId: p.id,
+    code: p.code,
+    title: p.title,
+    unitId: p.unitId,
+    level: p.level,
+    linkedItems: [] as string[],
+    deliveredItems: [] as string[],
+    basis: [] as TaughtBasis[],
+    assessedBy: [] as { itemId: string; confirmed: boolean }[],
+    flag: null,
+    readFrom: null,
+  });
+
+  return pack.specPoints.map((p): SpecCoverage => {
+    if (!inScope.has(p.unitId))
+      return { ...base(p), state: "out-of-scope", note: ANOTHER_YEAR };
+    if (p.level === "hl-only" && group.track === "core")
+      return { ...base(p), state: "out-of-scope", note: hlOnly };
+    const chapters = chaptersOf.get(p.id);
+    if (!chapters || chapters.size === 0)
+      return { ...base(p), state: "unmapped", note: null };
+    const track = p.level === "hl-only" ? "hl" : "core";
+    const reader =
+      group.track === "hl" && track === "core" ? coreGroup.id : group.id;
+    const linked = taughtBy(track, reader).filter((i) =>
+      i.packRefs.some((c) => chapters.has(c)),
+    );
+    if (linked.length === 0)
+      return {
+        ...base(p),
+        state: "not-in-scheme",
+        readFrom: reader,
+        note: args.continuesAfter ? NOT_IN_THIS_YEAR : NOT_IN_SCHEME,
+      };
+    const done = linked.filter((i) => isDelivered(i, reader));
+    const linkedSpans = linked.flatMap((i) => spanOf(i.id, reader) ?? []);
+    const started = linkedSpans.some((s) => s.delivered > 0);
+    const state: CoverageState =
+      done.length === linked.length
+        ? "taught"
+        : started
+          ? "partial"
+          : "not-started";
+    const linkedIds = linked.map((i) => i.id);
+    const assessed = assessedBy(linkedIds, reader);
+    return {
+      ...base(p),
+      state,
+      linkedItems: linkedIds,
+      deliveredItems: done.map((i) => i.id),
+      basis: [...new Set(linkedSpans.flatMap((s) => s.basis))].sort(),
+      assessedBy: assessed,
+      flag:
+        state === "taught" &&
+        assessed.length === 0 &&
+        unitEnded(p.unitId, track, reader)
+          ? "taught-never-assessed"
+          : null,
+      readFrom: reader,
+      note: null,
+    };
+  });
+}
+
+/** How many points are in each state, and how many are flagged. */
+export function coverageSummary(
+  rows: readonly SpecCoverage[],
+): Record<CoverageState, number> & { flagged: number } {
+  const out = {
+    ...(Object.fromEntries(COVERAGE_STATES.map((s) => [s, 0])) as Record<
+      CoverageState,
+      number
+    >),
+    flagged: 0,
+  };
+  for (const r of rows) {
+    out[r.state] += 1;
+    if (r.flag !== null) out.flagged += 1;
+  }
+  return out;
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/**
+ * The summary in one line: "Taught 12, partly 3, not started 9, not in your
+ * scheme 1". `courseEnds` is the course's end, given only when it runs past
+ * this school year: then the scheme is this year's, and the line says when
+ * the course ends. Unmapped points are counted only when there are some.
+ */
+export function coverageSentence(
+  summary: Record<CoverageState, number>,
+  courseEnds: IsoDate | null,
+): string {
+  const scheme =
+    courseEnds === null ? "not in your scheme" : "not in this year's scheme";
+  const parts = [
+    `Taught ${summary.taught}`,
+    `partly ${summary.partial}`,
+    `not started ${summary["not-started"]}`,
+    `${scheme} ${summary["not-in-scheme"]}`,
+  ];
+  if (summary.unmapped > 0)
+    parts.push(`not linked to a chapter ${summary.unmapped}`);
+  const [year = "", month = "1"] = (courseEnds ?? "").split("-");
+  const ends =
+    courseEnds === null
+      ? ""
+      : ` (the course ends ${MONTHS[Number(month) - 1] ?? month} ${year})`;
+  return `${parts.join(", ")}${ends}`;
+}
+
+/** "Assessed at chapter level by {title}", and whether she confirmed it or it is assumed. */
+export function assessedSentence(title: string, confirmed: boolean): string {
+  return `Assessed at chapter level by ${title} ${
+    confirmed ? "(you confirmed it)" : "(assumed: its lesson has passed)"
+  }`;
+}

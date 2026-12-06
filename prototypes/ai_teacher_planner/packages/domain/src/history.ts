@@ -21,7 +21,7 @@ const HISTORY: ReadonlySet<PlacementState> = new Set([
   "half",
 ]);
 /** History that counts as done. A skipped or half-done lesson was not taught (it is planned again). */
-const DELIVERED: ReadonlySet<PlacementState> = new Set([
+export const DELIVERED: ReadonlySet<PlacementState> = new Set([
   "declared",
   "assumed",
   "taught",
