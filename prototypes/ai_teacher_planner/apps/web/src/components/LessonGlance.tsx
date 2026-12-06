@@ -12,7 +12,7 @@ export const PREVIEW_LINES = 3;
 const PREVIEW_CHARACTERS = 160;
 /** How many files a card names before "Show all". */
 export const PREVIEW_FILES = 3;
-const SMALL_TEXT = "text-[11px] leading-tight";
+const SMALL_TEXT = "text-[13px] leading-snug";
 
 /** The first lines of a plan, and whether there is more of it. */
 export function planPreview(text: string): { shown: string; more: boolean } {
@@ -152,13 +152,13 @@ export function LessonGlance({
   const [open, setOpen] = useState(false);
   if (all.isPending)
     return (
-      <p className="mt-1 text-[11px] leading-tight" role="status">
+      <p className="mt-1 text-[13px] leading-snug" role="status">
         Loading the plan...
       </p>
     );
   if (all.isError)
     return (
-      <p className="mt-1 text-[11px] leading-tight" role="alert">
+      <p className="mt-1 text-[13px] leading-snug" role="alert">
         {all.error.message}
       </p>
     );

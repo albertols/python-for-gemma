@@ -171,6 +171,18 @@ export function SlotCell({
   );
   const common = {
     "data-kind": cell.kind,
+    // the second press of a double-click would pick a word and paint the page blue
+    onMouseDown: onOpenDay
+      ? (e: MouseEvent<HTMLTableCellElement>) => {
+          if (e.detail < 2) return;
+          const hit = e.target as HTMLElement;
+          if (
+            hit.closest('button, a, input, select, textarea, [role="dialog"]')
+          )
+            return;
+          e.preventDefault();
+        }
+      : undefined,
     "data-date": cell.date,
     "data-period": cell.period,
     onDoubleClick: onOpenDay
